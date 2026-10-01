@@ -50,15 +50,15 @@ export function outcome(pos) {
 
 // ------------------------------------------------------------------ position ids
 
-// GNU Backgammon's Position ID (PositionID in positionid.c): for the side to
-// move and then the other side, each point from 1 to 24 and the bar as that
+// GNU Backgammon's Position ID (PositionID in positionid.c): for the other
+// side (the one not on roll) and then the side to move, each point from 1 to 24 and the bar as that
 // many 1 bits and a 0; 80 bits, least significant first, as base64 without padding.
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 export function positionId(pos) {
   const bytes = new Uint8Array(10);
   let bit = 0;
-  for (const side of [pos.turn, opp(pos.turn)]) {
+  for (const side of [opp(pos.turn), pos.turn]) {
     for (let i = 0; i < 25; i++) {
       for (let k = 0; k < pos.pts[side][i]; k++, bit++) bytes[bit >> 3] |= 1 << (bit & 7);
       bit++;
@@ -85,10 +85,10 @@ export function fromPositionId(id, turn = 1) {
   bytes[9] = (v[12] << 2) | (v[13] >> 4);
   const pos = new Position();
   pos.turn = turn;
-  let side = turn, i = 0;
+  let side = opp(turn), i = 0;
   for (let bit = 0; bit < 80 && i < 25; bit++) {
     if (bytes[bit >> 3] & (1 << (bit & 7))) pos.pts[side][i]++;
-    else if (++i === 25 && side === turn) { side = opp(turn); i = 0; }
+    else if (++i === 25 && side === opp(turn)) { side = turn; i = 0; }
   }
   if (pos.off(1) < 0 || pos.off(2) < 0) throw new Error(`"${id}" has too many checkers`);
   return pos;

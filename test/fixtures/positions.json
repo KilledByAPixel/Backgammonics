@@ -1,0 +1,2105 @@
+{
+ "seed": 1,
+ "positions": [
+  {
+   "id": "O1xgYQLB2TCBDQ",
+   "dice": [
+    6,
+    1
+   ]
+  },
+  {
+   "id": "PK5BwDC6zwkCAg",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "70ZBQwAfAAAAAA",
+   "dice": [
+    1,
+    5
+   ]
+  },
+  {
+   "id": "fKxHACKG9wgAOg",
+   "dice": [
+    1,
+    1
+   ]
+  },
+  {
+   "id": "wodygDGGbyOhAA",
+   "dice": [
+    5,
+    4
+   ]
+  },
+  {
+   "id": "9ycBAQyPzwSADA",
+   "dice": [
+    6,
+    1
+   ]
+  },
+  {
+   "id": "7egIEDh8zCMAcA",
+   "dice": [
+    5,
+    4
+   ]
+  },
+  {
+   "id": "wmfiATDgc/ABMA",
+   "dice": [
+    2,
+    2
+   ]
+  },
+  {
+   "id": "K2bwGCBiz8SFAA",
+   "dice": [
+    4,
+    1
+   ]
+  },
+  {
+   "id": "lE/wASHg1+ABMA",
+   "dice": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": "Nk7wBgJeE3BAOA",
+   "dice": [
+    6,
+    4
+   ]
+  },
+  {
+   "id": "fgYAAK4piAB8AA",
+   "dice": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": "/xsAAOAOAAAAAA",
+   "dice": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": "dtkNABETJ+MAOA",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "97sFAADfewwAAA",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "7/sAAID+egAAAA",
+   "dice": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "4DnxgDDgO/AREA",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "/z0AAMDvXSAAAA",
+   "dice": [
+    5,
+    6
+   ]
+  },
+  {
+   "id": "oik8gFnCn4kBJA",
+   "dice": [
+    6,
+    2
+   ]
+  },
+  {
+   "id": "hW/gBDCMJ/gCRA",
+   "dice": [
+    6,
+    2
+   ]
+  },
+  {
+   "id": "NT7BIArfIZKDAA",
+   "dice": [
+    6,
+    2
+   ]
+  },
+  {
+   "id": "lg74gANmMvgAWA",
+   "dice": [
+    6,
+    3
+   ]
+  },
+  {
+   "id": "heeSERDE58EBDA",
+   "dice": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": "cA/4AQPVnMQBJA",
+   "dice": [
+    1,
+    5
+   ]
+  },
+  {
+   "id": "1wTjgEjn2AqBBA",
+   "dice": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": "dwAAgK81DAIEAA",
+   "dice": [
+    6,
+    3
+   ]
+  },
+  {
+   "id": "jv0KAAWMZ/AEMA",
+   "dice": [
+    1,
+    5
+   ]
+  },
+  {
+   "id": "xBk8IDnIZ/ABEQ",
+   "dice": [
+    6,
+    1
+   ]
+  },
+  {
+   "id": "XnNREgA9xgBiOA",
+   "dice": [
+    3,
+    6
+   ]
+  },
+  {
+   "id": "fh0AADjTAAPwAQ",
+   "dice": [
+    6,
+    2
+   ]
+  },
+  {
+   "id": "g/VEBDTUnQCwDg",
+   "dice": [
+    3,
+    5
+   ]
+  },
+  {
+   "id": "PwAAgP/TAQAAAA",
+   "dice": [
+    3,
+    5
+   ]
+  },
+  {
+   "id": "9wMAAPzvGAAAAA",
+   "dice": [
+    2,
+    4
+   ]
+  },
+  {
+   "id": "/3sBAAABAAAAAA",
+   "dice": [
+    1,
+    3
+   ]
+  },
+  {
+   "id": "HxSI5QL/9gAAAA",
+   "dice": [
+    3,
+    5
+   ]
+  },
+  {
+   "id": "3wPBEgSJBzyjBA",
+   "dice": [
+    5,
+    6
+   ]
+  },
+  {
+   "id": "7hsAALg9AojAAQ",
+   "dice": [
+    3,
+    5
+   ]
+  },
+  {
+   "id": "yHPwASjgM/EAWA",
+   "dice": [
+    1,
+    3
+   ]
+  },
+  {
+   "id": "cxA6hAf3lwkABA",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "/50IBAD/twQAAA",
+   "dice": [
+    4,
+    3
+   ]
+  },
+  {
+   "id": "DwAA4HsKCyAAAA",
+   "dice": [
+    4,
+    6
+   ]
+  },
+  {
+   "id": "ZN/AAShMr4MBMA",
+   "dice": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": "NwAAwP8GAAAAAA",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "/wIAAPy9AQAAAA",
+   "dice": [
+    2,
+    3
+   ]
+  },
+  {
+   "id": "ugbjAAdnHHAIOA",
+   "dice": [
+    6,
+    4
+   ]
+  },
+  {
+   "id": "7x8IEAH/fgAAAA",
+   "dice": [
+    5,
+    2
+   ]
+  },
+  {
+   "id": "omfwATDgc/ABMA",
+   "dice": [
+    1,
+    5
+   ]
+  },
+  {
+   "id": "fwcBIRjPOwBACw",
+   "dice": [
+    4,
+    3
+   ]
+  },
+  {
+   "id": "DwAA4H+NAAAAAA",
+   "dice": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "jhviCEhzaPAAUg",
+   "dice": [
+    5,
+    2
+   ]
+  },
+  {
+   "id": "gy/wADjg8+AhBA",
+   "dice": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": "33cBAIAHAAAAAA",
+   "dice": [
+    6,
+    3
+   ]
+  },
+  {
+   "id": "N9EbQCCOe4IBDA",
+   "dice": [
+    1,
+    6
+   ]
+  },
+  {
+   "id": "OxwwmELB2SQRDQ",
+   "dice": [
+    5,
+    5
+   ]
+  },
+  {
+   "id": "+5cJAEBzAbqABw",
+   "dice": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "jA94kCGYM/IBQg",
+   "dice": [
+    5,
+    6
+   ]
+  },
+  {
+   "id": "HwAAwAAAAAAAAA",
+   "dice": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "9i8gQAn/ARCSIQ",
+   "dice": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": "nB3kAAcVH3AAOg",
+   "dice": [
+    1,
+    1
+   ]
+  },
+  {
+   "id": "fwcAAPgGAAAAAA",
+   "dice": [
+    6,
+    5
+   ]
+  },
+  {
+   "id": "N9ILQSCOe8AARQ",
+   "dice": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": "wtvgCQKFGXxAMg",
+   "dice": [
+    5,
+    3
+   ]
+  },
+  {
+   "id": "/t0AAEDvIIQADw",
+   "dice": [
+    1,
+    6
+   ]
+  },
+  {
+   "id": "2F4HATCyPoYBMA",
+   "dice": [
+    2,
+    5
+   ]
+  },
+  {
+   "id": "MzLxACngOfgCEg",
+   "dice": [
+    5,
+    2
+   ]
+  },
+  {
+   "id": "/wGAyCH6NwQBBQ",
+   "dice": [
+    6,
+    1
+   ]
+  },
+  {
+   "id": "vx8AAOAAAAAAAA",
+   "dice": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "wmfwASHCZ/ABIQ",
+   "dice": [
+    3,
+    3
+   ]
+  },
+  {
+   "id": "v98QAAB/AAAAAA",
+   "dice": [
+    4,
+    3
+   ]
+  },
+  {
+   "id": "Rgd8gQlmJvgAMg",
+   "dice": [
+    3,
+    5
+   ]
+  },
+  {
+   "id": "dwAAgP8eAAAAAA",
+   "dice": [
+    2,
+    3
+   ]
+  },
+  {
+   "id": "BQAAePuIABIAAA",
+   "dice": [
+    4,
+    6
+   ]
+  },
+  {
+   "id": "4HPwMQDgc/ABCg",
+   "dice": [
+    3,
+    5
+   ]
+  },
+  {
+   "id": "sGfwATDg68EBMA",
+   "dice": [
+    6,
+    4
+   ]
+  },
+  {
+   "id": "BwAA8P4BAAAAAA",
+   "dice": [
+    1,
+    1
+   ]
+  },
+  {
+   "id": "0HPwICRyDvggKA",
+   "dice": [
+    1,
+    1
+   ]
+  },
+  {
+   "id": "/z8AAIC/BYBMCA",
+   "dice": [
+    2,
+    2
+   ]
+  },
+  {
+   "id": "+/4AAIC/bwEAAA",
+   "dice": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "4DnjgAMZN/CDAA",
+   "dice": [
+    6,
+    2
+   ]
+  },
+  {
+   "id": "4PPgIQTBN/AAWA",
+   "dice": [
+    4,
+    5
+   ]
+  },
+  {
+   "id": "fx8AAgXv7wEAAA",
+   "dice": [
+    1,
+    1
+   ]
+  },
+  {
+   "id": "g+cmAwJuXEcADA",
+   "dice": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "mDPyQQSMB3yQIQ",
+   "dice": [
+    4,
+    6
+   ]
+  },
+  {
+   "id": "f38CAAALCD8ZAw",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "DZ/BBAZGBzyRBQ",
+   "dice": [
+    3,
+    5
+   ]
+  },
+  {
+   "id": "hRl8QDLC2+ABQg",
+   "dice": [
+    1,
+    5
+   ]
+  },
+  {
+   "id": "wTkBiF1sHqNIAg",
+   "dice": [
+    2,
+    5
+   ]
+  },
+  {
+   "id": "/10BAID/TwAAAA",
+   "dice": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": "OE/wARHEGTwgOQ",
+   "dice": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "/wAAAAYAAAAAAA",
+   "dice": [
+    5,
+    1
+   ]
+  },
+  {
+   "id": "F/KGATDCZ+IBDA",
+   "dice": [
+    4,
+    1
+   ]
+  },
+  {
+   "id": "zN7AARg5nYMBMA",
+   "dice": [
+    3,
+    6
+   ]
+  },
+  {
+   "id": "sH8JAQMrbgsBDA",
+   "dice": [
+    1,
+    6
+   ]
+  },
+  {
+   "id": "bpOGgAxO3jABAw",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "7/cAAIA/IcCIAw",
+   "dice": [
+    3,
+    3
+   ]
+  },
+  {
+   "id": "/7cEAAD/HgkQAA",
+   "dice": [
+    6,
+    4
+   ]
+  },
+  {
+   "id": "LSlm4BCnUcPAQA",
+   "dice": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": "jM/BATDQ1+ABMA",
+   "dice": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": "lGfwIwDQGXyBQQ",
+   "dice": [
+    6,
+    1
+   ]
+  },
+  {
+   "id": "vw8AAPD3AQYIAA",
+   "dice": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "/TcAAOA7DYFCAA",
+   "dice": [
+    3,
+    3
+   ]
+  },
+  {
+   "id": "wTdwQFgaT+ICFA",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "AwAA+NqGIAQAAA",
+   "dice": [
+    2,
+    3
+   ]
+  },
+  {
+   "id": "f68BAIDvCwAAAA",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "HRQ8QirgbcqBQA",
+   "dice": [
+    3,
+    3
+   ]
+  },
+  {
+   "id": "DiDHMDMmAZ9oIQ",
+   "dice": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": "OwAAQPs+IEAAAA",
+   "dice": [
+    3,
+    6
+   ]
+  },
+  {
+   "id": "fwegQBjPu4gQAA",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "Lq1xADCuHPABMA",
+   "dice": [
+    5,
+    5
+   ]
+  },
+  {
+   "id": "HncGhAR3YQMCOA",
+   "dice": [
+    4,
+    1
+   ]
+  },
+  {
+   "id": "knnwCCRi5wMAWQ",
+   "dice": [
+    5,
+    6
+   ]
+  },
+  {
+   "id": "v1CGQwD/AQAAAA",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "dwAAgG8zAAAAAA",
+   "dice": [
+    6,
+    5
+   ]
+  },
+  {
+   "id": "/gAAALlPGiAgAA",
+   "dice": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": "Mg/4gBjgZ8UQIQ",
+   "dice": [
+    2,
+    3
+   ]
+  },
+  {
+   "id": "xj0WRQDbcoEBUA",
+   "dice": [
+    5,
+    6
+   ]
+  },
+  {
+   "id": "4HPwCSCMZ/ABMA",
+   "dice": [
+    6,
+    2
+   ]
+  },
+  {
+   "id": "jGfwBDCO/YABBQ",
+   "dice": [
+    5,
+    2
+   ]
+  },
+  {
+   "id": "q7yRIQB/BwAAAA",
+   "dice": [
+    6,
+    3
+   ]
+  },
+  {
+   "id": "mq7BATBemcQBMA",
+   "dice": [
+    2,
+    2
+   ]
+  },
+  {
+   "id": "/y7AIAC/fgAAAA",
+   "dice": [
+    4,
+    3
+   ]
+  },
+  {
+   "id": "/TUAAPC+DwAAAA",
+   "dice": [
+    5,
+    4
+   ]
+  },
+  {
+   "id": "PwAAgPdJJBABAA",
+   "dice": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "cU5wMAaMc3AkFA",
+   "dice": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "374AADD2fQEAYA",
+   "dice": [
+    1,
+    3
+   ]
+  },
+  {
+   "id": "7x8AAOAMthHgAA",
+   "dice": [
+    4,
+    1
+   ]
+  },
+  {
+   "id": "AwAA+FsbAAAAAA",
+   "dice": [
+    2,
+    2
+   ]
+  },
+  {
+   "id": "PwAAgB8AAAAAAA",
+   "dice": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "wRc4YFg2HsUSCA",
+   "dice": [
+    1,
+    3
+   ]
+  },
+  {
+   "id": "/4lAMAH/fgIAAA",
+   "dice": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "7zUAAPD3AAAAAA",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "ewEAAH8BAAAAAA",
+   "dice": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "/w7EAAK//QIAAA",
+   "dice": [
+    6,
+    4
+   ]
+  },
+  {
+   "id": "7wcAAPgTIogxAA",
+   "dice": [
+    4,
+    5
+   ]
+  },
+  {
+   "id": "/wMAAPg3gDAKAA",
+   "dice": [
+    4,
+    5
+   ]
+  },
+  {
+   "id": "fzsAAOCDArFcAA",
+   "dice": [
+    6,
+    4
+   ]
+  },
+  {
+   "id": "wtuUAwEdFDxCWA",
+   "dice": [
+    6,
+    2
+   ]
+  },
+  {
+   "id": "xH8hgAN3GxMGAA",
+   "dice": [
+    6,
+    1
+   ]
+  },
+  {
+   "id": "XK6JADGM54kFIA",
+   "dice": [
+    4,
+    5
+   ]
+  },
+  {
+   "id": "sGfwATDgc/ABMA",
+   "dice": [
+    5,
+    6
+   ]
+  },
+  {
+   "id": "Mx5wIDi6BnKAQw",
+   "dice": [
+    1,
+    1
+   ]
+  },
+  {
+   "id": "xGfwQSDgc/ABMA",
+   "dice": [
+    6,
+    3
+   ]
+  },
+  {
+   "id": "4Dn4AhITM/EAUQ",
+   "dice": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": "4AmeK0C2M+AFCA",
+   "dice": [
+    1,
+    5
+   ]
+  },
+  {
+   "id": "hnPiEwAH58gNAA",
+   "dice": [
+    5,
+    2
+   ]
+  },
+  {
+   "id": "7wEokgN/FwAAAA",
+   "dice": [
+    5,
+    4
+   ]
+  },
+  {
+   "id": "3+uAAQDfWwIGAA",
+   "dice": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": "DpdkwAwjNXKAMg",
+   "dice": [
+    4,
+    6
+   ]
+  },
+  {
+   "id": "rhzwATCWrjgBMA",
+   "dice": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "1uTgICQO5wEyIQ",
+   "dice": [
+    5,
+    1
+   ]
+  },
+  {
+   "id": "ys4HADLIefAIUA",
+   "dice": [
+    2,
+    2
+   ]
+  },
+  {
+   "id": "3+8IAAD/AQAAAA",
+   "dice": [
+    5,
+    6
+   ]
+  },
+  {
+   "id": "9xQjQDB+LwAAAA",
+   "dice": [
+    5,
+    1
+   ]
+  },
+  {
+   "id": "f28CAID/NwAAAA",
+   "dice": [
+    6,
+    4
+   ]
+  },
+  {
+   "id": "92xBoAA9AAAAAA",
+   "dice": [
+    2,
+    4
+   ]
+  },
+  {
+   "id": "u3cBwADfAAAAAA",
+   "dice": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "vwcQoAr7ATQcAQ",
+   "dice": [
+    2,
+    4
+   ]
+  },
+  {
+   "id": "bx8RQAIdAAAAAA",
+   "dice": [
+    5,
+    1
+   ]
+  },
+  {
+   "id": "oik8CFngz4kBJA",
+   "dice": [
+    5,
+    3
+   ]
+  },
+  {
+   "id": "90VkAAP/HgAAAA",
+   "dice": [
+    6,
+    5
+   ]
+  },
+  {
+   "id": "DucJIiHW5OAgJA",
+   "dice": [
+    1,
+    6
+   ]
+  },
+  {
+   "id": "zwUAODx8k4NFAA",
+   "dice": [
+    2,
+    2
+   ]
+  },
+  {
+   "id": "/kDDJBDTgBwUPA",
+   "dice": [
+    5,
+    2
+   ]
+  },
+  {
+   "id": "F/LIATDgc+IBRA",
+   "dice": [
+    5,
+    3
+   ]
+  },
+  {
+   "id": "xHPwQRCkT/AAWA",
+   "dice": [
+    2,
+    4
+   ]
+  },
+  {
+   "id": "VR5yaAB/HwEAAA",
+   "dice": [
+    5,
+    5
+   ]
+  },
+  {
+   "id": "ugXjEAZnHCEEXA",
+   "dice": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": "bJ6bAAIbJgGIOw",
+   "dice": [
+    3,
+    5
+   ]
+  },
+  {
+   "id": "vwcIUAn7AWyYAA",
+   "dice": [
+    3,
+    3
+   ]
+  },
+  {
+   "id": "/wsAAPALJchBAA",
+   "dice": [
+    1,
+    6
+   ]
+  },
+  {
+   "id": "4h7DBQKrOcIBUA",
+   "dice": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": "+xcAAPBdhQEhAA",
+   "dice": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": "XwAAgO8phIEAAA",
+   "dice": [
+    6,
+    1
+   ]
+  },
+  {
+   "id": "85iDATDM3sABGA",
+   "dice": [
+    2,
+    6
+   ]
+  },
+  {
+   "id": "xGfwESDgM/EAWA",
+   "dice": [
+    5,
+    5
+   ]
+  },
+  {
+   "id": "U4IcGDx+IWFSEA",
+   "dice": [
+    2,
+    1
+   ]
+  },
+  {
+   "id": "Fkc4wDhG3wYTAA",
+   "dice": [
+    2,
+    5
+   ]
+  },
+  {
+   "id": "wusDgSjgc0VAJQ",
+   "dice": [
+    5,
+    2
+   ]
+  },
+  {
+   "id": "fpjBASFuXIkBMA",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "4HPwESDgM/iAUA",
+   "dice": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": "fwAAAO9hAYQDAA",
+   "dice": [
+    6,
+    1
+   ]
+  },
+  {
+   "id": "RWfwBCiMs/AgBg",
+   "dice": [
+    6,
+    2
+   ]
+  },
+  {
+   "id": "sOfEwQDCM/gAIw",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "Nr4ECBp/FOCAMA",
+   "dice": [
+    1,
+    1
+   ]
+  },
+  {
+   "id": "0Cv4gRAzmHiASQ",
+   "dice": [
+    2,
+    1
+   ]
+  },
+  {
+   "id": "HwAAwN0R0hAAAA",
+   "dice": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": "4LtEADyazikBCQ",
+   "dice": [
+    5,
+    3
+   ]
+  },
+  {
+   "id": "Fj9TgQDbgwEgPA",
+   "dice": [
+    4,
+    1
+   ]
+  },
+  {
+   "id": "3qsNAAS+CSgBXA",
+   "dice": [
+    5,
+    3
+   ]
+  },
+  {
+   "id": "99uCAADfewQIAA",
+   "dice": [
+    2,
+    5
+   ]
+  },
+  {
+   "id": "cGfwQQKKZ/ABJA",
+   "dice": [
+    5,
+    1
+   ]
+  },
+  {
+   "id": "BzwxwhLgFfxAEQ",
+   "dice": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": "7vEjAAS7B4AAbg",
+   "dice": [
+    5,
+    4
+   ]
+  },
+  {
+   "id": "/z0wAAC/twEIAA",
+   "dice": [
+    1,
+    1
+   ]
+  },
+  {
+   "id": "XwAAgP8OAAAAAA",
+   "dice": [
+    6,
+    4
+   ]
+  },
+  {
+   "id": "/w0AAPD3TgAAAA",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "/3oBAIAfAAAAAA",
+   "dice": [
+    5,
+    4
+   ]
+  },
+  {
+   "id": "oTP4gAmYZ/ARQA",
+   "dice": [
+    2,
+    4
+   ]
+  },
+  {
+   "id": "fwMAAPwBAAAAAA",
+   "dice": [
+    3,
+    5
+   ]
+  },
+  {
+   "id": "ZjL4ADJGD/iAQQ",
+   "dice": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "jBN8BDKYD/gIEQ",
+   "dice": [
+    5,
+    6
+   ]
+  },
+  {
+   "id": "+lgPAgSG9wgAbA",
+   "dice": [
+    6,
+    5
+   ]
+  },
+  {
+   "id": "4HPwESDQM/gAWA",
+   "dice": [
+    6,
+    3
+   ]
+  },
+  {
+   "id": "/wYAAHj/QIAIAA",
+   "dice": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": "9rINABiTHuIAOA",
+   "dice": [
+    1,
+    3
+   ]
+  },
+  {
+   "id": "mDP4BCKMB3zARA",
+   "dice": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "xHPwASjQc/ABUA",
+   "dice": [
+    1,
+    5
+   ]
+  },
+  {
+   "id": "hWdwQCbCZ+JBAg",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "Rhd4kAWF58gAIw",
+   "dice": [
+    5,
+    3
+   ]
+  },
+  {
+   "id": "ch3wECFuDPIAUg",
+   "dice": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": "f0KAEQfv7yAAAA",
+   "dice": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": "Zu5lAAgPnYYGQA",
+   "dice": [
+    5,
+    4
+   ]
+  },
+  {
+   "id": "DwAA4AcAAAAAAA",
+   "dice": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "CwAAcPsOAQIAAA",
+   "dice": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "n0UkgDjuowaAYA",
+   "dice": [
+    6,
+    3
+   ]
+  },
+  {
+   "id": "iQd8FgTfA8ESBA",
+   "dice": [
+    4,
+    5
+   ]
+  },
+  {
+   "id": "v38AAIABAAAAAA",
+   "dice": [
+    1,
+    6
+   ]
+  },
+  {
+   "id": "/wEAGGPvAKgoGQ",
+   "dice": [
+    6,
+    5
+   ]
+  },
+  {
+   "id": "wlfwATDg5+ABMA",
+   "dice": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": "vz0GAID73QIAAA",
+   "dice": [
+    4,
+    3
+   ]
+  },
+  {
+   "id": "/0UwMAD3AQAAAA",
+   "dice": [
+    1,
+    6
+   ]
+  },
+  {
+   "id": "PQAAwD2rEDAAAA",
+   "dice": [
+    3,
+    3
+   ]
+  },
+  {
+   "id": "jGfwATDgc/ABMA",
+   "dice": [
+    5,
+    5
+   ]
+  },
+  {
+   "id": "TveAAQo36A0gUA",
+   "dice": [
+    4,
+    1
+   ]
+  },
+  {
+   "id": "4NdgAjLgGXwBKg",
+   "dice": [
+    1,
+    6
+   ]
+  },
+  {
+   "id": "4HsEAF42zVQQCQ",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "f2sDAIAfAAAAAA",
+   "dice": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "z5IVKAT7AQAAAA",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "K2bwGEDFzcSFAA",
+   "dice": [
+    6,
+    5
+   ]
+  },
+  {
+   "id": "3xsAANC9ByAMAA",
+   "dice": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "940oCQD7AQAAAA",
+   "dice": [
+    3,
+    3
+   ]
+  },
+  {
+   "id": "zE7wIDA+PMEBIg",
+   "dice": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": "1hnwBQjgCZ5pAg",
+   "dice": [
+    6,
+    1
+   ]
+  },
+  {
+   "id": "3z4ACDD2fQEBQA",
+   "dice": [
+    2,
+    5
+   ]
+  },
+  {
+   "id": "lE/wAiEaB3yEMA",
+   "dice": [
+    6,
+    5
+   ]
+  },
+  {
+   "id": "/x4AAOAAAAAAAA",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "wmfwASHgc/ABMA",
+   "dice": [
+    2,
+    6
+   ]
+  },
+  {
+   "id": "oteDAyBkz8EAWA",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "7ksNAAWfUSQAXA",
+   "dice": [
+    4,
+    3
+   ]
+  },
+  {
+   "id": "1ZzEASRwF/gIAw",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "v98AAIAPAAAAAA",
+   "dice": [
+    1,
+    6
+   ]
+  },
+  {
+   "id": "UzZkQTDOSBjwEQ",
+   "dice": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "sNdBgjDC8+AAJQ",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "fzcAAOBfpwQAAA",
+   "dice": [
+    1,
+    1
+   ]
+  },
+  {
+   "id": "4PXgAFKw52BAVA",
+   "dice": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": "4DnxgAWMO/ADAg",
+   "dice": [
+    2,
+    4
+   ]
+  },
+  {
+   "id": "/x0AAOA/MQAOAA",
+   "dice": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "xRR8wAWGz8ExAA",
+   "dice": [
+    6,
+    3
+   ]
+  },
+  {
+   "id": "+wcAALgXYxEEAA",
+   "dice": [
+    4,
+    6
+   ]
+  },
+  {
+   "id": "dE7wQSDQ8+ABUA",
+   "dice": [
+    4,
+    5
+   ]
+  },
+  {
+   "id": "/wAAAP4LAAAAAA",
+   "dice": [
+    5,
+    6
+   ]
+  },
+  {
+   "id": "TzoNDQAm92YAQA",
+   "dice": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": "oteDQSDMnsEBMA",
+   "dice": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": "7x8AAOADAAAAAA",
+   "dice": [
+    2,
+    4
+   ]
+  },
+  {
+   "id": "sBl8gRGUZ/AjAA",
+   "dice": [
+    3,
+    6
+   ]
+  },
+  {
+   "id": "/gUAAPQewADwAA",
+   "dice": [
+    4,
+    6
+   ]
+  },
+  {
+   "id": "4OvBATDgc/ABMA",
+   "dice": [
+    4,
+    5
+   ]
+  },
+  {
+   "id": "0GfwQQTEE3wAWg",
+   "dice": [
+    1,
+    3
+   ]
+  },
+  {
+   "id": "cg54FDBuDPIgCQ",
+   "dice": [
+    4,
+    3
+   ]
+  },
+  {
+   "id": "AQAA/L4VAAAAAA",
+   "dice": [
+    6,
+    2
+   ]
+  },
+  {
+   "id": "4GeLBCEyD/iAGA",
+   "dice": [
+    1,
+    5
+   ]
+  },
+  {
+   "id": "Bwc8YSh8w5IEEQ",
+   "dice": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": "B/PgMQDgc/ADBA",
+   "dice": [
+    2,
+    6
+   ]
+  },
+  {
+   "id": "cj3gISBuDPIAaA",
+   "dice": [
+    5,
+    2
+   ]
+  },
+  {
+   "id": "0OfCAErB5yNBEA",
+   "dice": [
+    2,
+    4
+   ]
+  },
+  {
+   "id": "AwAA+L4LAAAAAA",
+   "dice": [
+    3,
+    3
+   ]
+  },
+  {
+   "id": "SwD/LAB/DwAAAA",
+   "dice": [
+    1,
+    3
+   ]
+  },
+  {
+   "id": "wnPiATDgc/ABRA",
+   "dice": [
+    6,
+    1
+   ]
+  },
+  {
+   "id": "zgl4QDKGZ/CAJA",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "/wkKggjvgBBkGQ",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "5ZzgYBCMc3AQRg",
+   "dice": [
+    5,
+    3
+   ]
+  },
+  {
+   "id": "Dz3BDQCGeycSAA",
+   "dice": [
+    5,
+    6
+   ]
+  },
+  {
+   "id": "TM8HADjCc+gRIA",
+   "dice": [
+    6,
+    1
+   ]
+  },
+  {
+   "id": "4PPIACXgM/ggUA",
+   "dice": [
+    4,
+    4
+   ]
+  },
+  {
+   "id": "OGfwQSDQc+EBMA",
+   "dice": [
+    5,
+    1
+   ]
+  },
+  {
+   "id": "zM7gICQ+PBMBIg",
+   "dice": [
+    4,
+    5
+   ]
+  },
+  {
+   "id": "AwAA+AMAAAAAAA",
+   "dice": [
+    4,
+    6
+   ]
+  },
+  {
+   "id": "96cCQAiPz4AADg",
+   "dice": [
+    4,
+    1
+   ]
+  },
+  {
+   "id": "dnUbEAC+CSgBXA",
+   "dice": [
+    2,
+    5
+   ]
+  },
+  {
+   "id": "4DdwAjKODAgsNw",
+   "dice": [
+    2,
+    5
+   ]
+  },
+  {
+   "id": "Tr6BgCFuk4aACQ",
+   "dice": [
+    5,
+    2
+   ]
+  },
+  {
+   "id": "Bwc8YFTcmZIkAg",
+   "dice": [
+    3,
+    6
+   ]
+  },
+  {
+   "id": "hTP4ADLg2+ABQg",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "XwIAAP/uAgAAAA",
+   "dice": [
+    5,
+    1
+   ]
+  },
+  {
+   "id": "3/YGAAD3AwAAAA",
+   "dice": [
+    2,
+    4
+   ]
+  },
+  {
+   "id": "wnPwASLgc/ABMA",
+   "dice": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": "wpm4DCLCTzBAMw",
+   "dice": [
+    2,
+    1
+   ]
+  },
+  {
+   "id": "bkzkAVByPeABIQ",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "hRl8wAaGz8IRCA",
+   "dice": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "jFfwAhTBN3ACWA",
+   "dice": [
+    6,
+    6
+   ]
+  },
+  {
+   "id": "93sAAMB/AsAGAQ",
+   "dice": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "sj6GATDYroMBMA",
+   "dice": [
+    6,
+    1
+   ]
+  },
+  {
+   "id": "uAn8gCG2GfADQA",
+   "dice": [
+    4,
+    2
+   ]
+  },
+  {
+   "id": "Hi/BSAJzEDyAWQ",
+   "dice": [
+    2,
+    3
+   ]
+  },
+  {
+   "id": "DwAA4P84AAAAAA",
+   "dice": [
+    6,
+    4
+   ]
+  },
+  {
+   "id": "WBl8gRFZZvAjAA",
+   "dice": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": "v3sAAMBfJ6ACAA",
+   "dice": [
+    3,
+    1
+   ]
+  },
+  {
+   "id": "7vIDAgS7B4ACXA",
+   "dice": [
+    1,
+    5
+   ]
+  },
+  {
+   "id": "/gYAAOQ+aQDAAA",
+   "dice": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "JucgiiHCD/EgMA",
+   "dice": [
+    2,
+    4
+   ]
+  }
+ ]
+}
