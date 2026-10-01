@@ -43,24 +43,23 @@ const usesBearoffDatabase = f => {
 // 1e-4 of CPU-specific noise (race worst 1.8e-4). With that reciprocal imitated from a
 // table measured on the machine, the port matches gnubg to about 1e-6 (contact median
 // 4.4e-7, worst 1.6e-5; crashed worst 4.9e-7). The engine divides exactly.
+// Every race position is held to 2.5e-4, except a counted few that need the bearoff
+// database (see usesBearoffDatabase), which must still be within 5e-3.
 test('0-ply outputs match gnubg outside the bearoff table', () => {
-  const worst = {};
+  const worst = {}, exceptions = [];
   for (const f of FIX.positions) {
     if (f.class === 'bearoff') continue;
-    const out = read(f.id);
-    let kind = f.class, limit = 1e-4;
-    if (f.class === 'race') {
-      limit = 2.5e-4;
-      // Task 8 tightens this to 2.5e-4 once MaxTurns and raceBGprob read the bearoff table
-      if (usesBearoffDatabase(f)) { kind = 'race (bearoff database)'; limit = 5e-3; }
-    }
-    for (let i = 0; i < 5; i++) {
-      const d = Math.abs(out[i] - f.ply0[i]);
-      worst[kind] = Math.max(worst[kind] || 0, d);
-      assert.ok(d <= limit, `${f.id} (${kind}) output ${i}: ${out[i]} vs gnubg ${f.ply0[i]}`);
-    }
+    const out = read(f.id), limit = f.class === 'race' ? 2.5e-4 : 1e-4;
+    let d = 0, at = 0;
+    for (let i = 0; i < 5; i++) { const x = Math.abs(out[i] - f.ply0[i]); if (x > d) { d = x; at = i; } }
+    const excepted = f.class === 'race' && d > limit && usesBearoffDatabase(f);
+    const kind = excepted ? 'race (needs the bearoff database)' : f.class;
+    worst[kind] = Math.max(worst[kind] || 0, d);
+    if (excepted) exceptions.push(f.id);
+    assert.ok(d <= (excepted ? 5e-3 : limit), `${f.id} (${kind}) output ${at}: ${out[at]} vs gnubg ${f.ply0[at]}`);
   }
-  console.log(`worst 0-ply difference: ${Object.entries(worst).map(([k, d]) => `${k} ${d.toExponential(2)}`).join(', ')}`);
+  assert.ok(exceptions.length <= 6, `race positions over 2.5e-4: ${exceptions.join(' ')}`);   // Task 8 drops this count to 0 once MaxTurns and raceBGprob read the bearoff table
+  console.log(`worst 0-ply difference: ${Object.entries(worst).map(([k, d]) => `${k} ${d.toExponential(2)}`).join(', ')}; race exceptions: ${exceptions.length}`);
 });
 
 test('the start position is close to even', () => {

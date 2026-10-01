@@ -97,6 +97,7 @@ const anGammonCross = new Int32Array(2), anMaxTurns = new Int32Array(2);
 // backgammons <= gammons <= wins. `maxTurns(board)`, when given, is an upper
 // bound on the turns a side wholly in its home board needs to bear off
 // (gnubg's MaxTurns, read from the one-sided bearoff database).
+// maxTurns must be a pure table lookup that never calls back into sanityCheck or evaluate: their scratch buffers are shared.
 export function sanityCheck(me, them, out, maxTurns = null) {
   let i, j, nciq;
   for (j = 0; j < 2; j++) {

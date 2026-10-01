@@ -79,3 +79,10 @@
 - The worker now runs a self-check before the export and stops loudly if it fails: on position `PK5BwDC6zwkCAg` at 2-ply, for `evaluate` and for `cfevaluate`, `prune` on must differ from `prune` off (differences 5.1e-4 and 1.6e-3), noise 0.3 must differ from noise 0 (and two noisy calls from each other), and two noise-0 calls must agree exactly. All hold: the Python interface honours `prune`, `noise` and `deterministic` in the evaluation-context dict on both calls, so no global setting needs to stand in for them. The result is stored in `gnubg.json` under `settings.selfcheck` and asserted in `test/fixtures.test.js`.
 - Finding: gnubg's evaluation cache makes 2-ply cubeful results depend on what was evaluated earlier (a repeated `cfevaluate` was seen to differ by about 5e-5, and the earlier export differed from a cold one). The worker now flushes the cache (`set cache 0`, `set cache 1048576`) before every `evaluate`, `cfevaluate` and `hint` call, so each number is a cold-cache value.
 - Re-export result against the previous file: ids, classes, play lists, plays order and `ply` marks identical; `ply0`, `ply2`, `cube0`, `plays0`, `plays2` unchanged (max difference 0). Only `cube2` changed: `nd` in 178 cases by at most 0.00386, `dt` in 151 cases by at most 0.00415 (`dp` unchanged).
+
+### Task 7, fix round 2: race tolerance tightened (2026-10-01)
+
+- Review finding: the 5e-3 group covered 42 race fixtures though only 6 exceed 2.5e-4. Now every race position is held to 2.5e-4; a position may go up to 5e-3 only if it is over 2.5e-4 AND matches the bearoff-database predicate, and the test asserts there are at most 6 of them (70ZBQwAfAAAAAA, dwAAgK81DAIEAA, BQAAePuIABIAAA, AwAA+NqGIAQAAA, bx8RQAIdAAAAAA, fwAAAO9hAYQDAA). **Task 8 drops the count to 0.**
+- The test prints: contact 6.07e-5, crashed 7.96e-5, race 2.11e-4, race (needs the bearoff database) 4.24e-3; race exceptions: 6.
+- `sanityCheck`'s `maxTurns` seam now says it must be a pure table lookup that never calls back into `sanityCheck` or `evaluate` (shared scratch buffers).
+- Tests: 55 of 55 pass in the full suite.
