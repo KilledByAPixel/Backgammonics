@@ -93,3 +93,89 @@ export function fromPositionId(id, turn = 1) {
   if (pos.off(1) < 0 || pos.off(2) < 0) throw new Error(`"${id}" has too many checkers`);
   return pos;
 }
+
+// ------------------------------------------------------------------ legal plays
+
+const NONE = -2;
+
+// Where a checker on `from` lands with `die`: a point, OFF, or NONE.
+function target(me, them, from, die) {
+  if (!me[from]) return NONE;
+  if (me[BAR] && from !== BAR) return NONE;           // enter from the bar first
+  const to = from - die;
+  if (to >= 0) return them[23 - to] >= 2 ? NONE : to; // a point held by the other side is closed
+  for (let i = 6; i < 25; i++) if (me[i]) return NONE; // bearing off needs every checker home
+  if (to === -1) return OFF;                           // an exact roll
+  for (let i = from + 1; i < 6; i++) if (me[i]) return NONE; // a bigger die: only from the highest point
+  return OFF;
+}
+
+function walk(me, them, dice, k, steps, out, ordered, maxFrom) {
+  let moved = false;
+  if (k < dice.length) {
+    const die = dice[k];
+    for (let from = maxFrom; from >= 0; from--) {
+      const to = target(me, them, from, die);
+      if (to === NONE) continue;
+      const hit = to >= 0 && them[23 - to] === 1;
+      me[from]--;
+      if (to >= 0) me[to]++;
+      if (hit) { them[23 - to] = 0; them[BAR]++; }
+      steps.push({ from, to, die, hit });
+      walk(me, them, dice, k + 1, steps, out, ordered, ordered ? from : BAR);
+      steps.pop();
+      if (hit) { them[BAR]--; them[23 - to] = 1; }
+      if (to >= 0) me[to]--;
+      me[from]++;
+      moved = true;
+    }
+  }
+  if (!moved) out.push({ steps: steps.slice(), me: me.slice(), opp: them.slice() });
+}
+
+// Every maximal sequence of steps the side to move may make with the roll.
+// With doubles and `ordered`, checkers move from the highest point down, which
+// reaches every position once per distinct set of steps instead of once per order.
+export function sequences(pos, dice, ordered = true) {
+  const me = pos.pts[pos.turn].slice(), them = pos.pts[opp(pos.turn)].slice();
+  const [a, b] = dice;
+  let out = [];
+  if (a === b) walk(me, them, [a, a, a, a], 0, [], out, ordered, BAR);
+  else { walk(me, them, [a, b], 0, [], out, false, BAR); walk(me, them, [b, a], 0, [], out, false, BAR); }
+  // As many dice as possible must be played...
+  const most = out.reduce((m, s) => Math.max(m, s.steps.length), 0);
+  out = out.filter(s => s.steps.length === most);
+  // ...and when only one can be, the higher one if there's a choice.
+  if (a !== b && most === 1) {
+    const hi = Math.max(a, b);
+    if (out.some(s => s.steps[0].die === hi)) out = out.filter(s => s.steps[0].die === hi);
+  }
+  return out;
+}
+
+// The distinct plays: one per resulting position, with the turn passed on.
+export function legalPlays(pos, dice) {
+  const seen = new Set(), plays = [];
+  for (const s of sequences(pos, dice, true)) {
+    const key = s.me.join(',') + ':' + s.opp.join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const next = new Position();
+    next.pts[pos.turn].set(s.me); next.pts[opp(pos.turn)].set(s.opp);
+    next.turn = opp(pos.turn);
+    next.cube = { ...pos.cube };
+    plays.push({ steps: s.steps, pos: next });
+  }
+  return plays;
+}
+
+// The position after some of a turn's steps; the turn stays with the mover.
+export function applySteps(pos, steps) {
+  const p = pos.clone(), me = p.pts[p.turn], them = p.pts[opp(p.turn)];
+  for (const s of steps) {
+    me[s.from]--;
+    if (s.to >= 0) me[s.to]++;
+    if (s.hit) { them[23 - s.to] = 0; them[BAR]++; }
+  }
+  return p;
+}
