@@ -66,3 +66,10 @@
   A further 24 race positions, under the tolerance, differ by 5.02e-5 (the saturated sigmoid, 1/19931) in an output gnubg sets to exactly 0 or 1, most likely for the same reason.
 - Speed: about 37 µs per contact evaluation in node on this machine.
 - Tests: 52 of 53 pass in the full suite; the failing one is the 1e-4 test above, left at the brief's tolerance.
+
+### Task 7, fix round 1: controller rulings (2026-10-01)
+
+- **Ruling (a), gnubg's arithmetic.** The engine keeps exact division; the reciprocal imitation is not shipped. In `test/eval.test.js` contact and crashed stay at 1e-4; race positions that do not depend on the bearoff database are held to 2.5e-4 (gnubg's AVX fast-math build carries about 1e-4 of CPU-specific noise in its own outputs).
+- **Ruling (b), bearoff database inside race evaluation.** `MaxTurns` in `SanityCheck` and the `EvalRaceBG`/`raceBGprob` tables move to Task 8; the `maxTurns` seam in `sanityCheck` stays. The test picks the affected race positions by a predicate (gnubg reports a win of exactly 0 or 1 or a gammon of exactly 1, which only `SanityCheck` produces, or a backgammon is still possible: a side with all 15 on the board and a checker in the other's home board) and holds them to 5e-3 for now. **Task 8 tightens this to 2.5e-4.** 42 of the 55 race fixtures fall in that group, 13 in the 2.5e-4 group; none is skipped.
+- Worst difference as the test prints it: contact 6.07e-5, crashed 7.96e-5, race 1.06e-4, race (bearoff database) 4.24e-3.
+- Tests: 53 of 53 pass in the full suite.
