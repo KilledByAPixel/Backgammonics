@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { fromPositionId, Position, opp } from '../src/board.js';
 import { Evaluator, equity, invert } from '../src/engine/eval.js';
 import { classify, className } from '../src/engine/classify.js';
-import { loadNets } from '../tools/engine-io.js';
+import { Bearoff } from '../src/engine/bearoff.js';
+import { loadNets, loadBearoff } from '../tools/engine-io.js';
 import { FIX } from './fixtures.test.js';
 
-const ev = new Evaluator({ nets: loadNets() });
+const ev = new Evaluator({ nets: loadNets(), bearoff: new Bearoff(loadBearoff()) });
 const read = id => { const p = fromPositionId(id), out = new Float32Array(5); ev.evaluate(p.pts[p.turn], p.pts[opp(p.turn)], out); return out; };
 
 test('equity and invert', () => {
@@ -43,8 +44,8 @@ const usesBearoffDatabase = f => {
 // 1e-4 of CPU-specific noise (race worst 1.8e-4). With that reciprocal imitated from a
 // table measured on the machine, the port matches gnubg to about 1e-6 (contact median
 // 4.4e-7, worst 1.6e-5; crashed worst 4.9e-7). The engine divides exactly.
-// Every race position is held to 2.5e-4, except a counted few that need the bearoff
-// database (see usesBearoffDatabase), which must still be within 5e-3.
+// Every race position is held to 2.5e-4, those that need the bearoff database too (see
+// usesBearoffDatabase): MaxTurns and raceBGprob read our bearoff table, so none is excepted.
 test('0-ply outputs match gnubg outside the bearoff table', () => {
   const worst = {}, exceptions = [];
   for (const f of FIX.positions) {
@@ -58,7 +59,7 @@ test('0-ply outputs match gnubg outside the bearoff table', () => {
     if (excepted) exceptions.push(f.id);
     assert.ok(d <= (excepted ? 5e-3 : limit), `${f.id} (${kind}) output ${at}: ${out[at]} vs gnubg ${f.ply0[at]}`);
   }
-  assert.ok(exceptions.length <= 6, `race positions over 2.5e-4: ${exceptions.join(' ')}`);   // Task 8 drops this count to 0 once MaxTurns and raceBGprob read the bearoff table
+  assert.equal(exceptions.length, 0, `race positions over 2.5e-4: ${exceptions.join(' ')}`);
   console.log(`worst 0-ply difference: ${Object.entries(worst).map(([k, d]) => `${k} ${d.toExponential(2)}`).join(', ')}; race exceptions: ${exceptions.length}`);
 });
 

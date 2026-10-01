@@ -7,6 +7,8 @@
 import { CLASS, classify } from './classify.js';
 import { forward } from './net.js';
 import { contactInputs, crashedInputs, raceInputs } from './inputs.js';
+import { bearoffIndex, bearoffOutputs } from './bearoff.js';
+import { getRaceBGprobs, RBG_NPROBS } from './bearoffgammon.js';
 
 const WIN = 0, WINGAMMON = 1, WINBACKGAMMON = 2, LOSEGAMMON = 3, LOSEBACKGAMMON = 4;
 
@@ -54,36 +56,77 @@ function evalOver(me, them, out) {
   }
 }
 
-// eval.c: raceBGprob (its opening test only)
-// True when the side that could win a backgammon (`winner`, with `onRoll` set
-// if it is the side to move) cannot bear off before the loser's last checkers
-// have left its home board. Past this test gnubg reads the chance from its
-// one-sided bearoff database and the tables of bearoffgammon.c.
-function raceBGimpossible(winner, loser, onRoll) {
-  let totMenHome = 0, totPipsOp = 0;
-  for (let i = 0; i < 6; ++i) totMenHome += winner[i];
-  for (let i = 22; i >= 18; --i) totPipsOp += loser[i] * (i - 17);
-  return !(((totMenHome + 3) >> 2) - (onRoll ? 1 : 0) <= Math.trunc((totPipsOp + 2) / 3));
+// Scratch for raceBGprob: the loser's checkers in the winner's home board, as a
+// home board of their own (gnubg's `dummy`), and an evaluation of it.
+const dummy = new Uint8Array(25), dummyOut = new Float32Array(5);
+
+// eval.c: raceBGprob
+// The chance that `winner` wins a backgammon: that it is off before the last
+// of `loser`'s checkers has left its home board. `onRoll` is set when the
+// winner is the side to move. `table` is the bearoff table; without one only
+// the opening test can be made, and -1 says the chance is not known.
+function raceBGprob(table, winner, loser, onRoll) {
+  const side = onRoll ? 1 : 0;
+  let totMenHome = 0, totPipsOp = 0, i;
+
+  for (i = 0; i < 6; ++i) totMenHome += winner[i];
+  for (i = 22; i >= 18; --i) totPipsOp += loser[i] * (i - 17);
+
+  // too many of the winner's checkers still to come off for the turns the loser needs
+  if (!(((totMenHome + 3) >> 2) - side <= Math.trunc((totPipsOp + 2) / 3))) return 0;
+  if (!table) return -1;
+
+  dummy.fill(0);
+  for (i = 0; i < 6; ++i) dummy[i] = loser[18 + i];
+
+  let p = 0;
+  const bgp = getRaceBGprobs(dummy);
+  if (bgp) {
+    // up to six checkers to bring out: the tables say on which roll the last
+    // one leaves, the bearoff table how likely the winner is off by then
+    const off = table.off, k = bearoffIndex(winner) * 32;
+    let scale = side === 0 ? 36 : 1;
+    for (let j = 1 - side; j < RBG_NPROBS; j++) {
+      let sum = 0;
+      scale *= 36;
+      for (i = 1; i <= j + side; ++i) sum += off[k + i];
+      p = Math.fround(p + Math.fround(Math.fround(bgp[j] / Math.fround(scale)) * sum));
+    }
+    p = Math.fround(p / 65535);
+  } else {
+    // more than six: a bearoff race between the winner and the loser's
+    // checkers leaving the winner's home board (gnubg picks its one-sided
+    // database here, as a side with more than six checkers is not in the other)
+    if (onRoll) bearoffOutputs(table, winner, dummy, dummyOut);
+    else bearoffOutputs(table, dummy, winner, dummyOut);
+    p = onRoll ? dummyOut[WIN] : Math.fround(1 - dummyOut[WIN]);
+  }
+  return Math.min(p, 1);
 }
 
 // eval.c: EvalRaceBG
-// The race net is poor at backgammons, so gnubg works them out instead. Only
-// the cases it settles as impossible are handled here: the rest need the
-// bearoff table, and until then keep the net's figure.
-function evalRaceBG(me, them, out) {
+// The race net is poor at backgammons, so gnubg works them out instead and
+// overrides the net's figure. `me` is on roll.
+function evalRaceBG(table, me, them, out) {
   let totMen0 = 0, totMen1 = 0;       // the side not on roll, the side on roll
   for (let i = 23; i >= 0; --i) {
     totMen0 += them[i];
     totMen1 += me[i];
   }
   // a backgammon needs the loser to have borne nothing off and to have a
-  // checker in the winner's home board; in a race only one side can
+  // checker in the winner's home board
   const bgPossible = totMen0 === 15 && farAway(them);       // by the side on roll
   const obgPossible = totMen1 === 15 && farAway(me);        // by the side not on roll
+  if (!bgPossible && !obgPossible) return;
+
+  const pr = bgPossible ? raceBGprob(table, me, them, true) : raceBGprob(table, them, me, false);
+  if (pr < 0) return;                 // no bearoff table: the net's figure stands
   if (bgPossible) {
-    if (raceBGimpossible(me, them, true)) out[WINBACKGAMMON] = 0;
-  } else if (obgPossible) {
-    if (raceBGimpossible(them, me, false)) out[LOSEBACKGAMMON] = 0;
+    out[WINBACKGAMMON] = pr;
+    if (pr > 0 && out[WINGAMMON] < out[WINBACKGAMMON]) out[WINGAMMON] = out[WINBACKGAMMON];
+  } else {
+    out[LOSEBACKGAMMON] = pr;
+    if (pr > 0 && out[LOSEGAMMON] < out[LOSEBACKGAMMON]) out[LOSEGAMMON] = out[LOSEBACKGAMMON];
   }
 }
 
@@ -194,10 +237,14 @@ export function sanityCheck(me, them, out, maxTurns = null) {
 }
 
 export class Evaluator {
-  // nets: what unpackNets returns. bearoff: the bearoff table (Task 8), or null.
+  // nets: what unpackNets returns. bearoff: a Bearoff table, or null. Without the
+  // table bearoff positions go to the race net and race positions do without
+  // what gnubg reads from its bearoff database.
   constructor({ nets, bearoff = null }) {
     this.nets = nets;
     this.bearoff = bearoff;
+    // eval.c: MaxTurns, for sanityCheck (a lookup and nothing else)
+    this.maxTurns = bearoff ? board => bearoff.longest[bearoffIndex(board)] : null;
     this.inputs = new Float32Array(250);    // scratch: NUM_INPUTS, the widest net
   }
 
@@ -208,6 +255,9 @@ export class Evaluator {
   evaluate(me, them, out) {
     const pc = classify(me, them), inputs = this.inputs;
     if (pc === CLASS.OVER) { evalOver(me, them, out); return; }
+    // eval.c: EvalBearoff1. Like a finished game, the table's answer is final:
+    // gnubg applies neither EvalRaceBG nor SanityCheck to it.
+    if (pc === CLASS.BEAROFF && this.bearoff) { bearoffOutputs(this.bearoff, me, them, out); return; }
     if (pc === CLASS.CONTACT) {
       contactInputs(me, them, inputs);
       forward(this.nets.contact, inputs, out);
@@ -215,11 +265,11 @@ export class Evaluator {
       crashedInputs(me, them, inputs);
       forward(this.nets.crashed, inputs, out);
     } else {
-      // A race, and until the bearoff table arrives a bearoff too.
+      // A race (and a bearoff, when there is no table).
       raceInputs(me, them, inputs);
       forward(this.nets.race, inputs, out);
-      evalRaceBG(me, them, out);
+      evalRaceBG(this.bearoff, me, them, out);
     }
-    sanityCheck(me, them, out);
+    sanityCheck(me, them, out, this.maxTurns);
   }
 }
