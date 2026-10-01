@@ -25,3 +25,11 @@
 
 - `stepsFrom`, `destinations`, `formatPlay`, `parsePlay` added to `src/board.js`, code and tests as briefed (`test/notation.test.js`, 6 tests).
 - Tests: 38 pass in the full suite (board tests re-run under the plays and notation files via the `setup` import). No expectation needed changing.
+
+## Task 5: Weights (2026-10-01)
+
+- `tools/convert-weights.js`, `src/engine/weights.js` (`unpackNets`, `gunzip`), `tools/engine-io.js` (`loadNets`), `weights/nets.bin.gz`, `THIRD_PARTY_NOTICES.txt`, `test/weights.test.js` (2 tests).
+- Weights file header: `GNU Backgammon 1.01` (`WEIGHTS_VERSION` in eval.h). Per-net header line: `nIn nHid nOut <unused int> betaHidden betaOutput` (read by `NeuralNetLoad`), then one float per line: hidden weights (nHid x nIn), output weights (nOut x nHid), hidden thresholds, output thresholds.
+- Net order (EvalInitialise): contact, race, crashed, pcontact, pcrashed, prace. Six nets, as briefed. Shapes (in/hidden/out): contact 250/128/5, race 214/128/5, crashed 250/128/5, pcontact 200/16/5, pcrashed 200/16/5, prace 200/8/5; all betaHidden 0.1, betaOutput 1.0. Input counts match the brief's test numbers; the pruning nets take NUM_PRUNING_INPUTS = 200.
+- `weights/nets.bin.gz`: 381820 bytes (407992 raw).
+- Tests: 40 pass in the full suite. AUTHORS file is absent from the source tree, so the notices take the author list from `credits.sh`.
