@@ -179,3 +179,83 @@ export function applySteps(pos, steps) {
   }
   return p;
 }
+
+// ------------------------------------------------------------------ partial plays
+
+const sameStep = (a, b) => a.from === b.from && a.to === b.to && a.die === b.die;
+const startsWith = (seq, done) => done.every((s, i) => seq.steps[i] && sameStep(seq.steps[i], s));
+
+// What can follow the steps already made this turn. Only steps that are part
+// of some full legal play are offered, so a die is never stranded.
+export function stepsFrom(pos, dice, done) {
+  const seqs = sequences(pos, dice, false).filter(s => startsWith(s, done));
+  const next = [];
+  let complete = false;
+  for (const s of seqs) {
+    if (s.steps.length === done.length) { complete = true; continue; }
+    const step = s.steps[done.length];
+    if (!next.some(n => sameStep(n, step))) next.push(step);
+  }
+  return { next, complete, undoable: done.length > 0 };
+}
+
+// Everywhere the checker on `from` can get to now, moving it alone with one
+// die or more. Shorter paths first; among equals the lower die first.
+export function destinations(pos, dice, done, from) {
+  const seqs = sequences(pos, dice, false).filter(s => startsWith(s, done));
+  const found = [];
+  for (const s of seqs) {
+    const path = [];
+    let at = from;
+    for (let i = done.length; i < s.steps.length && s.steps[i].from === at && at !== OFF; i++) {
+      path.push(s.steps[i]);
+      at = s.steps[i].to;
+      const have = found.find(f => f.to === at);
+      const better = !have || path.length < have.path.length || (path.length === have.path.length && path[0].die < have.path[0].die);
+      if (better) { if (have) found.splice(found.indexOf(have), 1); found.push({ to: at, path: path.slice() }); }
+    }
+  }
+  return found.sort((a, b) => a.path.length - b.path.length || b.to - a.to);
+}
+
+// ------------------------------------------------------------------ notation
+
+const ptName = i => i === BAR ? 'bar' : i === OFF ? 'off' : String(i + 1);
+const stepText = s => `${ptName(s.from)}/${ptName(s.to)}${s.hit ? '*' : ''}`;
+
+// "24/18 13/10", from the highest point down, equal steps as "(2)".
+export function formatPlay(steps) {
+  if (!steps.length) return 'no play';
+  const sorted = steps.slice().sort((a, b) => b.from - a.from || b.to - a.to);
+  const out = [];
+  for (const s of sorted) {
+    const t = stepText(s), last = out[out.length - 1];
+    if (last && last.t === t) last.n++; else out.push({ t, n: 1 });
+  }
+  return out.map(o => o.n > 1 ? `${o.t}(${o.n})` : o.t).join(' ');
+}
+
+// Reads a play as text and finds it among the legal plays of the roll.
+// A play is matched by where its checkers end up, so "24/13" and
+// "24/18 18/13" are the same.
+export function parsePlay(text, pos, dice) {
+  const tokens = text.toLowerCase().replace(/,/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 1 && /^(no|none|pass|-)/.test(tokens[0])) tokens.length = 0;
+  if (text.trim().toLowerCase() === 'no play') tokens.length = 0;
+  const moves = [];
+  for (const t of tokens) {
+    const m = /^((?:bar|\d{1,2})(?:\/(?:bar|off|\d{1,2})\*?)+)(?:\((\d)\))?$/.exec(t);
+    if (!m) return null;
+    const pts = m[1].replace(/\*/g, '').split('/').map(x => x === 'bar' ? BAR : x === 'off' ? OFF : +x - 1);
+    if (pts.some(x => x !== OFF && (x < 0 || x > BAR))) return null;
+    for (let n = +(m[2] || 1); n > 0; n--) moves.push([pts[0], pts[pts.length - 1]]);
+  }
+  // The checkers' net movement: +1 where one arrives, -1 where one leaves.
+  const net = list => {
+    const d = new Map();
+    for (const [from, to] of list) { d.set(from, (d.get(from) || 0) - 1); d.set(to, (d.get(to) || 0) + 1); }
+    return [...d].filter(([, v]) => v).sort((a, b) => a[0] - b[0]).join(';');
+  };
+  const want = net(moves);
+  return legalPlays(pos, dice).find(p => net(p.steps.map(s => [s.from, s.to])) === want) || null;
+}
