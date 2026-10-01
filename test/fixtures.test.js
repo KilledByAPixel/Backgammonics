@@ -41,3 +41,10 @@ test('our legal plays are gnubg\'s legal plays', () => {
     for (const g of f.plays0) assert.ok(parsePlay(g.play, pos, f.dice), `${f.id} ${f.dice}: ${g.play}`);
   }
 });
+
+test('the export confirmed that its evaluation settings take effect', () => {
+  for (const name of ['evaluate', 'cfevaluate']) {
+    const c = FIX.settings.selfcheck[name];
+    assert.ok(c.cold_noise0_repeat_identical && c.prune_on_differs && c.noise_differs, name);
+  }
+});

@@ -69,6 +69,7 @@ def ranked(board_id, dice, plies):
     gnubg.command('set analysis chequerplay evaluation plies %d' % plies)
     gnubg.command('new game')
     gnubg.command('set board ' + board_id)
+    flush()
     gnubg.command('set dice %d %d' % (dice[0], dice[1]))
     h = gnubg.hint(9999)['hint']
     out = []
@@ -87,11 +88,46 @@ def cube(board, plies, owner):
     ci = gnubg.cubeinfo()
     assert ci['cube'] == 1 and ci['matchto'] == 0 and ci['jacoby'] == 0 and ci['beavers'] == 0 and ci['crawford'] == 0, ci
     ci['cubeowner'] = ci['move'] if owner else -1
+    flush()
     r = gnubg.cfevaluate(board, ci, EC(plies, 1))
     # (optimal, nodouble, take, drop, recommendation, text)
     assert r[3] == 1.0, r
     return {'nd': r6(r[1]), 'dt': r6(r[2]), 'dp': r6(r[3])}
 
+def flush():
+    # gnubg's evaluation cache makes 2-ply cubeful results depend on what was evaluated
+    # before (cube2 differed by up to 0.004 between a warm and a cold run), so every call starts cold.
+    gnubg.command('set cache 0')
+    gnubg.command('set cache 1048576')
+
+def selfcheck():
+    # Shows that the EC keys really reach evaluate/cfevaluate: prune and noise must change
+    # the result, repeated cold noise-0 calls must agree exactly. Stops the export if not.
+    gnubg.command('new game')
+    ci = gnubg.cubeinfo()
+    b = gnubg.positionfromid('PK5BwDC6zwkCAg')
+    ec = lambda cf, prune, noise, det: {'cubeful': cf, 'plies': 2, 'deterministic': det, 'prune': prune, 'noise': noise}
+    res = {}
+    for name, fn, cf in (('evaluate', gnubg.evaluate, 0), ('cfevaluate', gnubg.cfevaluate, 1)):
+        def cold(*a):
+            flush()
+            return fn(b, ci, ec(cf, *a))[:4]
+        a, a2 = cold(0, 0.0, 1), cold(0, 0.0, 1)
+        p = cold(1, 0.0, 1)
+        n1, n2 = cold(0, 0.3, 0), cold(0, 0.3, 0)
+        assert a == a2, (name, 'cold noise-0 calls disagree', a, a2)
+        assert a != p, (name, 'prune key has no effect', a, p)
+        assert a != n1 and n1 != n2, (name, 'noise key has no effect', a, n1, n2)
+        flush()
+        w1 = fn(b, ci, ec(cf, 0, 0.0, 1))[:4]
+        w2 = fn(b, ci, ec(cf, 0, 0.0, 1))[:4]   # same call again with a warm cache
+        assert w1 == a, (name, 'cold call changed', w1, a)
+        res[name] = {'cold_noise0_repeat_identical': True, 'prune_on_differs': True, 'noise_differs': True,
+                     'warm_repeat_max_diff': max(abs(x - y) for x, y in zip(w1, w2)), 'prune_max_diff': max(abs(x - y) for x, y in zip(a, p))}
+    flush()
+    return res
+
+check = selfcheck()
 done = set()
 if os.path.exists(job['out']):
     for line in open(job['out']):
@@ -100,7 +136,7 @@ if os.path.exists(job['out']):
 
 with open(job['out'], 'a') as f:
     if not os.path.getsize(job['out']):
-        f.write(json.dumps({'header': True}) + '\n')
+        f.write(json.dumps({'header': True, 'selfcheck': check}) + '\n')
     for i, p in enumerate(job['positions']):
         if i in done:
             continue
@@ -111,7 +147,9 @@ with open(job['out'], 'a') as f:
         gnubg.command('new game')
         ci = gnubg.cubeinfo()
         ec0, ec2 = EC(0, 0), EC(2, 0)
+        flush()
         r0 = gnubg.evaluate(board, ci, ec0)
+        flush()
         r2 = gnubg.evaluate(board, ci, ec2)
         rec = {
             'i': i, 'id': pid, 'dice': dice, 'cls': cls,
@@ -125,6 +163,7 @@ with open(job['out'], 'a') as f:
         for key, plies in (('plays0', 0), ('plays2', 2)):
             if not rec[key]:
                 sw = (board[1], board[0])
+                flush()
                 rr = gnubg.evaluate(sw, ci, EC(plies, 0))
                 rec[key] = [{'play': 'no play', 'equity': r6(-rr[5])}]
         f.write(json.dumps(rec) + '\n')
@@ -177,7 +216,7 @@ async function run() {
 
   const banner = /^(GNU Backgammon \d[^\r\n]*)/m.exec(fs.readFileSync(logPath, 'utf8'));
   if (!banner) throw new Error(`no gnubg version banner in ${posix(logPath)}`);
-  const out = { gnubg: banner[1], settings: { setup, hint: 'analysis settings (eval sameasanalysis on)', ply: 'gnubg numbering, 0-ply = the net alone', cubes: 'cube 1, no Jacoby, no beavers; centre and owned by the side to move', precision: 'rounded to 6 decimals' }, positions: [] };
+  const out = { gnubg: banner[1], settings: { setup, hint: 'analysis settings (eval sameasanalysis on)', ply: 'gnubg numbering, 0-ply = the net alone', cubes: 'cube 1, no Jacoby, no beavers; centre and owned by the side to move', precision: 'rounded to 6 decimals', selfcheck: header.selfcheck }, positions: [] };
   positions.forEach((p, i) => {
     const r = byIndex.get(i);
     if (r.id !== p.id || r.dice[0] !== p.dice[0] || r.dice[1] !== p.dice[1]) throw new Error(`position ${i} does not match the job`);
