@@ -12,7 +12,7 @@ const EPS = 1e-9;
 const GAMMON_MIN = 0.04;   // the least difference in gammon chance worth a word
 const SHOTS_MIN = 4;       // ... in rolls that hit
 const PIPS_MIN = 4;        // ... in pips ahead or behind in a race
-const PRIME_MIN = 4;       // the shortest run of points called a prime
+export const PRIME_MIN = 4;       // the shortest run of points called a prime
 const GAMMONS_MANY = 0.25; // a cube position with this many gammons in it has "many"
 const VOLATILE = 0.3;      // spread of equity over the next roll from which a position "swings" (about one position in nine in self-play)
 
@@ -40,8 +40,8 @@ function behind(pos, mover, from) {
 // entries for the two plays, whose `out` is for the mover after the play;
 // without them there is no gammon fact. In this order, each at most once
 // (gammon and backgammon: once for wins, once for losses):
-//   hit     { which: 'missed' | 'made', point, pips, count }  blots one play hits and the other doesn't: how many,
-//           the highest point, and the pips they are sent back in all
+//   hit     { which: 'missed' | 'made', point, pips, count, playedHits }  blots one play hits and the other doesn't:
+//           how many, the highest point, the pips they are sent back in all, and how many blots the played play hit
 //   shots   { played, best, blots }  rolls of 36 that hit a blot after each play; blots the played play leaves to be hit
 //   point   { which: 'missed' | 'broken' | 'made', point, name }  a point only one play ends with, when a checker of
 //           the other side is still behind it
@@ -60,7 +60,7 @@ export function playFacts({ before, played, best, mover, reads }) {
   const ha = hitsOf(played), hb = hitsOf(best);
   const missed = hb.filter(i => !ha.includes(i)), made = ha.filter(i => !hb.includes(i));
   // A checker hit on the mover's point i + 1 had 24 - i pips to go and has 25 from the bar.
-  const hit = (which, list) => ({ kind: 'hit', which, point: Math.max(...list), pips: list.reduce((n, i) => n + i + 1, 0), count: list.length });
+  const hit = (which, list) => ({ kind: 'hit', which, point: Math.max(...list), pips: list.reduce((n, i) => n + i + 1, 0), count: list.length, playedHits: ha.length });
   if (missed.length) facts.push(hit('missed', missed));
   else if (made.length) facts.push(hit('made', made));
 
@@ -105,24 +105,28 @@ export function playFacts({ before, played, best, mover, reads }) {
 
 const FLAGGED = ['inaccuracy', 'mistake', 'blunder'];
 
-// The facts that may be said about a graded play: none unless the grade (a
-// key, or what gradePlay returns) is an inaccuracy or worse, and each only
-// when its numbers differ enough, in the direction that counts against the
-// played play. A hit or a point the played play made and the best one didn't
+// holds(facts, shown) -> the facts that may be said about a graded play.
+// shown is the grade as the player is shown it, levelGrade(grade, level) from
+// wording.js ({ key, flagged }): no fault reasons unless the headline is
+// flagged as a fault, so a beginner told "Good move" for an inaccuracy is
+// given none. (A grade key or a gradePlay result is taken as shown unchanged:
+// an inaccuracy or worse is a fault.) Each fact is kept only when its numbers
+// differ enough, in the direction that counts against the played play. A hit or a point the played play made and the best one didn't
 // is never a reason: the played play was the worse one in spite of it. A
-// missed hit is a reason whatever the pips. The race is where things stand,
+// missed hit is a reason whatever the pips, but only when the played play hit
+// nothing: "you could have hit" is not said to someone who did hit. The race is where things stand,
 // not a reason: it is kept only beside exactly one other fact that holds.
-export function holds(facts, grade) {
-  const key = typeof grade === 'string' ? grade : grade && grade.grade;
-  if (!FLAGGED.includes(key)) return [];
+export function holds(facts, shown) {
+  const fault = shown && typeof shown.flagged === 'boolean' ? shown.flagged : FLAGGED.includes(typeof shown === 'string' ? shown : shown && shown.grade);
+  if (!fault) return [];
   const kept = facts.filter(f => {
     switch (f.kind) {
-      case 'hit': return f.which === 'missed';
+      case 'hit': return f.which === 'missed' && !f.playedHits;
       case 'shots': return f.played - f.best >= SHOTS_MIN;
       case 'point': return f.which !== 'made';
       case 'prime': return f.best - f.played >= 1 && f.best >= PRIME_MIN;
       case 'race': return Math.abs(f.lead) >= PIPS_MIN;
-      case 'gammon': case 'backgammon': return Math.abs(f.best - f.played) >= GAMMON_MIN - EPS;
+      case 'gammon': case 'backgammon': return (f.side === 'win' ? f.best - f.played : f.played - f.best) >= GAMMON_MIN - EPS;
       case 'bearoff': return true;
       default: return false;
     }

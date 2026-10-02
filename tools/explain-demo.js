@@ -7,7 +7,7 @@
 // default), so a game takes a minute or two; the coach's read is what costs.
 // Each flagged play is printed with the position before it, both sides in the
 // mover's numbering, and the facts as explain.js found them (a fact holds()
-// kept is marked +, one it dropped -).
+// kept for a strong player is marked +, one it dropped -).
 import { Position, opp, applySteps, outcome, positionId, formatPlay } from '../src/board.js';
 import { rng, rollDice } from '../src/dice.js';
 import { Engine } from '../src/engine/engine.js';
@@ -52,7 +52,7 @@ for (let turn = 1; turn <= 1000 && !outcome(pos); turn++) {
     count.graded++;
     const played = read.plays.find(p => p.key === next.key()), best = read.plays[0];
     const facts = playFacts({ before: pos, played, best, mover: me, reads: { played, best } });
-    const kept = holds(facts, g);
+    const kept = holds(facts, levelGrade(g, 'strong'));
     const flagged = levelGrade(g, 'strong').flagged;
     if (!flagged) console.log(`${head}${verdict(g, 'strong')}${g.grade === 'best' ? ` ${formatPlay(steps)}` : ` (${lossText(g, 'strong')})`}`);
     else {
@@ -63,7 +63,8 @@ for (let turn = 1; turn <= 1000 && !outcome(pos); turn++) {
       console.log(`       ${NAMES[me]}: ${checkers(pos, me, me)}`);
       console.log(`       ${NAMES[opp(me)]}: ${checkers(pos, opp(me), me)} (in ${NAMES[me]}'s numbering)`);
       for (const level of ['beginner', 'strong']) {
-        const lines = [verdict(g, level), `(${lossText(g, level)})`, ...describe(kept, ctx(level))];
+        // The reasons follow the grade as this level is shown it.
+        const lines = [verdict(g, level), `(${lossText(g, level)})`, ...describe(holds(facts, levelGrade(g, level)), ctx(level))];
         console.log(`     ${level.padEnd(8)} ${lines.join(' ')}`);
       }
       for (const f of facts) console.log(`       ${kept.includes(f) ? '+' : '-'} ${JSON.stringify(f)}`);

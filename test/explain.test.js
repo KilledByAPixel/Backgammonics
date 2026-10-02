@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Position, parsePlay } from '../src/board.js';
 import { playFacts, cubeFacts, holds } from '../src/explain.js';
+import { levelGrade } from '../src/wording.js';
 import { setup } from './helpers.js';
 
 // The facts for two plays of one roll, given as text. Both must be legal.
@@ -25,11 +26,11 @@ function facts(before, dice, playedText, bestText, reads) {
 const hitPos = () => setup({ 13: 3, 6: 12 }, { 18: 1, 1: 14 });
 
 test('a hit the best play makes and the played one does not', () => {
-  assert.deepEqual(facts(hitPos(), [6, 1], '13/6', '13/7*/6'), [{ kind: 'hit', which: 'missed', point: 6, pips: 7, count: 1 }]);
+  assert.deepEqual(facts(hitPos(), [6, 1], '13/6', '13/7*/6'), [{ kind: 'hit', which: 'missed', point: 6, pips: 7, count: 1, playedHits: 0 }]);
 });
 
 test('a hit the played play makes and the best one does not', () => {
-  assert.deepEqual(facts(hitPos(), [6, 1], '13/7*/6', '13/6'), [{ kind: 'hit', which: 'made', point: 6, pips: 7, count: 1 }]);
+  assert.deepEqual(facts(hitPos(), [6, 1], '13/7*/6', '13/6'), [{ kind: 'hit', which: 'made', point: 6, pips: 7, count: 1, playedHits: 1 }]);
 });
 
 test('no hit fact when both plays hit the same blot', () => {
@@ -56,6 +57,24 @@ test('shots: the rolls that hit what each play leaves', () => {
     { kind: 'shots', played: 14, best: 0, blots: 1 },
     { kind: 'point', which: 'made', point: 6, name: 'bar' },
   ]);
+});
+
+test('no missed hit is claimed when the played play hit too', () => {
+  // The two-blot position: side 2 has blots on side 1's 3- and 5-points.
+  // Side 1 rolls 5-1.
+  //   played 8/3* 8/7: hits on the 3-point.
+  //   best   6/5* 6/1: hits on the 5-point (5 pips).
+  // The best play hits a checker the played one does not, but the played
+  // play did hit: "you could have hit" would read as "you did not".
+  const before = setup({ 8: 2, 6: 13 }, { 22: 1, 20: 1, 1: 13 });
+  const f = facts(before, [5, 1], '8/3* 8/7', '6/5* 6/1');
+  const hit = f.find(x => x.kind === 'hit');
+  assert.deepEqual(hit, { kind: 'hit', which: 'missed', point: 4, pips: 5, count: 1, playedHits: 1 });
+  assert.equal(holds(f, 'blunder').some(x => x.kind === 'hit'), false);
+  // The best play hits both, the played play one of them.
+  const g = facts(before, [5, 1], '8/3* 8/7', '8/3* 6/5*');
+  assert.deepEqual(g.find(x => x.kind === 'hit'), { kind: 'hit', which: 'missed', point: 4, pips: 5, count: 1, playedHits: 1 });
+  assert.equal(holds(g, 'blunder').some(x => x.kind === 'hit'), false);
 });
 
 test('a point missed: 3-1 from the start', () => {
@@ -163,7 +182,7 @@ test('two hits missed are one fact', () => {
   // The 8-point is given up by both plays, so it is no difference.
   const before = setup({ 8: 2, 6: 13 }, { 22: 1, 20: 1, 1: 13 });
   assert.deepEqual(facts(before, [5, 1], '8/2', '8/3* 6/5*'), [
-    { kind: 'hit', which: 'missed', point: 4, pips: 8, count: 2 },
+    { kind: 'hit', which: 'missed', point: 4, pips: 8, count: 2, playedHits: 0 },
     { kind: 'shots', played: 24, best: 22, blots: 1 },
   ]);
 });
@@ -261,7 +280,7 @@ test('the same position gives no facts', () => {
 test('plays may come as steps alone', () => {
   const before = hitPos();
   const played = parsePlay('13/6', before, [6, 1]), best = parsePlay('13/7*/6', before, [6, 1]);
-  assert.deepEqual(playFacts({ before, played: { steps: played.steps }, best: { steps: best.steps }, mover: 1 }), [{ kind: 'hit', which: 'missed', point: 6, pips: 7, count: 1 }]);
+  assert.deepEqual(playFacts({ before, played: { steps: played.steps }, best: { steps: best.steps }, mover: 1 }), [{ kind: 'hit', which: 'missed', point: 6, pips: 7, count: 1, playedHits: 0 }]);
 });
 
 test('holds: only what the numbers bear out', () => {
@@ -273,15 +292,24 @@ test('holds: only what the numbers bear out', () => {
   assert.deepEqual(holds([big], { grade: 'blunder', loss: 0.2 }), [big], 'a grade from gradePlay will do');
   assert.deepEqual(holds([big], { grade: 'good', loss: 0.01 }), []);
   assert.deepEqual(holds([big], null), []);
+  // What counts is the grade as the player is shown it: a beginner told
+  // "Good move" for an inaccuracy is given no fault reasons.
+  const g = { grade: 'inaccuracy', loss: 0.03, wrLoss: 0.01 };
+  assert.deepEqual(holds([big], levelGrade(g, 'beginner')), []);
+  assert.deepEqual(holds([big], levelGrade(g, 'club')), [big]);
+  assert.deepEqual(holds([big], levelGrade(g, 'strong')), [big]);
+  assert.deepEqual(holds([big], levelGrade({ grade: 'mistake' }, 'beginner')), [big]);
+  assert.deepEqual(holds([big], { key: 'good', flagged: false }), []);
+  assert.deepEqual(holds([big], { key: 'mistake', flagged: true }), [big]);
   assert.deepEqual(holds([{ kind: 'shots', played: 4, best: 14, blots: 1 }], 'mistake'), [], 'fewer shots left is no reason against a play');
   assert.deepEqual(holds([{ kind: 'shots', played: 4, best: 0, blots: 1 }], 'mistake').length, 1, 'four rolls is the least');
 
-  const missed = { kind: 'hit', which: 'missed', point: 6, pips: 7, count: 1 };
+  const missed = { kind: 'hit', which: 'missed', point: 6, pips: 7, count: 1, playedHits: 0 };
   assert.deepEqual(holds([missed], 'mistake'), [missed]);
-  assert.deepEqual(holds([{ kind: 'hit', which: 'made', point: 6, pips: 7, count: 1 }], 'mistake'), [], 'hitting was the worse play: the reason is elsewhere');
-  const low = { kind: 'hit', which: 'missed', point: 2, pips: 3, count: 1 };
+  assert.deepEqual(holds([{ kind: 'hit', which: 'made', point: 6, pips: 7, count: 1, playedHits: 1 }], 'mistake'), [], 'hitting was the worse play: the reason is elsewhere');
+  const low = { kind: 'hit', which: 'missed', point: 2, pips: 3, count: 1, playedHits: 0 };
   assert.deepEqual(holds([low], 'mistake'), [low], 'a missed hit is a reason whatever the pips');
-  assert.deepEqual(holds([{ kind: 'hit', which: 'missed', point: 0, pips: 1, count: 1 }], 'inaccuracy').length, 1);
+  assert.deepEqual(holds([{ kind: 'hit', which: 'missed', point: 0, pips: 1, count: 1, playedHits: 0 }], 'inaccuracy').length, 1);
 
   const point = { kind: 'point', which: 'missed', point: 4, name: 'home' }, broken = { kind: 'point', which: 'broken', point: 7, name: 'outer' };
   assert.deepEqual(holds([point, broken], 'mistake'), [point, broken]);
@@ -305,6 +333,10 @@ test('holds: only what the numbers bear out', () => {
   const gammon = { kind: 'gammon', played: 0.2, best: 0.3, side: 'win' };
   assert.deepEqual(holds([gammon], 'mistake'), [gammon]);
   assert.deepEqual(holds([{ kind: 'gammon', played: 0.2, best: 0.22, side: 'win' }], 'mistake'), []);
+  // The difference must count against the played play: fewer won, or more lost.
+  assert.deepEqual(holds([{ kind: 'gammon', played: 0.3, best: 0.2, side: 'win' }], 'mistake'), []);
+  assert.deepEqual(holds([{ kind: 'gammon', played: 0.15, best: 0.25, side: 'lose' }], 'mistake'), []);
+  assert.deepEqual(holds([{ kind: 'backgammon', played: 0.15, best: 0.4, side: 'lose' }], 'mistake'), []);
   assert.deepEqual(holds([{ kind: 'gammon', played: 0.25, best: 0.15, side: 'lose' }], 'mistake').length, 1);
 
   const back = { kind: 'backgammon', played: 0.4, best: 0.15, side: 'lose' };

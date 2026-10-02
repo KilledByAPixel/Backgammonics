@@ -6,6 +6,7 @@
 import { formatPlay, opp } from './board.js';
 import { GRADES } from './coach.js';
 import { shots, contact, pipLead } from './concepts.js';
+import { PRIME_MIN } from './explain.js';
 
 export const COACH_FOR = [
   { key: 'auto', name: 'Match the AI level' },
@@ -39,15 +40,21 @@ export function levelGrade(g, level, facts = []) {
   return { key, label: gradeLabel(key, level), color: GRADES[key].color, flagged: key !== 'best' && key !== 'good' };
 }
 
+const FAULTS = ['inaccuracy', 'mistake', 'blunder'];
 const games = n => `${n} ${n === 1 ? 'game' : 'games'}`;
 const pct = x => `${Math.round(x * 100)}%`;
 
 // What a decision cost: for beginners in games out of 100 (from the winning
-// chance given up), for the rest in equity.
+// chance given up), for the rest in equity. A fault that costs under 1 game
+// in 100 costs gammons instead, so the beginner is told the points
+// (equity times 100): never "less than 1 game" beside a fault.
 export function lossText(g, level) {
   if (level !== 'beginner') return `−${g.loss.toFixed(3)}`;
   const n = Math.round(g.wrLoss * 100);
-  return n < 1 ? 'gave up less than 1 game in 100' : `gave up about ${games(n)} in 100`;
+  if (n >= 1) return `gave up about ${games(n)} in 100`;
+  if (!FAULTS.includes(g.grade)) return 'gave up less than 1 game in 100';
+  const points = Math.round(g.loss * 100);
+  return `gave up about ${points} ${points === 1 ? 'point' : 'points'} in 100 games`;
 }
 
 const playText = p => p.text || formatPlay(p.steps);
@@ -92,7 +99,7 @@ function playSentence(f, level, w) {
   const B = level !== 'strong', C = level === 'club';
   switch (f.kind) {
     case 'hit': {
-      if (f.which !== 'missed') return null;
+      if (f.which !== 'missed' || f.playedHits) return null;
       // Under HIT_PIPS the pips are not worth the words: the hit is.
       const pt = pointText(f.point), far = f.pips >= HIT_PIPS;
       if (f.count > 1) return B ? `${w.Who} could have hit ${f.count} checkers${far ? ` and sent them back ${pips(f.pips)} in all` : ''}.` : `Missed hits on ${f.count} checkers${far ? ` (${pips(f.pips)})` : ''}.`;
@@ -100,8 +107,8 @@ function playSentence(f, level, w) {
     }
     case 'shots': {
       if (f.played <= f.best) return null;
-      if (!B) return `Leaves ${f.played} shots; the better play leaves ${f.best || 'none'}.`;
-      const rolls = f.played === 36 ? 'every roll hits' : `${f.played} rolls in 36 hit`;
+      if (!B) return `Leaves ${f.played} ${f.played === 1 ? 'shot' : 'shots'}; the better play leaves ${f.best || 'none'}.`;
+      const rolls = f.played === 36 ? 'every roll hits' : f.played === 1 ? '1 roll in 36 hits' : `${f.played} rolls in 36 hit`;
       const left = f.blots > 1 ? `That leaves checkers alone where ${rolls} one of them` : `That leaves a checker alone where ${rolls} it`;
       return f.best ? `${left}; after the better play only ${f.best} ${f.best === 1 ? 'roll hits' : 'rolls hit'}.` : `${left}; the better play leaves none.`;
     }
@@ -116,14 +123,15 @@ function playSentence(f, level, w) {
       return `That gives up ${w.whose} ${pt}${anchor ? where : ''}; the better play keeps it.`;
     }
     case 'prime': {
+      if (f.best < PRIME_MIN || f.best <= f.played) return null;
       const builds = f.best > f.before;
       if (!B) return builds ? `The better play makes a ${f.best}-prime.` : `The better play keeps the ${f.best}-prime.`;
-      return `The better play ${builds ? 'builds' : 'keeps'} a wall of ${f.best} points in a row, which is hard to get past.`;
+      return `The better play ${builds ? 'builds' : 'has'} a wall of ${f.best} points in a row, which is hard to get past.`;
     }
     case 'race': {
       const n = Math.abs(f.lead), side = f.lead > 0 ? 'ahead' : 'behind';
-      if (!n) return B ? 'It is now a race, and the pip counts are level.' : 'Race: level.';
-      return B ? `It is now a race, and ${w.who} ${w.verb('are', 'is')} ${pips(n)} ${side}.` : `Race: ${pips(n)} ${side}.`;
+      if (!n) return B ? 'It is a race, and the pip counts are level.' : 'Race: level.';
+      return B ? `It is a race, and ${w.who} ${w.verb('are', 'is')} ${pips(n)} ${side}.` : `Race: ${pips(n)} ${side}.`;
     }
     case 'gammon': case 'backgammon': {
       // Won: the best play's chance against the played one's. Lost: the other way round.

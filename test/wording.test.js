@@ -40,11 +40,18 @@ test('grades as each level sees them', () => {
 });
 
 test('the loss, in games for beginners and in equity for the rest', () => {
-  assert.equal(lossText({ loss: 0.081, wrLoss: 0.057 }, 'beginner'), 'gave up about 6 games in 100');
+  assert.equal(lossText({ grade: 'mistake', loss: 0.081, wrLoss: 0.057 }, 'beginner'), 'gave up about 6 games in 100');
   assert.equal(lossText({ loss: 0.081, wrLoss: 0.057 }, 'club'), '−0.081');
   assert.equal(lossText({ loss: 0.081, wrLoss: 0.057 }, 'strong'), '−0.081');
   assert.equal(lossText({ loss: 0.03, wrLoss: 0.012 }, 'beginner'), 'gave up about 1 game in 100');
-  assert.equal(lossText({ loss: 0.03, wrLoss: 0.002 }, 'beginner'), 'gave up less than 1 game in 100');
+  assert.equal(lossText({ grade: 'good', loss: 0.015, wrLoss: 0.002 }, 'beginner'), 'gave up less than 1 game in 100');
+  // A loss that is mostly gammons: hardly any games, but points. Beside a
+  // fault it is given in points, never as "less than 1 game".
+  assert.equal(lossText({ grade: 'mistake', loss: 0.058, wrLoss: 0.002 }, 'beginner'), 'gave up about 6 points in 100 games');
+  assert.equal(lossText({ grade: 'blunder', loss: 0.246, wrLoss: 0 }, 'beginner'), 'gave up about 25 points in 100 games');
+  assert.equal(lossText({ grade: 'inaccuracy', loss: 0.03, wrLoss: 0.004 }, 'beginner'), 'gave up about 3 points in 100 games');
+  assert.equal(lossText({ grade: 'mistake', loss: 0.058, wrLoss: 0.03 }, 'beginner'), 'gave up about 3 games in 100');
+  assert.equal(lossText({ grade: 'mistake', loss: 0.058, wrLoss: 0.002 }, 'strong'), '−0.058');
 });
 
 test('the headline', () => {
@@ -72,36 +79,36 @@ test('the headline', () => {
 test('a missed hit', () => {
   // The plan's sentence. (In play a hit on the 5-point sends a checker back 5
   // pips, not 20; the words are tested here, the numbers in explain.test.js.)
-  deck({ kind: 'hit', which: 'missed', point: 4, pips: 20, count: 1 }, [
+  deck({ kind: 'hit', which: 'missed', point: 4, pips: 20, count: 1, playedHits: 0 }, [
     'You could have hit the checker on your 5-point and sent it back 20 pips.',
     'You could have hit the checker on your 5-point and sent it back 20 pips.',
     'Missed hit on the 5-point (20 pips).',
   ]);
-  deck({ kind: 'hit', which: 'missed', point: 6, pips: 7, count: 1 }, [
+  deck({ kind: 'hit', which: 'missed', point: 6, pips: 7, count: 1, playedHits: 0 }, [
     'You could have hit the checker on your bar-point and sent it back 7 pips.',
     'You could have hit the checker on your bar-point and sent it back 7 pips.',
     'Missed hit on the bar-point (7 pips).',
   ]);
   // Under 4 pips the number is left out: the hit matters, the pips do not.
-  deck({ kind: 'hit', which: 'missed', point: 1, pips: 2, count: 1 }, [
+  deck({ kind: 'hit', which: 'missed', point: 1, pips: 2, count: 1, playedHits: 0 }, [
     'You could have hit the checker on your 2-point.',
     'You could have hit the checker on your 2-point.',
     'Missed hit on the 2-point.',
   ]);
-  deck({ kind: 'hit', which: 'missed', point: 3, pips: 4, count: 1 }, [
+  deck({ kind: 'hit', which: 'missed', point: 3, pips: 4, count: 1, playedHits: 0 }, [
     'You could have hit the checker on your 4-point and sent it back 4 pips.',
     'You could have hit the checker on your 4-point and sent it back 4 pips.',
     'Missed hit on the 4-point (4 pips).',
   ]);
-  deck({ kind: 'hit', which: 'missed', point: 1, pips: 3, count: 2 }, ['You could have hit 2 checkers.', 'You could have hit 2 checkers.', 'Missed hits on 2 checkers.']);
+  deck({ kind: 'hit', which: 'missed', point: 1, pips: 3, count: 2, playedHits: 0 }, ['You could have hit 2 checkers.', 'You could have hit 2 checkers.', 'Missed hits on 2 checkers.']);
   // The best play hits two checkers and the played one neither.
-  deck({ kind: 'hit', which: 'missed', point: 4, pips: 8, count: 2 }, [
+  deck({ kind: 'hit', which: 'missed', point: 4, pips: 8, count: 2, playedHits: 0 }, [
     'You could have hit 2 checkers and sent them back 8 pips in all.',
     'You could have hit 2 checkers and sent them back 8 pips in all.',
     'Missed hits on 2 checkers (8 pips).',
   ]);
   // A hit the played play made is no reason for its grade: nothing is said.
-  deck({ kind: 'hit', which: 'made', point: 6, pips: 7, count: 1 }, [null, null, null]);
+  deck({ kind: 'hit', which: 'made', point: 6, pips: 7, count: 1, playedHits: 1 }, [null, null, null]);
 });
 
 test('shots', () => {
@@ -122,6 +129,13 @@ test('shots', () => {
     'Leaves 36 shots; the better play leaves 13.',
   ]);
   assert.equal(one({ kind: 'shots', played: 36, best: 0, blots: 1 }, B), 'That leaves a checker alone where every roll hits it; the better play leaves none.');
+  // One roll is one roll.
+  deck({ kind: 'shots', played: 1, best: 0, blots: 1 }, [
+    'That leaves a checker alone where 1 roll in 36 hits it; the better play leaves none.',
+    'That leaves a checker alone where 1 roll in 36 hits it; the better play leaves none.',
+    'Leaves 1 shot; the better play leaves none.',
+  ]);
+  assert.equal(one({ kind: 'shots', played: 1, best: 0, blots: 2 }, B), 'That leaves checkers alone where 1 roll in 36 hits one of them; the better play leaves none.');
   // Fewer shots after the played play: not a reason against it.
   deck({ kind: 'shots', played: 4, best: 12, blots: 1 }, [null, null, null]);
 });
@@ -167,17 +181,28 @@ test('primes', () => {
   ]);
   // The best play only keeps what was there, and the played one breaks it.
   deck({ kind: 'prime', played: 3, best: 5, before: 5 }, [
-    'The better play keeps a wall of 5 points in a row, which is hard to get past.',
-    'The better play keeps a wall of 5 points in a row, which is hard to get past.',
+    'The better play has a wall of 5 points in a row, which is hard to get past.',
+    'The better play has a wall of 5 points in a row, which is hard to get past.',
     'The better play keeps the 5-prime.',
   ]);
 });
 
+test('no prime sentence for a run under four points', () => {
+  deck({ kind: 'prime', played: 2, best: 3, before: 2 }, [null, null, null]);
+  deck({ kind: 'prime', played: 1, best: 2, before: 1 }, [null, null, null]);
+  // Nor when the played play's run is as long.
+  deck({ kind: 'prime', played: 4, best: 4, before: 4 }, [null, null, null]);
+});
+
+test('no missed-hit sentence when the played play hit too', () => {
+  deck({ kind: 'hit', which: 'missed', point: 4, pips: 5, count: 1, playedHits: 1 }, [null, null, null]);
+});
+
 test('the race', () => {
-  raceDeck({ kind: 'race', lead: -12 }, ['It is now a race, and you are 12 pips behind.', 'It is now a race, and you are 12 pips behind.', 'Race: 12 pips behind.']);
-  raceDeck({ kind: 'race', lead: 15 }, ['It is now a race, and you are 15 pips ahead.', 'It is now a race, and you are 15 pips ahead.', 'Race: 15 pips ahead.']);
-  raceDeck({ kind: 'race', lead: 1 }, ['It is now a race, and you are 1 pip ahead.', 'It is now a race, and you are 1 pip ahead.', 'Race: 1 pip ahead.']);
-  raceDeck({ kind: 'race', lead: 0 }, ['It is now a race, and the pip counts are level.', 'It is now a race, and the pip counts are level.', 'Race: level.']);
+  raceDeck({ kind: 'race', lead: -12 }, ['It is a race, and you are 12 pips behind.', 'It is a race, and you are 12 pips behind.', 'Race: 12 pips behind.']);
+  raceDeck({ kind: 'race', lead: 15 }, ['It is a race, and you are 15 pips ahead.', 'It is a race, and you are 15 pips ahead.', 'Race: 15 pips ahead.']);
+  raceDeck({ kind: 'race', lead: 1 }, ['It is a race, and you are 1 pip ahead.', 'It is a race, and you are 1 pip ahead.', 'Race: 1 pip ahead.']);
+  raceDeck({ kind: 'race', lead: 0 }, ['It is a race, and the pip counts are level.', 'It is a race, and the pip counts are level.', 'Race: level.']);
 });
 
 test('gammons', () => {
@@ -230,7 +255,7 @@ test('bearing off', () => {
 });
 
 const ALL = [
-  { kind: 'hit', which: 'missed', point: 19, pips: 20, count: 1 },
+  { kind: 'hit', which: 'missed', point: 19, pips: 20, count: 1, playedHits: 0 },
   { kind: 'shots', played: 11, best: 0, blots: 1 },
   { kind: 'shots', played: 20, best: 11, blots: 2 },
   { kind: 'point', which: 'missed', point: 4, name: 'home' },
@@ -245,7 +270,7 @@ const ALL = [
   { kind: 'gammon', played: 0.25, best: 0.15, side: 'lose' },
   { kind: 'backgammon', played: 0.4, best: 0.15, side: 'lose' },
   { kind: 'backgammon', played: 0.01, best: 0.06, side: 'win' },
-  { kind: 'hit', which: 'missed', point: 4, pips: 8, count: 2 },
+  { kind: 'hit', which: 'missed', point: 4, pips: 8, count: 2, playedHits: 0 },
   { kind: 'bearoff', which: 'off', played: 0, best: 1, wasted: 0 },
   { kind: 'bearoff', which: 'safe', played: 1, best: 0, wasted: 0 },
 ];
@@ -254,7 +279,7 @@ const CUBE_FACTS = [{ kind: 'winchance', value: 0.7 }, { kind: 'gammons', value:
 test('at most two sentences, in the order of the facts', () => {
   assert.deepEqual(describe(ALL, S), ['Missed hit on the 20-point (20 pips).', 'Leaves 11 shots; the better play leaves none.']);
   // A fact with nothing to say doesn't use up a place.
-  assert.deepEqual(describe([{ kind: 'hit', which: 'made', point: 6, pips: 7, count: 1 }, ALL[3], ALL[8], ALL[10]], S), ['Misses the 5-point.', 'The better play makes a 4-prime.']);
+  assert.deepEqual(describe([{ kind: 'hit', which: 'made', point: 6, pips: 7, count: 1, playedHits: 1 }, ALL[3], ALL[8], ALL[10]], S), ['Misses the 5-point.', 'The better play makes a 4-prime.']);
   // The race is where things stand, not what the played play did worse: it
   // is said beside exactly one fact about the plays, never alone, and gives
   // way when two such facts are there to be said.
@@ -266,7 +291,7 @@ test('at most two sentences, in the order of the facts', () => {
   assert.deepEqual(describe([race, { kind: 'point', which: 'made', point: 6, name: 'bar' }], S), [], 'a fact with nothing to say is no company');
   assert.deepEqual(describe([], B), []);
   assert.deepEqual(describe([{ kind: 'unknown' }], B), []);
-  assert.deepEqual(describe([ALL[10], OFF], {}), ['It is now a race, and you are 12 pips behind.', 'Taking a checker off was better.'], 'beginner when no level is given');
+  assert.deepEqual(describe([ALL[10], OFF], {}), ['It is a race, and you are 12 pips behind.', 'Taking a checker off was better.'], 'beginner when no level is given');
 });
 
 test('someone else\'s play', () => {
@@ -277,10 +302,10 @@ test('someone else\'s play', () => {
   assert.equal(one(ALL[3], { level: 'beginner', who: 'Dark' }), 'Dark could have made its 5-point, a strong point in its home board.', '"its" when no possessive is given');
   assert.equal(one(ALL[5], ai), 'The AI could have made its 20-point, a safe point in the other side\'s home board.');
   assert.equal(one(ALL[7], ai), 'That gives up its 8-point; the better play keeps it.');
-  assert.equal(raceLine(ALL[10], ai), 'It is now a race, and the AI is 12 pips behind.');
-  assert.equal(raceLine(ALL[10], light), 'It is now a race, and Light is 12 pips behind.');
-  assert.equal(raceLine(ALL[10], { level: 'beginner', who: 'You', whose: 'your' }), 'It is now a race, and you are 12 pips behind.');
-  assert.equal(one({ kind: 'hit', which: 'missed', point: 1, pips: 2, count: 1 }, ai), 'The AI could have hit the checker on its 2-point.');
+  assert.equal(raceLine(ALL[10], ai), 'It is a race, and the AI is 12 pips behind.');
+  assert.equal(raceLine(ALL[10], light), 'It is a race, and Light is 12 pips behind.');
+  assert.equal(raceLine(ALL[10], { level: 'beginner', who: 'You', whose: 'your' }), 'It is a race, and you are 12 pips behind.');
+  assert.equal(one({ kind: 'hit', which: 'missed', point: 1, pips: 2, count: 1, playedHits: 0 }, ai), 'The AI could have hit the checker on its 2-point.');
   // The terse form names no one.
   assert.equal(one(ALL[0], { level: 'strong', who: 'The AI', whose: 'its' }), 'Missed hit on the 20-point (20 pips).');
 });
