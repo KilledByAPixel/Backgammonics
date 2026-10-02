@@ -9,12 +9,32 @@ let data = null;
 // the page without its data. Nothing else reads it.
 const noWeights = typeof location !== 'undefined' && new URLSearchParams(location.search).has('noweights');
 const missing = url => { const u = new URL(url); u.pathname += '.missing'; return u; };
-const download = (url, what) => fetch(noWeights ? missing(url) : url)
+// How long the whole download may take, headers and bodies, in ms. A request
+// that stalls would otherwise leave every worker waiting for its data, and a
+// search waiting for its worker, for ever: at the deadline the requests are
+// given up and the workers are told, as for any other failed download.
+// (Engine.downloadMs is what is used; a test sets it shorter.)
+export const DOWNLOAD_MS = 30000;
+const download = (url, what, signal) => fetch(noWeights ? missing(url) : url, { signal })
   .then(res => { if (!res.ok) throw new Error(`couldn't load ${what} (${res.status})`); return res.arrayBuffer(); });
-const loadData = () => data ||= Promise.all([
-  download(new URL('../weights/nets.bin.gz', import.meta.url), 'the evaluation'),
-  download(new URL('../weights/bearoff.bin.gz', import.meta.url), 'the bearoff table'),
-]).then(([nets, bearoff]) => ({ nets, bearoff }), e => ({ error: e.message || String(e) }));
+function loadData() {
+  if (data) return data;
+  const giveUp = new AbortController();
+  let timer;
+  // The deadline answers by itself: nothing here relies on the request noticing that it was aborted.
+  const late = new Promise((_, fail) => {
+    timer = setTimeout(() => { fail(new Error('the engine\'s data took too long to arrive')); giveUp.abort(); }, Engine.downloadMs);
+  });
+  const files = Promise.all([
+    download(new URL('../weights/nets.bin.gz', import.meta.url), 'the evaluation', giveUp.signal),
+    download(new URL('../weights/bearoff.bin.gz', import.meta.url), 'the bearoff table', giveUp.signal),
+  ]);
+  files.catch(() => {});   // given up, it rejects with nobody listening
+  data = Promise.race([files, late])
+    .then(([nets, bearoff]) => ({ nets, bearoff }), e => ({ error: e.message || String(e) }))
+    .finally(() => clearTimeout(timer));
+  return data;
+}
 
 export class Engine {
   constructor(name) {
@@ -72,6 +92,7 @@ export class Engine {
     }
   }
 }
+Engine.downloadMs = DOWNLOAD_MS;
 
 // Several engines, each given its own job (pool.engines[i]); search() uses the first.
 export class EnginePool {
