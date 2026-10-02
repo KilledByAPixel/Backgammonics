@@ -1,6 +1,7 @@
 // Teaching logic that sits on top of the engine's reads: grades in equity lost,
 // luck, hints, the stake line and key moments. Pure functions, no DOM, testable
 // in node. Equities are for the side to move at a cube of 1.
+import { cubeFacts } from './explain.js';
 
 export const GRADES = {
   best: { label: 'Best move', color: '#2f9e61' },
@@ -53,6 +54,42 @@ export function gradePlay(before, key) {
   };
 }
 
+// Grades a cube decision. preroll: the cubeful read of the position in which
+// the side on roll decides whether to double (for 'take' and 'pass': the read
+// before the double, seen from the doubler). action: 'roll' (not doubling)
+// or 'double' by the side on roll, 'take' or 'pass' by the other side.
+// The engine's three equities are the doubler's, at the cube as it stands:
+// nd without a double, dt doubled and taken, dp (1) doubled and passed. A
+// double answered rightly is worth min(dt, dp) to the doubler, so doubling
+// when it is wrong (too early, or too good) loses nd - min(dt, dp) and a
+// missed double min(dt, dp) - nd; the other side loses dt by taking and dp by
+// passing, so a wrong take costs dt - dp and a wrong pass dp - dt. Which
+// action is right is the engine's word (cube.double, cube.take): "too good"
+// needs a gammon to play for, which the equities alone don't say.
+// Null without a usable read (none, the pip-count fallback, no cube, or a
+// cube the side on roll may not turn), and for a roll unless a double was
+// missed at mistake size or above (loss > 0.05): the coach does not nag.
+// wrLoss is 0: a cube action changes the stake, not the chance of winning.
+// -> { grade, loss, wrLoss, action, right, cube, facts }: right is the right
+// action (the one made, when nothing was lost by it), facts from cubeFacts.
+export function gradeCube(preroll, action) {
+  const cube = preroll && !preroll.fallback && preroll.out ? preroll.cube : null;
+  if (!cube || !cube.mayDouble) return null;
+  const { nd, dt, dp } = cube, cash = Math.min(dt, dp);
+  let right, loss;
+  if (action === 'take' || action === 'pass') {
+    right = (cube.take ?? dt < dp) ? 'take' : 'pass';
+    loss = action === 'take' ? dt - dp : dp - dt;
+  } else {
+    right = cube.double === 'take' || cube.double === 'pass' ? 'double' : 'roll';
+    loss = action === 'double' ? nd - cash : cash - nd;
+  }
+  loss = action === right ? 0 : Math.max(0, loss);
+  if (action === 'roll' && !(loss > 0.05 + EPS)) return null;
+  if (loss <= EPS) right = action;
+  return { grade: classify(loss, 0), loss, wrLoss: 0, action, right, cube, facts: cubeFacts(cube, preroll.out, preroll.spread || 0, action) };
+}
+
 // Which nodes the coach grades: the player's own, the AI's only when asked,
 // both sides in study mode (human === 0). A roll is graded only when the side
 // could have doubled (the missed-double case; the page sets couldDouble).
@@ -103,11 +140,15 @@ export function stakeLine(an, cube, who) {
   return `${who(side)} +${(Math.abs(an.equity) * cube.value).toFixed(2)} of ${cube.value}`;
 }
 
+// A node's grade: a play's (grade), or a cube decision's (cubeGrade: a
+// double, a take, a pass, or a roll that missed a double). No node has both.
+export const gradeOf = node => node.grade || node.cubeGrade || null;
+
 // Up to three graded nodes with the biggest losses at mistake size or above,
-// in game order. Only the player's own unless human is 0.
+// in game order: plays and cube decisions alike. Only the player's own unless human is 0.
 export function keyMoments(line, human) {
-  const big = line.filter(n => n.grade && (n.grade.grade === 'mistake' || n.grade.grade === 'blunder') && (!human || n.side === human));
-  const top = new Set(big.slice().sort((a, b) => b.grade.loss - a.grade.loss).slice(0, 3));
+  const big = line.filter(n => { const g = gradeOf(n); return g && (g.grade === 'mistake' || g.grade === 'blunder') && (!human || n.side === human); });
+  const top = new Set(big.slice().sort((a, b) => gradeOf(b).loss - gradeOf(a).loss).slice(0, 3));
   return big.filter(n => top.has(n));
 }
 
@@ -116,7 +157,8 @@ export function totals(line, side) {
   const t = { errors: 0, luck: 0, decisions: 0 };
   for (const n of line) {
     if (n.side !== side) continue;
-    if (n.grade) { t.errors += n.grade.loss || 0; t.decisions++; }
+    const g = gradeOf(n);
+    if (g) { t.errors += g.loss || 0; t.decisions++; }
     if (n.kind === 'roll') t.luck += n.luck || 0;
   }
   return t;

@@ -6,8 +6,12 @@
 // (node.analysisDone once it is final): a node whose roll is waiting to be
 // played gets the roll's plays, any other the position before the roll. A
 // play is graded from the read of its roll (its parent); a roll's luck comes
-// from the read of the position before it (its parent).
-import { annotate, gradePlay, luckOf } from './coach.js';
+// from the read of the position before it (its parent). A cube decision (a
+// double, a take, a pass, a roll that could have been a double) is graded
+// from the read of the position the doubler decided in (cube-flow.js
+// cubeDecision), and kept as node.cubeGrade.
+import { annotate, gradePlay, gradeCube, luckOf } from './coach.js';
+import { cubeDecision } from './cube-flow.js';
 
 // A node's position as the engine takes it: with its dice when a roll is waiting to be played.
 export const jobOf = node => ({ pts1: [...node.pos.pts[1]], pts2: [...node.pos.pts[2]], turn: node.pos.turn, cube: { ...node.pos.cube }, dice: node.phase === 'play' ? node.dice : null });
@@ -16,7 +20,7 @@ export class CoachQueue {
   // engines: [{ search(job, opts) -> promise of results (null when cancelled or failed), cancel() }], one job each at a time.
   // game(): the game on the page. options(): the engine options for a read.
   // onRead(node): a read of node arrived (a first, shallower one too).
-  // onGrade(node): node's play was graded. onFallback(): the engines have no data and read by pip count.
+  // onGrade(node): node's play, or its cube decision, was graded. onFallback(): the engines have no data and read by pip count.
   // onSettle(): a job ended, whatever came of it.
   constructor(engines, { game, options = () => ({}), onRead = () => {}, onGrade = () => {}, onFallback = () => {}, onSettle = () => {} }) {
     this.engines = engines;
@@ -115,6 +119,18 @@ export class CoachQueue {
         node.analysis = { kind: 'over', turn: node.pos.turn, side1Win: r && r.winner === 1 ? 1 : 0 };
         node.analysisDone = true;
       }
+      // A cube decision, graded once the doubler's position has been read.
+      // couldDouble marks a roll made with the cube in reach (coach.js gradesNode).
+      if (!node.cubeDone) {
+        const d = cubeDecision(node, game);
+        if (d && d.action === 'roll') node.couldDouble = true;
+        if (!d) node.cubeDone = true;
+        else if (d.from.analysisDone && d.from.analysis) {
+          node.cubeDone = true;
+          node.cubeGrade = gradeCube(d.from.analysis, d.action);
+          if (node.cubeGrade) this.onGrade(node);
+        }
+      }
       const before = node.parent;
       if (!before || !before.analysisDone || !before.analysis) continue;
       if (node.kind === 'play' && !node.grade && !node.noGrade) {
@@ -148,6 +164,7 @@ export class CoachQueue {
     for (const stack = [this.game().root]; stack.length;) {
       const n = stack.pop();
       n.analysis = null; n.analysisDone = false; n.grade = null; n.noGrade = false; n.announced = false; n.luck = null;
+      n.cubeGrade = null; n.cubeDone = false;
       stack.push(...n.children);
     }
   }

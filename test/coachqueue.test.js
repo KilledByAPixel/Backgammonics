@@ -296,3 +296,70 @@ test('an engine that broke and never answers: turning the coach off frees its sl
   s.q.schedule();
   assert.ok(!s.engines[1].busy, 'and nothing more is read');
 });
+
+// The same answers, with the cube decision of the side on roll in every read before a roll.
+const withCube = (s, cube) => async () => {
+  for (let k = 0; k < 200 && s.engines[0].busy; k++) {
+    const a = answerFor(s.engines[0].job, s.game);
+    if (a.kind === 'preroll') a.cube = { dp: 1, mayDouble: !s.engines[0].job.cube.owner || s.engines[0].job.cube.owner === s.engines[0].job.turn, ...cube };
+    await s.answer(0, a);
+  }
+};
+
+test('a double and its answer are graded from the read of the doubler\'s position', async () => {
+  const game = new Game({ cube: true });
+  const roll = game.roll([3, 1]);
+  game.play(legalPlays(roll.pos, roll.dice)[0].steps);
+  const dbl = game.double(), take = game.take(), roll2 = game.roll([6, 5]);
+  const s = rig(1, game);
+  s.q.schedule();
+  await withCube(s, { nd: 0.3, dt: 0.1, double: 'no', take: true })();
+  assert.equal(dbl.cubeGrade.grade, 'blunder');
+  assert.equal(dbl.cubeGrade.right, 'roll');
+  assert.equal(take.cubeGrade.grade, 'best');
+  assert.equal(take.cubeGrade.right, 'take');
+  assert.equal(roll2.cubeGrade, undefined, 'after the take the cube is not the roller\'s');
+  assert.equal(roll2.couldDouble, undefined);
+  assert.ok(Math.abs(roll2.luck - -0.12) < 1e-9, 'the roll still has its luck');
+  assert.equal(roll.cubeGrade, undefined, 'nor is there a double before the opening roll');
+  assert.ok(s.graded.includes(dbl) && s.graded.includes(take));
+  s.q.forget();
+  assert.equal(dbl.cubeGrade, null);
+  assert.equal(dbl.cubeDone, false);
+});
+
+test('a roll that missed a double is graded, and keeps its luck', async () => {
+  const game = new Game({ cube: true });
+  const roll = game.roll([3, 1]);
+  const play = game.play(legalPlays(roll.pos, roll.dice)[0].steps);
+  const roll2 = game.roll([4, 4]);
+  const s = rig(1, game);
+  s.q.schedule();
+  await s.answer();                              // the 4-4's plays: its own position is not the doubler's
+  assert.equal(roll2.cubeGrade, undefined);
+  assert.equal(roll2.couldDouble, true, 'known at once: the cube was in reach');
+  await withCube(s, { nd: 0.7, dt: 0.92, double: 'take', take: true })();
+  assert.equal(roll2.cubeGrade.grade, 'blunder');
+  assert.equal(roll2.cubeGrade.action, 'roll');
+  assert.equal(roll2.cubeGrade.right, 'double');
+  assert.ok(Math.abs(roll2.luck - 0.6) < 1e-9);
+  assert.deepEqual(s.graded, [roll2, play], 'the missed double from the read before the roll, then the play from the read of its roll');
+});
+
+test('a roll made rightly without doubling has no grade, and without the cube nothing is graded', async () => {
+  const game = new Game({ cube: true });
+  const roll = game.roll([3, 1]);
+  game.play(legalPlays(roll.pos, roll.dice)[0].steps);
+  const roll2 = game.roll([4, 4]);
+  const s = rig(1, game);
+  s.q.schedule();
+  await withCube(s, { nd: 0.3, dt: 0.1, double: 'no', take: true })();
+  assert.equal(roll2.cubeGrade, null);
+  assert.equal(roll2.cubeDone, true);
+  const { game: off, roll2: r2 } = started();
+  const t = rig(1, off);
+  t.q.schedule();
+  await withCube(t, { nd: 0.7, dt: 0.92, double: 'take', take: true })();
+  assert.equal(r2.cubeGrade, undefined);
+  assert.equal(r2.couldDouble, undefined);
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GRADES, classify, annotate, gradePlay, luckOf, luckLabel, hintList, stakeLine, keyMoments, totals, gradesNode } from '../src/coach.js';
+import { GRADES, classify, annotate, gradePlay, luckOf, luckLabel, hintList, stakeLine, keyMoments, totals, gradesNode, gradeOf } from '../src/coach.js';
 
 // A play's `out` is the five outputs for the mover after the play, so its first number is the mover's win chance.
 const play = (key, equity, win, plies = 2) => ({ key, steps: [{ from: 7, to: 4, die: 3 }], text: key, equity, cubeless: equity, out: [win, 0, 0, 0, 0], plies });
@@ -93,6 +93,20 @@ test('key moments and totals', () => {
   assert.deepEqual(keyMoments(line, 1).map(n => n.grade.loss), [0.12, 0.2, 0.09]);
   const t = totals(line, 1);
   assert.ok(Math.abs(t.errors - 0.49) < 1e-9 && Math.abs(t.luck - 0.3) < 1e-9 && t.decisions === 5);
+});
+
+test('cube decisions count in key moments and totals', () => {
+  const cube = (kind, side, loss, grade) => ({ kind, side, luck: 0.1, cubeGrade: { loss, grade } });
+  const play = (side, loss, grade) => ({ kind: 'play', side, grade: { loss, grade } });
+  const line = [play(1, 0.06, 'mistake'), cube('roll', 1, 0.22, 'blunder'), play(1, 0.07, 'mistake'), cube('double', 2, 0.3, 'blunder'), cube('pass', 1, 0.08, 'mistake'), cube('take', 1, 0, 'best'), play(1, 0.5, 'blunder')];
+  assert.deepEqual(keyMoments(line, 1).map(n => gradeOf(n).loss), [0.22, 0.08, 0.5], 'the three biggest of side 1, plays or not');
+  assert.equal(keyMoments(line, 0).length, 3);
+  assert.ok(keyMoments(line, 0).includes(line[3]), 'in study mode the other side\'s double too');
+  const t = totals(line, 1);
+  assert.ok(Math.abs(t.errors - 0.93) < 1e-9, 'a missed double, a pass and three plays');
+  assert.equal(t.decisions, 6);
+  assert.ok(Math.abs(t.luck - 0.1) < 1e-9, 'only a roll has luck');
+  assert.equal(gradeOf({ kind: 'roll' }), null);
 });
 
 test('luck is 0 without a usable read before the roll', () => {

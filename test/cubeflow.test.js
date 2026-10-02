@@ -1,7 +1,7 @@
 // The cube on the page without the page (src/cube-flow.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aiDoubles, aiTakes, doubledBefore, tookBefore, offerText, isTried, keepLine, scoreGame } from '../src/cube-flow.js';
+import { aiDoubles, aiTakes, doubledBefore, tookBefore, cubeDecision, offerText, isTried, keepLine, scoreGame } from '../src/cube-flow.js';
 import { Game } from '../src/game.js';
 import { LEVELS } from '../src/levels.js';
 import { legalPlays } from '../src/board.js';
@@ -84,4 +84,21 @@ test('a line only being tried does not count', () => {
   keepLine(over);
   assert.equal(isTried(over), false);
   assert.deepEqual(scoreGame(game, over, { you: 0, ai: 0 }, 1), { you: 0, ai: 1 });
+});
+
+test('which read grades which cube decision', () => {
+  const game = opened(), before = game.current;
+  assert.equal(cubeDecision(game.root, game), null);
+  assert.equal(cubeDecision(before.parent, game), null, 'the opening roll: nobody may double before it');
+  assert.equal(cubeDecision(before, game), null, 'a play');
+  const dbl = game.double(), take = game.take(), roll = game.roll([6, 5]);
+  assert.deepEqual(cubeDecision(dbl, game), { action: 'double', from: before });
+  assert.deepEqual(cubeDecision(take, game), { action: 'take', from: before }, 'the answer is graded from the doubler\'s position');
+  assert.equal(cubeDecision(roll, game), null, 'the doubler rolls with the cube on the other side');
+  game.goTo(dbl);
+  assert.deepEqual(cubeDecision(game.pass(), game), { action: 'pass', from: before });
+  game.goTo(before);
+  assert.deepEqual(cubeDecision(game.roll([4, 2]), game), { action: 'roll', from: before }, 'a roll with the cube in reach');
+  const off = opened(false);
+  assert.equal(cubeDecision(off.roll([4, 2]), off), null, 'no cube in the game');
 });

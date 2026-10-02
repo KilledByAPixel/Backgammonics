@@ -1,6 +1,7 @@
 // The doubling cube on the page, the parts with no DOM: what the AI does with
 // the cube from a read of the position, what it did the last time it was
-// here, the words of the offer, and the score counting each game once.
+// here, the words of the offer, the score counting each game once, and
+// which cube decision of the game the coach grades from which read.
 import { levelDoubles, levelTakes } from './levels.js';
 import { addResult } from './session.js';
 
@@ -31,6 +32,19 @@ export function doubledBefore(node) {
 export function tookBefore(node) {
   const c = went(node);
   return c && (c.kind === 'take' || c.kind === 'pass') ? c.kind === 'take' : null;
+}
+
+// The cube decision a node made, for the coach: { action, from }, the action
+// as gradeCube takes it and the node whose read (the position before the
+// roll, in which the side on roll could double) grades it. A roll is a
+// decision not to double when the roller could have. Null for any other node.
+export function cubeDecision(node, game) {
+  const before = node.parent;
+  if (!before) return null;
+  if (node.kind === 'roll') return before.phase === 'roll' && game.canDouble(before) ? { action: 'roll', from: before } : null;
+  if (node.kind === 'double') return { action: 'double', from: before };
+  if (node.kind === 'take' || node.kind === 'pass') return before.parent ? { action: node.kind, from: before.parent } : null;
+  return null;
 }
 
 const points = n => `${n} ${n === 1 ? 'point' : 'points'}`;

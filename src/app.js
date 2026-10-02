@@ -8,11 +8,11 @@ import { loadScore, saveScore, resetScore } from './session.js';
 import { aiDoubles, aiTakes, doubledBefore, tookBefore, offerText, isTried, keepLine, scoreGame } from './cube-flow.js';
 import { Engine, EnginePool } from './engine-client.js';
 import { LEVELS, levelSearch, pickLevelPlay, nextLevel } from './levels.js';
-import { GRADES, gradesNode, luckLabel, hintList, stakeLine, keyMoments, totals } from './coach.js';
+import { GRADES, gradesNode, gradeOf, luckLabel, hintList, stakeLine, keyMoments, totals } from './coach.js';
 import { CoachQueue, jobOf } from './coach-queue.js';
 import { shots, makeable } from './concepts.js';
 import { playFacts, holds } from './explain.js';
-import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, lossText, verdict, describe, luckText, hideAnswer, positionNotes } from './wording.js';
+import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, lossText, verdict, describe, cubeVerdict, describeCube, luckText, hideAnswer, positionNotes } from './wording.js';
 import { rng, rollDice, openingRoll } from './dice.js';
 import { BoardView, slotOf, pointOf } from './view.js';
 import { initAnnouncer, announce, speak, hush, setSpeech, repeatLast, speechAvailable } from './announce.js';
@@ -272,9 +272,12 @@ function roll(d1, d2, auto = false) {
   if (!auto) { hush(); flashMsg = null; }   // the player has moved on: the line says what the roll means
   live = true;
   picked = [0, 0];
+  clearCoachViews();
   playSound('dice');
   sayRoll(next);
+  if (next.cubeGrade) next.announced = false;   // the same roll again: a missed double is said again
   afterChange();
+  announceGrade(next);
   return true;
 }
 
@@ -398,8 +401,10 @@ function offer() {
   clearCoachViews();
   playSound('dice');
   const v = node.pos.cube.value;
+  if (next.cubeGrade) next.announced = false;
   announce(`${who(node.pos.turn)} doubled: the stake goes from ${v} to ${v * 2}.`);
   afterChange();
+  announceGrade(next);
   return true;
 }
 // The player's answer to a double.
@@ -416,8 +421,12 @@ function answered(take) {
   if (!next) return false;
   live = true;
   clearCoachViews();
+  if (next.cubeGrade) next.announced = false;
   announce(take ? `${who(next.side)} took. The cube is on ${next.pos.cube.value}.` : `${who(next.side)} passed.`);
   afterChange();
+  // The coach on the double (kept back while the answer was the player's to find), then on the answer.
+  announceGrade(next.parent);
+  announceGrade(next);
   if (game.isOver()) gameOver();
   return true;
 }
@@ -576,6 +585,25 @@ function recentPlays(node = game.current) {
 // The latest of them with a grade on show.
 const feedbackNode = () => recentPlays().reverse().find(n => n.grade && isGraded(n)) || null;
 
+// A cube decision's grade the page shows.
+const cubeShown = node => !!node.cubeGrade && isGraded(node) && settings.show.grades && !coachOff;
+// The coach's card: those two plays, and the cube's part in their two turns:
+// every double, take and pass, and a roll that missed a double (or that was
+// tried in place of a double).
+function cardEntries(node = game.current) {
+  const out = [];
+  let plays = 0;
+  for (let n = node; n.parent; n = n.parent) {
+    if (n.kind === 'play') { if (plays === 2) break; plays++; out.unshift(n); }
+    else if (n.kind === 'double' || n.kind === 'take' || n.kind === 'pass' || (n.kind === 'roll' && (cubeShown(n) || n.backTo))) out.unshift(n);
+  }
+  return out;
+}
+// The latest cube decision in the card with a grade on show.
+const cubeFeedbackNode = () => cardEntries().reverse().find(n => n.kind !== 'play' && cubeShown(n)) || null;
+// The AI's double while the player has still to answer it: the coach says nothing that would give the answer away.
+const heldBack = node => node.kind === 'double' && node === game.current && mustAnswer(node);
+
 // The words for a side's own decision (wording.js).
 function sideCtx(side) {
   const level = coachLevel();
@@ -620,12 +648,36 @@ function gradeSpeech(node) {
   return ['Coach:', `${found(node, shown) ? 'You found it! ' : ''}${verdict(g, level, shown)}`, ...lines].join(' ');
 }
 
-// The coach's verdict on a play in its card, said once. A play the player has
-// left behind (taken back, or stepped away from) is not in the card and is not said.
+// A cube decision as the card puts it: what was done, and what to press to try the other choice.
+const CUBE_DID = { roll: 'rolled without doubling', double: 'doubled', take: 'took the double', pass: 'passed the double' };
+const CUBE_TRY = { roll: 'Try rolling instead', double: 'Try doubling instead', take: 'Try taking instead', pass: 'Try passing instead' };
+const CUBE_BETTER = { roll: 'not doubling', double: 'doubling', take: 'taking', pass: 'passing' };
+
+// What the coach says about a graded cube decision (wording.js cubeVerdict,
+// describeCube): the grade as the level shows it, the sentence, and the
+// reasons. As for plays the reasons follow the shown grade: a fault is
+// explained only when it is flagged as one, and one that isn't is not called
+// "too soon" but "a little better". hidden: Find better moves yourself keeps
+// the right choice back.
+function cubeWords(node) {
+  const g = node.cubeGrade, level = coachLevel(), shown = levelGrade(g, level), ctx = { ...sideCtx(node.side), level };
+  const wrong = g.action !== g.right;
+  if (wrong && findIt(node, shown)) return { shown, wrong, hidden: true, sentence: 'There was a better choice here. Can you find it?', lines: [] };
+  const sentence = !wrong || shown.flagged ? cubeVerdict(g, level, ctx) : `A little better was ${CUBE_BETTER[g.right]}.`;
+  return { shown, wrong, hidden: false, sentence, lines: wrong && shown.flagged ? describeCube(g.facts, ctx) : [] };
+}
+function cubeSpeech(node) {
+  const w = cubeWords(node);
+  return ['Coach:', ...(w.wrong ? [`${w.shown.label}.`] : []), w.sentence, ...w.lines].join(' ');
+}
+
+// The coach's verdict on a play or a cube decision in its card, said once.
+// One the player has left behind (taken back, or stepped away from) is not
+// in the card and is not said.
 function announceGrade(node) {
-  if (node.announced || !node.grade || !settings.show.grades || !isGraded(node) || !recentPlays().includes(node)) return;
+  if (node.announced || !gradeOf(node) || !settings.show.grades || !isGraded(node) || heldBack(node) || !cardEntries().includes(node)) return;
   node.announced = true;
-  announce(gradeSpeech(node));
+  announce(node.grade ? gradeSpeech(node) : cubeSpeech(node));
 }
 
 // The coach's best plays for the roll the player is playing here (coach.js
@@ -637,11 +689,33 @@ function hintsFor(node = game.current) {
 }
 const hintsWanted = () => hintOn || settings.show.hints;
 
-// The Hint button: the best plays for this roll, until the play is made. Returns the plays shown.
+// Before a roll the player may double instead of: what the coach would do
+// with the cube, from the read it has of the position. '' while that is not
+// read yet; null when the cube is not the player's to turn here.
+function cubeHint(node = game.current) {
+  if (coachOff || !canDouble(node)) return null;
+  const an = node.analysisDone ? node.analysis : null;
+  if (!an) return '';
+  const c = !an.fallback && an.cube && an.cube.mayDouble ? an.cube.double : null;
+  return c === 'take' ? 'The coach would double here.'
+    : c === 'pass' ? 'The coach would double here: the other side does best to pass.'
+    : c === 'toogood' ? 'The coach would roll without doubling: playing on can win a double game.'
+    : c === 'no' ? 'The coach would roll without doubling: it is too soon.' : null;
+}
+
+// The Hint button: the best plays for this roll, until the play is made; before
+// a roll with the cube in reach, whether to double. Returns what it shows.
 function toggleHint() {
   const node = game.current;
   if (coachOff) return [];
   if (hintOn) { hintOn = false; render(); return []; }
+  const tip = cubeHint(node);
+  if (tip !== null) {
+    hintOn = true;
+    render();
+    if (tip) announce(`Hint: ${tip}`);
+    return tip ? [tip] : [];
+  }
   if (!turn || turnNode !== node) { flash(canRoll(node) ? 'Roll first: a hint shows the best plays for your roll.' : 'A hint shows the best plays for a roll of yours.'); return []; }
   if (turn.forced) { flash('There is nothing to choose with this roll.'); return []; }
   hintOn = true;
@@ -742,6 +816,32 @@ function tryInstead(node = feedbackNode()) {
   return true;
 }
 
+// The other choice in place of a graded cube decision, as a new branch from
+// the position it was made in: the double that was missed, a roll in place
+// of a double (the dice rolled there before, else new ones), the other answer
+// to a double. Remembers where the player was. Without a node: the latest
+// graded cube decision in the coach's card.
+function tryCube(node = cubeFeedbackNode()) {
+  const g = node && node.cubeGrade;
+  if (!g || !coach.inGame(node)) return false;
+  // Right as it was: there is nothing to try.
+  if (g.action === g.right || !(g.loss > 0)) return false;
+  const back = game.current, at = node.parent;
+  node.revealed = true;
+  cancelAI();
+  clearCoachViews();
+  game.goTo(at);
+  const tried = g.right === 'double' ? game.double() : g.right === 'roll' ? game.roll(freshDice(at)) : g.right === 'take' ? game.take() : game.pass();
+  if (!tried) { game.goTo(back); live = false; afterChange(); return false; }
+  tried.backTo = { node: back, text: CUBE_DID[g.action] };
+  live = true; overShown = null;
+  playSound('undo');
+  announce(`The other choice: ${who(tried.side)} ${tried.kind === 'roll' ? `rolled ${diceText(tried.dice)} without doubling` : CUBE_DID[tried.kind]}.`);
+  afterChange();   // a double made here is the AI's to answer
+  if (game.isOver()) gameOver();
+  return true;
+}
+
 // From a tried coach play back to exactly where the player was. Without a
 // node: the nearest tried play at or before the position on the board.
 function backToMine(node) {
@@ -752,8 +852,18 @@ function backToMine(node) {
   return true;
 }
 
-// Find better moves yourself: back to the roll, with the same dice.
+// Find better moves yourself: back to the roll, with the same dice; for a
+// cube decision, back to where it was made, to make it again.
 function retry(node) {
+  if (node.kind !== 'play') {
+    cancelAI();
+    clearCoachViews();
+    game.goTo(node.parent);
+    overShown = null; live = true;   // live: a double to answer asks again
+    flash('Make the choice again.');
+    afterChange();
+    return;
+  }
   node.parent.retry = true;
   goTo(node.parent, { verdict: false });
   flash('Find a better play with the same roll.');
@@ -761,6 +871,7 @@ function retry(node) {
 
 function reveal(node) {
   node.revealed = true;
+  if (node.kind !== 'play') { render(); announce(cubeSpeech(node)); return; }
   node.parent.helped = true;
   render();
   const level = coachLevel();
@@ -825,9 +936,9 @@ function goTo(node, { verdict: sayVerdict = true } = {}) {
   game.goTo(node);
   live = false;
   // Stepping through a game: the play, and the coach's verdict on it when there is one.
-  const graded = sayVerdict && node.kind === 'play' && !!node.grade && isGraded(node) && settings.show.grades;
+  const graded = sayVerdict && !!gradeOf(node) && isGraded(node) && settings.show.grades;
   if (graded) node.announced = true;
-  announce(node.parent ? `${nodeText(node)}.${graded ? ` ${gradeSpeech(node)}` : ''}` : 'The start of the game.');
+  announce(node.parent ? `${nodeText(node)}.${graded ? ` ${node.grade ? gradeSpeech(node) : cubeSpeech(node)}` : ''}` : 'The start of the game.');
   afterChange(); // back at the newest position with the AI to move, it moves
 }
 
@@ -855,10 +966,11 @@ function setHTML(el, html) {
   if (again) again.focus({ preventScroll: true });
 }
 
-// Graph dot for a play flagged at the coach's level.
+// Graph dot for a play or a cube decision flagged at the coach's level.
 function graphMark(node) {
-  if (!node.grade || !isGraded(node)) return null;
-  const shown = levelGrade(node.grade, coachLevel());
+  const g = gradeOf(node);
+  if (!g || !isGraded(node) || heldBack(node)) return null;
+  const shown = levelGrade(g, coachLevel());
   return shown.flagged ? { color: shown.color, small: shown.key === 'inaccuracy' } : null;
 }
 
@@ -1050,14 +1162,15 @@ function renderCoach() {
 
   // Feedback on the last two plays, so against the AI you see your own
   // play's grade as well as the reply.
-  const fb = $('#feedback'), entries = recentPlays(node);
-  setHTML(fb, entries.length ? entries.map(moveEntry).join('') : `<p class="tip">${openingTip()}</p>`);
+  const fb = $('#feedback'), entries = cardEntries(node);
+  setHTML(fb, entries.length ? entries.map((n, i) => (n.kind === 'play' ? moveEntry : cubeEntry)(n, i === entries.length - 1)).join('') : `<p class="tip">${openingTip()}</p>`);
   fb.onclick = e => {
     const btn = e.target.closest && e.target.closest('[data-act]');
     if (!btn) return;
     const target = entries.find(n => n.id === +btn.dataset.id);
     if (!target) return;
     if (btn.dataset.act === 'back') backToMine(target);
+    if (btn.dataset.act === 'trycube') tryCube(target);
     if (btn.dataset.act === 'try') {
       // A mouse has already previewed it by pointing, and a keyboard by focusing: one
       // click plays. A tap (touch has no hover) first keeps the preview on and asks for a second.
@@ -1072,9 +1185,10 @@ function renderCoach() {
     if (btn.dataset.act === 'reveal') reveal(target);
   };
 
-  const hb = $('#hintBox'), hints = hintsWanted() ? hintsFor(node) : null;
-  hb.hidden = !(hintsWanted() && !coachOff && !aiNode && turn && turnNode === node && !turn.forced);
-  if (!hb.hidden) setHTML(hb, hints ? hintHtml(hints, node) : '<p class="muted">The coach is still reading this roll…</p>');
+  const hb = $('#hintBox'), hints = hintsWanted() ? hintsFor(node) : null, tip = hintsWanted() ? cubeHint(node) : null;
+  hb.hidden = tip === null && !(hintsWanted() && !coachOff && !aiNode && turn && turnNode === node && !turn.forced);
+  if (tip !== null) setHTML(hb, tip ? `<p><b>Hint:</b> ${tip}</p>` : '<p class="muted">The coach is still reading this position…</p>');
+  else if (!hb.hidden) setHTML(hb, hints ? hintHtml(hints, node) : '<p class="muted">The coach is still reading this roll…</p>');
 
   const tb = $('#threatBox');
   tb.hidden = coachOff || threat !== node;
@@ -1099,8 +1213,7 @@ function resetCoachHeight() {
 
 // One play in the coach's card: who played what, its grade, the coach's
 // reasons, and the buttons to try the coach's play or to find it yourself.
-function moveEntry(node) {
-  const latest = node === recentPlays().at(-1);
+function moveEntry(node, latest) {
   const what = node.steps.length ? `played <b>${formatPlay(node.steps)}</b>` : 'could not move';
   const head = pill => `<div class="fb-head">${pill}<span><b>${who(node.side)}</b> rolled ${diceText(node.dice)} and ${what}</span></div>`;
   const wrap = html => `<div class="fb-entry${latest ? ' latest' : ''}">${html}</div>`;
@@ -1129,19 +1242,41 @@ function moveEntry(node) {
   return wrap(html + list(lines));
 }
 
+// One cube decision in the coach's card: who did what with the cube, its
+// grade, the coach's sentence and reasons, and the buttons to try the other
+// choice or to make the choice again.
+function cubeEntry(node, latest) {
+  const did = node.kind === 'roll' ? `rolled ${diceText(node.dice)} without doubling` : CUBE_DID[node.kind];
+  const head = pill => `<div class="fb-head">${pill}<span><b>${who(node.side)}</b> ${did}</span></div>`;
+  const back = node.backTo ? `<div class="fb-actions"><button data-act="back" data-id="${node.id}">Back to my move (${node.backTo.text})</button></div>` : '';
+  const wrap = html => `<div class="fb-entry${latest ? ' latest' : ''}">${html}${back}</div>`;
+  if (coachOff || !settings.show.grades || !isGraded(node) || heldBack(node)) return wrap(head(''));
+  const g = node.cubeGrade;
+  if (!g) return wrap(head(node.cubeDone || node.kind === 'roll' ? '' : '<span class="pill pending">grading…</span>'));
+  const w = cubeWords(node), level = coachLevel();
+  const pill = `<span class="pill" style="--pill:${w.shown.color}">${w.wrong ? w.shown.label : gradeLabel('best', level)}</span>`;
+  if (w.hidden) {
+    return wrap(head(pill) + `<p>${w.sentence}</p>` +
+      `<div class="fb-actions"><button data-act="retry" data-id="${node.id}">Try again</button><button data-act="reveal" data-id="${node.id}">Show answer</button></div>`);
+  }
+  let html = head(pill) + `<p>${w.sentence}${w.wrong ? ` <span class="muted">(${lossText(g, level)})</span>` : ''}</p>`;
+  if (w.wrong && g.loss > 0) html += `<div class="fb-actions"><button data-act="trycube" data-id="${node.id}">${CUBE_TRY[g.right]}</button></div>`;
+  return wrap(html + (w.lines.length ? `<ul class="explain">${w.lines.map(t => `<li>${t}</li>`).join('')}</ul>` : ''));
+}
+
 // "2 mistakes", "1 inaccuracy", "3 big mistakes".
 const countLabel = (n, label) => `${n} ${n === 1 ? label : label.endsWith('y') ? label.slice(0, -1) + 'ies' : label + 's'}`;
 
-// Under the graph: how many of each side's graded plays were flagged.
+// Under the graph: how many of each side's graded plays and cube decisions were flagged.
 function renderReview() {
   const el = $('#review'), level = coachLevel(), line = game.line();
   const row = c => {
     const counts = {};
     let n = 0;
     for (const node of line) {
-      if (node.side !== c || !node.grade || !isGraded(node)) continue;
+      if (node.side !== c || !gradeOf(node) || !isGraded(node) || heldBack(node)) continue;
       n++;
-      const g = levelGrade(node.grade, level);
+      const g = levelGrade(gradeOf(node), level);
       if (g.flagged) counts[g.key] = (counts[g.key] || 0) + 1;
     }
     if (!n) return '';
@@ -1152,16 +1287,17 @@ function renderReview() {
   setHTML(el, coachOff ? '' : row(1) + row(2));
 }
 
-// The turn a node belongs to: the rolls up to it.
+// The turn a node belongs to: the rolls up to it, and for a double and its
+// answer the roll still to come.
 function turnOf(node) {
-  let turns = 0;
+  let turns = node.kind === 'double' || node.kind === 'take' || node.kind === 'pass' ? 1 : 0;
   for (let n = node; n.parent; n = n.parent) if (n.kind === 'roll') turns++;
   return turns;
 }
 
 // After a game: what each side's plays cost and what the dice gave it, so the
 // result reads as skill plus luck, and the few plays most worth another look
-// (coach.js keyMoments) as links. A key moment says how big it was and why,
+// (coach.js keyMoments) as links, cube decisions among them. A key moment says how big it was and why,
 // without naming the coach's play: that is on the play's own card.
 function afterGameHtml() {
   if (coachOff) return '';
@@ -1174,10 +1310,11 @@ function afterGameHtml() {
   };
   const sides = settings.human ? [settings.human, 3 - settings.human] : [1, 2];
   const item = n => {
-    const shown = levelGrade(n.grade, level);
-    const why = hideAnswer(reasonsFor(n, { race: false }), answerTexts(n))[0];
-    return `<li><button class="chip" data-id="${n.id}" title="Jump to this play">Turn ${turnOf(n)} · ${settings.human ? '' : `${SIDE_NAME[n.side]} `}${diceText(n.dice)}: ${formatPlay(n.steps)}</button> ` +
-      `${level === 'beginner' ? shown.label : `${shown.label} ${lossText(n.grade, level)}`}.${why ? ` <span class="muted">${why}</span>` : ''}</li>`;
+    const play = n.kind === 'play', g = gradeOf(n), shown = levelGrade(g, level);
+    const why = play ? hideAnswer(reasonsFor(n, { race: false }), answerTexts(n))[0] : describeCube(g.facts, { ...sideCtx(n.side), level })[0];
+    const what = play ? `${diceText(n.dice)}: ${formatPlay(n.steps)}` : CUBE_DID[n.kind];
+    return `<li><button class="chip" data-id="${n.id}" title="Jump to this ${play ? 'play' : 'decision'}">Turn ${turnOf(n)} · ${settings.human ? '' : `${SIDE_NAME[n.side]} `}${what}</button> ` +
+      `${level === 'beginner' ? shown.label : `${shown.label} ${lossText(g, level)}`}.${why ? ` <span class="muted">${why}</span>` : ''}</li>`;
   };
   const picks = keyMoments(line, settings.human);
   const moments = picks.length ? `<ul>${picks.map(item).join('')}</ul>` : !waiting ? '<p>No big mistakes this game. Nicely played.</p>' : '';
@@ -1627,8 +1764,11 @@ window.gammon = {
   get coachBusy() { return coach.busy; },
   // A grade the page shows: of the play on the board, else of the latest graded play in the coach's card (the player's last decision), else null.
   grade() { const cur = game.current, n = cur.grade && isGraded(cur) ? cur : feedbackNode(); return n ? n.grade : null; },
-  // The Hint button; returns the plays it shows. Their idea. Try it instead and Back to my move, for the play in the coach's card.
+  // The same for a cube decision (a double, a take, a pass, a roll that missed a double): the latest in the coach's card.
+  cubeGrade() { const n = cubeFeedbackNode(); return n ? n.cubeGrade : null; },
+  // The Hint button; returns the plays it shows (before a roll with the cube in reach: what to do with the cube). Their idea.
+  // Try it instead (tryCube: for a cube decision) and Back to my move, for the play or the cube decision in the coach's card.
   hint: toggleHint, theirIdea: toggleThreat,
-  tryInstead: () => tryInstead(), backToMine: () => backToMine(),
+  tryInstead: () => tryInstead(), tryCube: () => tryCube(), backToMine: () => backToMine(),
   render, sounds: SOUNDS, playSound, ZZFXSound,
 };
