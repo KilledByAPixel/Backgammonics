@@ -1,0 +1,186 @@
+# Backgammon with a coach
+
+A browser backgammon game with a teaching coach, sibling to GoYomi and
+Reversiology. GNU Backgammon's neural nets, evaluated by our own JavaScript
+port. No npm dependencies, Node 22, GPL-3.0-only. Read `docs/morning-notes.md`
+first for the state of the project, then `docs/progress.md` for each task's
+detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design.md`.
+
+## Commands
+
+    node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
+    npm test                           = node --test test/*.test.js  (277 tests, about 75 s; a bare directory is rejected by Node 22)
+    node --test test/game.test.js      one file while iterating
+    SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
+    npm run build                      dist/: classic scripts, stamped files, backgammon.zip
+
+    node tools/selfplay.js [games=50] [seed=1]     soak: whole cube games through the game record
+    node tools/levels.js <a> <b> [games=200] [seed=1]   level a against level b, cubeless (a, b: index or JSON settings)
+    node tools/bench.js                engine speed in node (bench.html is the browser version)
+    node tools/explain-demo.js [seed] [level1] [level2]   the coach's sentences against their positions
+    node tools/gnubg-fixtures.js <gnubg-cli.exe>   re-export the reference fixtures (see below)
+
+For JavaScript longer than one line, write a script file (in `local/`, which is
+git-ignored) and run it; do not use `node -e`.
+
+Never push, merge or publish without being asked. `.github/workflows/pages.yml`
+publishes on a push to `main`; this repo's branches are `master` and `build`.
+
+## Module map
+
+`src/` (browser; pure modules are tested in node):
+
+| File | What it is |
+|---|---|
+| `name.js` | `APP_NAME`, the one place the name lives in code |
+| `dice.js` | the 21 rolls with weights, seeded `rng`, `rollDice`, `openingRoll` |
+| `board.js` | rules, no DOM: `Position`, `legalPlays`, `applySteps`, `stepsFrom`, `destinations`, `outcome`, position ids, `formatPlay` / `parsePlay` |
+| `game.js` | the game record: a tree of decisions (roll, play, double, take, pass, resign), `result`, `decisionBefore`, `toText` / `Game.fromText` |
+| `turn.js` | the turn in progress, one click at a time (`Turn`) |
+| `session.js` | the running score in storage (`backgammon.score.v1`) |
+| `levels.js` | the nine levels (`LEVELS`), `pickLevelPlay`, `beginnerPlay`, `levelDoubles` / `levelTakes`, `nextLevel` |
+| `cube-flow.js` | the cube on the page without DOM: `aiDoubles` / `aiTakes`, what was done at a node before, which read grades which cube decision, score-once |
+| `coach.js` | grades in equity lost (`classify`, `gradePlay`, `gradeCube`), luck, hints, stake line, key moments, totals |
+| `coach-queue.js` | which positions the coach engines read and in what order; `jobOf(node)` |
+| `concepts.js` | blots, shots, made points, primes, contact, race |
+| `explain.js` | facts about why one play beats another, and the gate `holds`; thresholds as constants at the top |
+| `wording.js` | the coach's sentences for beginner, club and strong players |
+| `access.js` | words for keyboard and screen-reader play |
+| `announce.js` | live region and speech |
+| `slots.js` | board slots (side 1's numbering), `slotOf` / `pointOf` |
+| `view.js` | `BoardView`: the SVG board, redrawn from a plain description |
+| `graph.js` | the win-chance graph |
+| `sound.js`, `zzfx.js` | sound effects, synthesised |
+| `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); `?noweights` simulates missing data |
+| `engine-worker.js` | the worker: one job at a time, progress streamed, pip-count fallback when the data fails |
+| `app.js` | the page controller (about 1,900 lines, due for a split) and the `window.gammon` hooks |
+
+`src/engine/` (ported from gnubg; every ported block names its source function):
+
+| File | What it is |
+|---|---|
+| `weights.js` | unpacks `weights/nets.bin.gz` |
+| `inputs.js`, `net.js`, `classify.js`, `eval.js` | 0-ply evaluation: inputs, forward pass, position class, the five outputs and sanity check |
+| `bearoff.js`, `bearoffgammon.js` | the one-sided bearoff table and gnubg's race-backgammon tables |
+| `bearoff2.js` | exact two-sided bearoff (six checkers a side or fewer), solved on demand |
+| `search.js` | n-ply look-ahead, cubeless and cubeful, move filters, cache |
+| `cube.js` | Janowski's formula, cube efficiency, the cube verdict |
+| `engine.js` | `Engine.analyze(job, opts)` (a generator) and `run`; ranked plays for a roll, or the read before a roll with the cube decision |
+| `fallback.js` | `PipEngine`, the stand-in when the data cannot be loaded |
+
+`tools/`:
+
+| File | What it is |
+|---|---|
+| `build.js` | builds `dist/` by inlining the modules with regular expressions |
+| `engine-io.js` | `loadNets`, `loadBearoff` for node |
+| `convert-weights.js` | gnubg's text weights to `weights/nets.bin.gz` |
+| `gen-bearoff.js` | generates `weights/bearoff.bin.gz` (about 45 s) |
+| `gen-positions.js` | writes `test/fixtures/positions.json` (300 positions, seed 1) |
+| `gnubg-fixtures.js` | exports gnubg's answers to `test/fixtures/gnubg.json` |
+| `levels.js` | the ladder measurement |
+| `selfplay.js` | the soak test; also exports `soak`, `playGame`, `checkNode` for `test/soak.test.js` |
+| `bench.js` | speed in node |
+| `explain-demo.js` | prints the coach's verdicts for a seeded game |
+
+`test/helpers.js` holds what tests share (`setup`, `FIX`, `job`). A test file
+must not import another test file: node would run its tests twice.
+
+## The build's import and export rule
+
+`tools/build.js` inlines modules by regular expression. In `src/` use only:
+
+- `import { a, b } from './x.js';` on a single line;
+- `export function`, `export class`, `export const`, `export let`, or
+  `export { a, b };`.
+
+No default exports, no `import *`, no multi-line import lists, no dynamic
+`import()`. The build throws on a form it does not know. Run `npm run build`
+after touching imports.
+
+## `window.gammon` hooks
+
+- `game`, `settings`, `fast` (get and set)
+- `state()`: `phase, turn, dice, shownDice, steps, canRoll, canDouble, canDone,
+  cube, mustAnswer, aiThinking, coachBusy, coachOff, hint, threat, preview,
+  over, result, score`
+- `newGame({ human, level, cube, seed })`: a seed fixes the dice and the AI's choices
+- `setPosition({ pts1, pts2, turn, cube, human, level, seed })`: a game from a
+  set position (not saved)
+- `roll(d1, d2)`, `play('24/18 13/10')`, `step(slot)` (a board click) or
+  `step()` (run pending timers), `undoStep()`, `done()`, `takeBack()`
+- `double()`, `take()`, `pass()`, `resign()`, `aiMove(force)`
+- `settle()` (the game has nothing more to do by itself) and
+  `settle({ coach: true })` (and the coach has read everything); both promises
+- `grade()`, `cubeGrade()`, `hint()` (returns the plays shown), `theirIdea()`,
+  `tryInstead()`, `tryCube()`, `backToMine()`
+- `goTo(node)`, `nav('first' | 'prev' | 'next' | 'last')`, `importGame(text)`,
+  `render()`, `sounds`, `playSound`, `Engine`, `EnginePool`
+
+Actions return true or false; a second call of the same action returns false.
+
+## Testing in the preview pane
+
+The preview pane pauses animation and times out screenshots while hidden. So:
+
+- Check through the hooks, `javascript_tool` and `read_page`, never by
+  screenshot alone.
+- Load `http://localhost:8135/?fast` (every pause becomes a microtask), or set
+  `gammon.fast = true`.
+- `await gammon.settle()` after anything that starts the AI;
+  `await gammon.settle({ coach: true })` before reading grades or hints.
+- Nothing in the page waits on a transition or an animation frame; keep it so.
+- `?noweights` gives the page without its data (coach off, pip-count AI).
+- Finish with `read_console_messages`: it should be empty.
+- Storage keys: `backgammon.v1` (game, path, settings), `backgammon.score.v1`.
+
+## Fixtures from GNU Backgammon
+
+`test/fixtures/gnubg.json` is committed, so tests run without gnubg. To export
+it again:
+
+    node tools/gen-positions.js                 only if the position list should change
+    node tools/gnubg-fixtures.js "C:\Users\frank\AppData\Local\gnubg\gnubg-cli.exe"
+
+gnubg 1.08.003; the source used for porting is under `local/gnubg-src/gnubg/`
+(`eval.c`, `bearoff.c`, `positionid.c`; `lib/neuralnet.c`, `lib/inputs.c`).
+The tool drives gnubg's Python interface, appends to
+`local/gnubg-export/<hash>.jsonl` (resumable) and takes about 3 minutes.
+Settings that must hold, all applied and self-checked by the tool:
+
+- money game, Jacoby off, beavers 0, automatic doubles 0, cube use on;
+- evaluation noise 0, deterministic, pruning off, for chequer play and cube;
+- `set eval sameasanalysis on`, with plies and move filters set on the
+  *analysis* settings: otherwise `hint` ranks at 0-ply whatever is asked;
+- gnubg's default move filters (`MOVEFILTER_NORMAL`), not the analysis default;
+- the evaluation cache flushed before every call, and `new game` + `set board`
+  + `set dice` before every hint (gnubg caches the hint for the same dice).
+
+Tolerances in the tests are tied to gnubg's own arithmetic noise (about 1e-4
+in its fast-math build); `docs/progress.md` Tasks 7 to 10 say why each is what
+it is. Do not loosen one without reading that.
+
+## Conventions
+
+- **Sides** are `1` and `2`. Cube owner is `0` (centred), `1` or `2`; the cube
+  stops at 64.
+- **Points** are in each side's own numbering: index 0 is its 1-point, 23 its
+  24-point, 24 (`BAR`) the bar, `OFF` is -1. A side's point `i` is the other
+  side's point `23 - i`. This is gnubg's layout.
+- **Slots** (what the board draws and clicks) are in side 1's numbering: 0-23,
+  `'bar1'`, `'bar2'`, `'off1'`, `'off2'`. Convert with `slotOf` / `pointOf`.
+- **Position ids** list the side not on roll first, as gnubg does.
+- **Plies** are numbered as gnubg does: 0-ply is the net alone. Coach depths:
+  Quick 0-ply, Normal 2-ply, Deep 2-ply with a wider filter.
+- **Equities** are for the side to move, at a cube of 1. A play's `out` is the
+  mover's view after the play (`out[0]` is the mover's win chance). After-game
+  totals are the exception: they are in points (weighted by the cube).
+- **Luck** is always measured at 0-ply, whatever the coach depth.
+- **Grades**, by equity lost: 0 best, up to 0.02 good, up to 0.05 inaccuracy,
+  up to 0.10 mistake, above that blunder; a loss of 0.10 or more in win chance
+  is never less than a mistake. Colours: best `#2f9e61`, good `#4f9fd6`,
+  inaccuracy `#d9b43a`, mistake `#e07b2c`, blunder `#d2413a`.
+- **The name** is `APP_NAME` in `src/name.js`; `index.html`, `README.md` and
+  `package.json` are the only other places it appears.
+- **Ported code** names its gnubg source function in a comment above the block.
+- **Progress log**: append to `docs/progress.md` after each piece of work.
