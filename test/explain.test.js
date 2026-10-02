@@ -25,11 +25,11 @@ function facts(before, dice, playedText, bestText, reads) {
 const hitPos = () => setup({ 13: 3, 6: 12 }, { 18: 1, 1: 14 });
 
 test('a hit the best play makes and the played one does not', () => {
-  assert.deepEqual(facts(hitPos(), [6, 1], '13/6', '13/7*/6'), [{ kind: 'hit', which: 'missed', point: 6, pips: 7 }]);
+  assert.deepEqual(facts(hitPos(), [6, 1], '13/6', '13/7*/6'), [{ kind: 'hit', which: 'missed', point: 6, pips: 7, count: 1 }]);
 });
 
 test('a hit the played play makes and the best one does not', () => {
-  assert.deepEqual(facts(hitPos(), [6, 1], '13/7*/6', '13/6'), [{ kind: 'hit', which: 'made', point: 6, pips: 7 }]);
+  assert.deepEqual(facts(hitPos(), [6, 1], '13/7*/6', '13/6'), [{ kind: 'hit', which: 'made', point: 6, pips: 7, count: 1 }]);
 });
 
 test('no hit fact when both plays hit the same blot', () => {
@@ -67,8 +67,8 @@ test('a point missed: 3-1 from the start', () => {
   //   1-1 6/5/4*; 3-3 13/10/7/4*; 6-6 13/7/1*; 3-1 24/21/20*; 6-1 8/2/1*;
   //   6-3 13/7/4*. All 36 rolls hit.
   // Points: the 5-point is made by the best play only (missed). The played
-  // play also breaks the 24-point, but one point fact is given and a missed
-  // point comes first.
+  // play also breaks the 24-point, but one point fact is given and the
+  // 5-point is worth more than the 24-point.
   // Longest run of made points: best 5-6 (2), played 6 alone (1), 1 before.
   // Side 2's two checkers on its 24-point (side 1's 1-point) are behind it.
   const f = facts(Position.start(), [3, 1], '24/21 6/5', '8/5 6/5');
@@ -94,6 +94,22 @@ test('a point broken', () => {
   assert.deepEqual(facts(before, [1, 1], '8/7(2) 6/5(2)', '6/5(4)'), [{ kind: 'point', which: 'broken', point: 7, name: 'outer' }]);
 });
 
+test('of a point missed and a point broken, the one worth more is named', () => {
+  // From a game the demo played. Side 1 (in its numbering): 15-point 3,
+  // 5-point 3, 4-point 2, 3-point 2, 2-point 3, 1-point 2. Side 2 has a
+  // checker on the bar; the rest are on side 1's 10-, 12-, 19-, 21- and
+  // 23-points (its own 15-, 13-, 6-, 4- and 2-points). Side 1 rolls 1-1.
+  //   best   15/14(3) 14/13: makes the 14-point (two checkers), 13-point 1.
+  //   played 5/4(2) 4/3 3/2: leaves one checker on the 5-point.
+  // The 14-point is made by the best play only, and side 2's checkers on
+  // side 1's 10- and 12-points are behind it: missed. The 5-point was made,
+  // is kept by the best play and not by the played one, with the checker on
+  // the bar behind it: broken. The 5-point is the one to name.
+  const before = setup({ 15: 3, 5: 3, 4: 2, 3: 2, 2: 3, 1: 2 }, { bar: 1, 15: 3, 13: 2, 6: 3, 4: 4, 2: 2 });
+  const f = facts(before, [1, 1], '5/4(2) 4/3 3/2', '15/14(3) 14/13');
+  assert.deepEqual(f.find(x => x.kind === 'point'), { kind: 'point', which: 'broken', point: 4, name: 'home' });
+});
+
 test('a prime lengthened by the best play only', () => {
   // Side 1: 9-point 1, 8-point 1, two each on the 6-, 5- and 4-points, seven
   // on the 2-point. Made: 2, 4, 5, 6; the longest run is 4-6 (3).
@@ -114,16 +130,42 @@ test('a prime lengthened by the best play only', () => {
   ]);
 });
 
-test('no prime fact when nothing is behind the prime', () => {
+test('no point or prime fact when nothing is behind them', () => {
   // As above, but side 1 has a checker back on its 24-point (and six on its
   // 2-point), and side 2 has all fifteen on its 13-point, which is side 1's
-  // 12-point: past the 4- to 7-points, so the longer run holds nothing back.
-  // There is still contact (side 1's 24-point checker has them to pass).
+  // 12-point: past the 4- to 7-points, so neither the bar-point nor the
+  // longer run holds anything back. There is still contact (side 1's
+  // 24-point checker has them to pass).
   // Shots: side 1's blot on its 24-point is side 2's 1-point, 12 away from
   // its 13-point: 6-6, 4-4 and 3-3 hit it, the same 3 rolls after both
   // plays. The blot on the 8-point is behind side 2. No shots fact.
   const before = setup({ 24: 1, 9: 1, 8: 1, 6: 2, 5: 2, 4: 2, 2: 6 }, { 13: 15 });
-  assert.deepEqual(facts(before, [2, 1], '9/6', '9/7 8/7'), [{ kind: 'point', which: 'missed', point: 6, name: 'bar' }]);
+  assert.deepEqual(facts(before, [2, 1], '9/6', '9/7 8/7'), []);
+});
+
+test('two hits missed are one fact', () => {
+  // Side 1: two on its 8-point, thirteen on its 6-point. Side 2: blots on its
+  // 22- and 20-points (side 1's 3- and 5-points), thirteen on its 1-point.
+  // Side 1 rolls 5-1.
+  //   best   8/3* 6/5*: both hit. 3 + 5 = 8 pips sent back.
+  //   played 8/7/2: neither (8-point 1, 6-point 13, 2-point 1).
+  // Shots after the played play: the blot on the 2-point is behind side 2's
+  // checkers. The one on the 8-point is 3 from the checker on side 1's
+  // 5-point and 5 from the one on its 3-point: any 3 or 5 (20 rolls), 2-1
+  // from the 5-point by way of the empty 7-point (2), 4-1 from the 3-point by
+  // way of the 7-point (2); side 1's 6-point blocks the other ways. 24.
+  // After the best play (8-point 1, 6-point 12, 5-point 1, 3-point 1) side 2
+  // has two checkers on the bar, which enter on side 1's point of the die's
+  // number: a 5 or a 3 hits (20 rolls), a 6 is blocked. 1-1: both enter on
+  // the 1-point and one goes on to the 3-point. 4-4: both enter on the
+  // 4-point and one goes on to the 8-point. 2-2 reaches the 2-, 4- and
+  // 6-points only; the other rolls only enter. 22.
+  // The 8-point is given up by both plays, so it is no difference.
+  const before = setup({ 8: 2, 6: 13 }, { 22: 1, 20: 1, 1: 13 });
+  assert.deepEqual(facts(before, [5, 1], '8/2', '8/3* 6/5*'), [
+    { kind: 'hit', which: 'missed', point: 4, pips: 8, count: 2 },
+    { kind: 'shots', played: 24, best: 22, blots: 1 },
+  ]);
 });
 
 test('with contact over, points and primes are no reason', () => {
@@ -155,6 +197,12 @@ test('gammon chances from the engine reads', () => {
   assert.deepEqual(gam({ played: read(0.30, 0.1), best: read(0.20, 0.2) }), [], 'more gammons won, or fewer lost, by the played play is no reason against it');
   assert.deepEqual(gam({ played: read(0.20, 0.1), best: read(0.24, 0.1) }), [{ kind: 'gammon', played: 0.20, best: 0.24, side: 'win' }], 'four points is the least');
   assert.deepEqual(gam(undefined), [], 'no reads, no gammon fact');
+  // Backgammons likewise: out[2] won, out[4] lost.
+  const bg = (winB, loseB) => ({ out: [0.2, 0.05, winB, 0.9, loseB] });
+  const back = reads => facts(hitPos(), [6, 1], '13/7* 6/5', '13/7*/6', reads).filter(f => f.kind === 'backgammon');
+  assert.deepEqual(back({ played: bg(0, 0.4), best: bg(0, 0.15) }), [{ kind: 'backgammon', played: 0.4, best: 0.15, side: 'lose' }]);
+  assert.deepEqual(back({ played: bg(0.01, 0.2), best: bg(0.06, 0.2) }), [{ kind: 'backgammon', played: 0.01, best: 0.06, side: 'win' }]);
+  assert.deepEqual(back({ played: bg(0, 0.16), best: bg(0, 0.15) }), []);
 });
 
 test('bearing off: a checker off against a move inside the board', () => {
@@ -213,7 +261,7 @@ test('the same position gives no facts', () => {
 test('plays may come as steps alone', () => {
   const before = hitPos();
   const played = parsePlay('13/6', before, [6, 1]), best = parsePlay('13/7*/6', before, [6, 1]);
-  assert.deepEqual(playFacts({ before, played: { steps: played.steps }, best: { steps: best.steps }, mover: 1 }), [{ kind: 'hit', which: 'missed', point: 6, pips: 7 }]);
+  assert.deepEqual(playFacts({ before, played: { steps: played.steps }, best: { steps: best.steps }, mover: 1 }), [{ kind: 'hit', which: 'missed', point: 6, pips: 7, count: 1 }]);
 });
 
 test('holds: only what the numbers bear out', () => {
@@ -228,10 +276,11 @@ test('holds: only what the numbers bear out', () => {
   assert.deepEqual(holds([{ kind: 'shots', played: 4, best: 14, blots: 1 }], 'mistake'), [], 'fewer shots left is no reason against a play');
   assert.deepEqual(holds([{ kind: 'shots', played: 4, best: 0, blots: 1 }], 'mistake').length, 1, 'four rolls is the least');
 
-  const missed = { kind: 'hit', which: 'missed', point: 6, pips: 7 };
+  const missed = { kind: 'hit', which: 'missed', point: 6, pips: 7, count: 1 };
   assert.deepEqual(holds([missed], 'mistake'), [missed]);
-  assert.deepEqual(holds([{ kind: 'hit', which: 'made', point: 6, pips: 7 }], 'mistake'), [], 'hitting was the worse play: the reason is elsewhere');
-  assert.deepEqual(holds([{ kind: 'hit', which: 'missed', point: 2, pips: 3 }], 'mistake'), [], 'under four pips');
+  assert.deepEqual(holds([{ kind: 'hit', which: 'missed', point: 2, pips: 4, count: 2 }], 'mistake').length, 1, 'two hits, four pips in all');
+  assert.deepEqual(holds([{ kind: 'hit', which: 'made', point: 6, pips: 7, count: 1 }], 'mistake'), [], 'hitting was the worse play: the reason is elsewhere');
+  assert.deepEqual(holds([{ kind: 'hit', which: 'missed', point: 2, pips: 3, count: 1 }], 'mistake'), [], 'under four pips');
 
   const point = { kind: 'point', which: 'missed', point: 4, name: 'home' }, broken = { kind: 'point', which: 'broken', point: 7, name: 'outer' };
   assert.deepEqual(holds([point, broken], 'mistake'), [point, broken]);
@@ -250,6 +299,10 @@ test('holds: only what the numbers bear out', () => {
   assert.deepEqual(holds([gammon], 'mistake'), [gammon]);
   assert.deepEqual(holds([{ kind: 'gammon', played: 0.2, best: 0.22, side: 'win' }], 'mistake'), []);
   assert.deepEqual(holds([{ kind: 'gammon', played: 0.25, best: 0.15, side: 'lose' }], 'mistake').length, 1);
+
+  const back = { kind: 'backgammon', played: 0.4, best: 0.15, side: 'lose' };
+  assert.deepEqual(holds([back], 'mistake'), [back]);
+  assert.deepEqual(holds([{ kind: 'backgammon', played: 0.17, best: 0.15, side: 'lose' }], 'mistake'), []);
 
   const off = { kind: 'bearoff', which: 'off', played: 0, best: 1, wasted: 0 };
   assert.deepEqual(holds([off], 'mistake'), [off]);

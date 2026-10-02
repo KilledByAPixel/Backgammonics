@@ -1,0 +1,234 @@
+// What the coach says about a decision, for the player's level: turns grades
+// (coach.js) and facts (explain.js) into sentences. Levels: 'beginner' (plain
+// words, whole numbers), 'club' (an improving player: the beginner's sentence,
+// with percentages) and 'strong' (terse, in the game's own terms).
+// The sentences say what the facts say and no more.
+import { formatPlay, opp } from './board.js';
+import { GRADES } from './coach.js';
+import { shots, contact, pipLead } from './concepts.js';
+
+export const COACH_FOR = [
+  { key: 'auto', name: 'Match the AI level' },
+  { key: 'beginner', name: 'Beginner' },
+  { key: 'club', name: 'Improving player' },
+  { key: 'strong', name: 'Strong player' },
+];
+
+// 'auto' follows the AI level (index into LEVELS): Pebble to Sprout are for
+// beginners, Reed to River for improving players, Mountain and up for strong ones.
+export function resolveLevel(coachFor, aiLevel) {
+  if (coachFor !== 'auto') return coachFor;
+  return aiLevel <= 2 ? 'beginner' : aiLevel <= 5 ? 'club' : 'strong';
+}
+
+// The grade each level shows for each underlying grade: beginners are not
+// shown inaccuracies as faults.
+const SHOWN = {
+  beginner: { best: 'best', good: 'good', inaccuracy: 'good', mistake: 'mistake', blunder: 'blunder' },
+  club: { best: 'best', good: 'good', inaccuracy: 'inaccuracy', mistake: 'mistake', blunder: 'blunder' },
+  strong: { best: 'best', good: 'good', inaccuracy: 'inaccuracy', mistake: 'mistake', blunder: 'blunder' },
+};
+const BEGINNER_LABELS = { best: 'Best move', good: 'Good move', mistake: 'Mistake', blunder: 'Big mistake' };
+
+export const gradeLabel = (key, level) => (level === 'beginner' && BEGINNER_LABELS[key]) || GRADES[key].label;
+
+// The grade as a level shows it. Flagged decisions are the ones marked on the
+// board, the graph and in the review.
+export function levelGrade(g, level, facts = []) {
+  const key = SHOWN[level][g.grade];
+  return { key, label: gradeLabel(key, level), color: GRADES[key].color, flagged: key !== 'best' && key !== 'good' };
+}
+
+const games = n => `${n} ${n === 1 ? 'game' : 'games'}`;
+const pct = x => `${Math.round(x * 100)}%`;
+
+// What a decision cost: for beginners in games out of 100 (from the winning
+// chance given up), for the rest in equity.
+export function lossText(g, level) {
+  if (level !== 'beginner') return `−${g.loss.toFixed(3)}`;
+  const n = Math.round(g.wrLoss * 100);
+  return n < 1 ? 'gave up less than 1 game in 100' : `gave up about ${games(n)} in 100`;
+}
+
+const playText = p => p.text || formatPlay(p.steps);
+
+// The headline: the grade, the play, and the better play.
+export function verdict(g, level, shown = levelGrade(g, level)) {
+  if (g.grade === 'best') return 'Best move.';
+  const played = playText(g.played), best = playText(g.best);
+  return shown.flagged ? `${shown.label}: ${played} — better was ${best}.` : `${shown.label}: ${played} — a little better was ${best}.`;
+}
+
+// Words for the side whose decision it is. ctx.who is 'You' (the default),
+// or a name to start a sentence with ('The AI', 'Light', 'Dark'); ctx.whose is
+// its possessive ('your', 'its', "Light's"; 'its' when not given).
+function words(ctx = {}) {
+  const you = !ctx.who || ctx.who === 'You';
+  const Who = you ? 'You' : ctx.who;
+  return {
+    you, Who,
+    who: you ? 'you' : Who.replace(/^The /, 'the '),      // inside a sentence
+    they: you ? 'you' : 'it',                               // once the side has been named
+    whose: you ? 'your' : ctx.whose || 'its',
+    their: you ? 'their' : 'the other side\'s',            // the opponent's
+    verb: (plain, third) => you ? plain : third,
+  };
+}
+
+// A point by its number in its owner's numbering; the 7-point is the bar-point.
+const pointText = i => i === 6 ? 'bar-point' : `${i + 1}-point`;
+const pips = n => `${n} ${n === 1 ? 'pip' : 'pips'}`;
+// Club: the beginner's sentence with the strong form's percentages in
+// brackets before the full stop.
+const withFigures = (sentence, figures) => `${sentence.slice(0, -1)} (${figures}).`;
+
+// One fact about a checker play as a sentence, or null when it is not a
+// reason against the played play (a hit or point it made, fewer shots left).
+function playSentence(f, level, w) {
+  const B = level !== 'strong', C = level === 'club';
+  switch (f.kind) {
+    case 'hit': {
+      if (f.which !== 'missed') return null;
+      const pt = pointText(f.point);
+      if (f.count > 1) return B ? `${w.Who} could have hit ${f.count} checkers and sent them back ${pips(f.pips)} in all.` : `Missed hits on ${f.count} checkers (${pips(f.pips)}).`;
+      return B ? `${w.Who} could have hit the checker on ${w.whose} ${pt} and sent it back ${pips(f.pips)}.` : `Missed hit on the ${pt} (${pips(f.pips)}).`;
+    }
+    case 'shots': {
+      if (f.played <= f.best) return null;
+      if (!B) return `Leaves ${f.played} shots; the better play leaves ${f.best || 'none'}.`;
+      const rolls = f.played === 36 ? 'every roll hits' : `${f.played} rolls in 36 hit`;
+      const left = f.blots > 1 ? `That leaves checkers alone where ${rolls} one of them` : `That leaves a checker alone where ${rolls} it`;
+      return f.best ? `${left}; after the better play only ${f.best} ${f.best === 1 ? 'roll hits' : 'rolls hit'}.` : `${left}; the better play leaves none.`;
+    }
+    case 'point': {
+      const pt = pointText(f.point), anchor = f.name === 'anchor';
+      if (f.which === 'made') return null;
+      if (!B) return `${f.which === 'missed' ? 'Misses' : 'Breaks'} the ${pt}${anchor ? ' anchor' : ''}.`;
+      // Only the 4-, 5- and 6-points are called strong.
+      const where = f.name === 'home' ? (f.point >= 3 ? `, a strong point in ${w.whose} home board` : `, in ${w.whose} home board`)
+        : f.name === 'bar' ? `, next to ${w.whose} home board` : anchor ? `, a safe point in ${w.their} home board` : '';
+      if (f.which === 'missed') return `${w.Who} could have made ${w.whose} ${pt}${where}.`;
+      return `That gives up ${w.whose} ${pt}${anchor ? where : ''}; the better play keeps it.`;
+    }
+    case 'prime': {
+      const builds = f.best > f.before;
+      if (!B) return builds ? `The better play makes a ${f.best}-prime.` : `The better play keeps the ${f.best}-prime.`;
+      return `The better play ${builds ? 'builds' : 'keeps'} a wall of ${f.best} points in a row, which is hard to get past.`;
+    }
+    case 'race': {
+      const n = Math.abs(f.lead), side = f.lead > 0 ? 'ahead' : 'behind';
+      if (!n) return B ? 'It is now a race, and the pip counts are level.' : 'Race: level.';
+      return B ? `It is now a race, and ${w.who} ${w.verb('are', 'is')} ${pips(n)} ${side}.` : `Race: ${pips(n)} ${side}.`;
+    }
+    case 'gammon': case 'backgammon': {
+      // Won: the best play's chance against the played one's. Lost: the other way round.
+      const figures = f.side === 'win' ? `${pct(f.best)} against ${pct(f.played)}` : `${pct(f.played)} against ${pct(f.best)}`;
+      if (!B) return f.side === 'win' ? `Gives up ${f.kind} chances (${figures}).` : `Risks more ${f.kind}s (${figures}).`;
+      const game = f.kind === 'gammon' ? 'double game' : 'triple game';
+      const s = f.side === 'win' ? `The better play wins a ${game} more often.` : `That loses a ${game} more often than the better play.`;
+      return C ? withFigures(s, figures) : s;
+    }
+    case 'bearoff': {
+      if (f.which === 'off') {
+        if (!B) return f.played ? `Bearing off ${f.best} checkers was better.` : 'Bearing off was better.';
+        return `Taking ${f.best === 1 ? 'a checker' : f.played ? `${f.best} checkers` : 'checkers'} off was better: every checker off is one roll closer.`;
+      }
+      if (!B) return f.best ? 'Bearing off fewer was better.' : 'Not bearing off was better.';
+      return f.best ? 'It was better to take fewer checkers off here.' : 'It was better not to take a checker off here.';
+    }
+  }
+  return null;
+}
+
+// The coach's reasons for a graded play: at most two sentences, in the order
+// of the facts (the ones holds() let through), worded for ctx.level.
+// The race says where things stand, not what the played play did worse, so
+// it gives way when there are two other things to say.
+// ctx: { level, who, whose }.
+export function describe(facts, ctx = {}) {
+  const level = ctx.level || 'beginner', w = words(ctx);
+  const said = facts.map(f => ({ f, s: playSentence(f, level, w) })).filter(x => x.s);
+  const plays = said.filter(x => x.f.kind !== 'race');
+  return (plays.length >= 2 ? plays : said).slice(0, 2).map(x => x.s);
+}
+
+// The sentence for a graded cube decision. g is what gradeCube gives:
+// { action: 'roll' | 'double' | 'take' | 'pass', right, cube, facts }, the
+// facts from cubeFacts, whose win chance is that of the side deciding.
+// The numbers go into a sentence only where they are its reason: a take that
+// is wrong with 30 wins in 100 is not short of the 25 needed.
+export function cubeVerdict(g, level, ctx = {}) {
+  const w = words(ctx), B = level !== 'strong', C = level === 'club';
+  const fact = kind => (g.facts || []).find(f => f.kind === kind);
+  const win = fact('winchance'), n = win ? Math.round(win.value * 100) : null;
+  const club = s => C ? withFigures(s, `${n}%`) : s;
+  const { action, right } = g;
+  if (action === right) return action === 'double' ? 'Right to double.' : action === 'take' ? 'Right to take.' : action === 'pass' ? 'Right to pass.' : 'Right not to double.';
+  if (action === 'roll') {
+    if (n == null) return B ? `${w.Who} could have doubled.` : 'Missed double.';
+    return B ? club(`${w.Who} could have doubled: ${w.they} ${w.verb('win', 'wins')} about ${n} games in 100 from here.`) : `Missed double (${n}%).`;
+  }
+  if (action === 'double') {
+    if (g.cube && g.cube.double === 'toogood') return B ? `Better not to double: ${w.they} can play on and win a double game.` : 'Too good to double: play on for the gammon.';
+    if (n == null) return B ? 'Too soon to double.' : 'Not a double yet.';
+    return B ? club(`Too soon to double: at about ${n} in 100 ${w.they} ${w.verb('give', 'gives')} away the cube for little.`) : `Not a double yet (${n}%).`;
+  }
+  if (action === 'take') {
+    if (n != null && n < 25) return B ? club(`Passing was better: ${w.they} ${w.verb('win', 'wins')} only about ${n} games in 100, and ${w.they} ${w.verb('need', 'needs')} about 25 to take.`) : `Pass: ${n}% is below the take point.`;
+    const gammons = fact('gammons');
+    if (gammons && gammons.side === 'lose') return B ? 'Passing was better: too many of the losses from here are double games.' : 'Pass: too many gammons.';
+    return B ? 'Passing was better.' : 'Pass.';
+  }
+  if (n != null && n > 25) return B ? club(`${w.Who} could have taken: ${w.they} still ${w.verb('win', 'wins')} about ${n} games in 100, more than the 25 ${w.they} ${w.verb('need', 'needs')}.`) : `Take: ${n}% is enough.`;
+  return B ? `${w.Who} could have taken.` : 'Take.';
+}
+
+// What else there is to say about a cube position: the gammons in it and how
+// much the next roll can change. At most two sentences. The win chance and
+// "too good" are in the verdict.
+export function describeCube(facts, ctx = {}) {
+  const level = ctx.level || 'beginner', w = words(ctx), B = level !== 'strong', C = level === 'club', out = [];
+  for (const f of facts) {
+    if (f.kind === 'gammons') {
+      const n = Math.round(f.value * 100), won = f.side === 'win';
+      if (!B) out.push(won ? `Gammons: ${n}%.` : `Gammon risk: ${n}%.`);
+      else {
+        const s = `${w.Who} ${won ? w.verb('win', 'wins') : w.verb('lose', 'loses')} a double game about ${n} times in 100 from here.`;
+        out.push(C ? withFigures(s, `${n}%`) : s);
+      }
+    } else if (f.kind === 'volatile') out.push(B ? 'The next roll can change a lot.' : 'Volatile position.');
+    if (out.length === 2) break;
+  }
+  return out;
+}
+
+// "Lucky roll for you." from coach.js's luck label; nothing for an ordinary roll.
+export function luckText(label, who = 'You') {
+  if (!label) return '';
+  return `${label[0].toUpperCase()}${label.slice(1)} roll for ${words({ who }).who}.`;
+}
+
+// Find better moves yourself: the lines with every play in `texts` blanked.
+export function hideAnswer(lines, texts) {
+  const longest = texts.filter(Boolean).sort((a, b) => b.length - a.length);
+  return lines.map(line => longest.reduce((s, t) => s.split(t).join('…'), line));
+}
+
+// Short notes on a position for `side`: checkers on the bar, the race once
+// contact is over, and, when the other side is about to roll, the rolls that
+// hit. ctx: { who, whose } as for describe.
+export function positionNotes(pos, side, ctx = {}) {
+  const w = words(ctx), out = [];
+  if (pos.off(1) === 15 || pos.off(2) === 15) return out;
+  const bar = pos.pts[side][24];
+  if (bar) out.push(`${w.Who} ${w.verb('have', 'has')} ${bar === 1 ? 'a checker' : `${bar} checkers`} on the bar.`);
+  if (!contact(pos)) {
+    const lead = pipLead(pos, side);
+    out.push(!lead ? 'The race is level.' : lead > 0 ? `${w.Who} ${w.verb('lead', 'leads')} the race by ${pips(lead)}.` : `${w.Who} ${w.verb('trail', 'trails')} in the race by ${pips(-lead)}.`);
+  } else if (pos.turn === opp(side)) {
+    const s = shots(pos, side), open = s.blots.filter(b => b.rolls);
+    if (open.length === 1) out.push(`${s.rolls} ${s.rolls === 1 ? 'roll' : 'rolls'} in 36 ${s.rolls === 1 ? 'hits' : 'hit'} the checker on ${w.whose} ${pointText(open[0].point)}.`);
+    else if (open.length) out.push(`${s.rolls} rolls in 36 hit one of ${w.whose} checkers.`);
+  }
+  return out;
+}
