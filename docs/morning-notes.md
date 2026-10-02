@@ -7,15 +7,16 @@ Written 2026-10-02 at the end of the unattended build. Everything is on branch
 
     cd C:\dev\claude\backgammon
     node serve.js 8135        (launch name "gammon"), then http://localhost:8135/
-    npm test                  301 tests, about 85 seconds
+    npm test                  310 tests, about 90 seconds
     npm run build             writes dist/ (classic scripts, stamped files, a zip)
 
 A five-minute tour:
 
 1. **Play a few turns.** The default is you as Light against Sprout (level 3 of
-   9), cube on. Click a checker, then a ringed destination; a checker with one
-   place to go moves on the first click. Undo move puts a checker back, Done
-   (Enter) ends the turn. There is no dragging.
+   9), cube on. Click the dice to roll. The checkers that can move are ringed:
+   click one, then a ringed destination (also when there is only one place
+   to go: see Feel pass 1). Undo move puts a checker back, Done (Enter) ends
+   the turn. There is no dragging.
 2. **Make a poor play on purpose**, for example break your 8-point to bury two
    checkers deep in your home board, or leave a lone checker where the AI's back
    checkers can hit it. The Coach card grades it, names the better play and
@@ -35,7 +36,8 @@ A five-minute tour:
    to jump to, and the level for the next game.
 
 Also worth a look: Settings (Coach depth, Coach explains for, Find better moves
-yourself, Grade the AI's plays too, Roll for me), the Show on board toggles,
+yourself, Grade the AI's plays too, Roll for me (off by default since feel
+pass 1)), the Show on board toggles,
 the Learn section at the bottom, and study mode (New game, You play: Both),
 where you can set the dice by hand.
 
@@ -275,9 +277,10 @@ Most important first.
    the game. Thresholds are in `src/coach.js` (`classify`), the numbers the
    reasons turn on at the top of `src/explain.js`, the sentences in
    `src/wording.js`.
-6. **Pacing.** The pauses are four numbers in `src/app.js` (`PACE`). With
-   "Roll for me" on, the AI's dice show for only 400 ms before yours replace
-   them. Checker speed is CSS (180 ms a step).
+6. **Pacing.** The pauses are four numbers in `src/app.js` (`PACE`), and the
+   roll effect two more (`ROLL`: 500 ms, a face every 60 ms). With "Roll for
+   me" on (it is off by default now), the AI's dice show for only 400 ms
+   before yours replace them. Checker speed is CSS (180 ms a step).
 7. **Not tested on a real phone or with a real screen reader.** Layout was
    measured at 375 px wide; announcements were read from the live region by
    script.
@@ -440,3 +443,50 @@ are left as they are:
   such plays often.
 - A file holding only the header line, imported by hand, starts a fresh game
   without a message.
+
+## Feel pass 1
+
+After the owner's first play session, on branch `feel-1` (cut from `master`;
+not merged). Four requests, each as he put it:
+
+1. **Select, then place, always.** "If there's only one place you can move it
+   to, it just moves it straight away." A click on a checker now always picks
+   it up and rings where it can go, one place or several; nothing moves until
+   the place is clicked. A click on the picked-up checker puts it down. A roll
+   with one legal play is still shown filled in and waits for Done, and a roll
+   with none still passes by itself.
+2. **Dice you click to roll.** "I didn't really understand how to roll the
+   dice." When it is your roll, two faded dice are on your half of the board
+   with "Click the dice to roll" under them; a click, a tap, or Enter or Space
+   on them (they are a button, one Tab after the board) rolls. The Roll
+   button and Space still work, and Double stays beside Roll. The status line
+   says "Your roll: click the dice." **"Roll for me" is now off by default**,
+   so every roll is the player's own click. It is still in Settings.
+3. **A roll effect.** "Make the dice cycle through different numbers." Every
+   roll, yours and the AI's, shows two dice changing face for half a second
+   with one rattle, then settles. The real dice are decided before and go on
+   the record when they settle; until then nothing can be moved, and the AI
+   does not start. `?fast` and reduced motion skip it.
+4. **What can move is ringed.** "It would be nice to highlight the rows that
+   actually are possible to be moved." After your dice settle, the top checker
+   of every point (and the bar) that can move has a thin warm ring; it follows
+   the dice left after each checker and gives way to the blue destination
+   rings while a checker is picked up. Always on.
+
+To know:
+
+- **A saved "Roll for me" is kept.** A browser that has played before has the
+  old default saved as on: untick it in Settings once (the preview pane's was
+  set to off during the checks).
+- The AI's dice now take about a second to settle (its 450 ms pause, then the
+  500 ms in the air). The pause is `PACE.aiRoll` if that feels slow.
+- At the opening roll the dice are thrown on your half and land on the half
+  of whoever starts.
+- The faded dice show 5 and 3; the label under them says what they are for.
+- A roll cancelled in the air (take-back, New game, stepping away) was never
+  made: the next roll there is a new one.
+- Not checked by a person: how the ring reads on a phone, and the dice button
+  with a real screen reader. A real Tab key press could not be sent to the
+  hidden pane; the tab order and the key handling were checked by script.
+
+310 tests pass; detail in `docs/progress.md`, "Feel pass 1".

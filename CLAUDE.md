@@ -9,7 +9,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 ## Commands
 
     node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
-    npm test                           = node --test test/*.test.js  (301 tests, about 85 s; a bare directory is rejected by Node 22)
+    npm test                           = node --test test/*.test.js  (310 tests, about 90 s; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
     npm run build                      dist/: classic scripts, stamped files, backgammon.zip
@@ -36,7 +36,7 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `dice.js` | the 21 rolls with weights, seeded `rng`, `rollDice`, `openingRoll` |
 | `board.js` | rules, no DOM: `Position`, `legalPlays`, `applySteps`, `stepsFrom`, `destinations`, `outcome`, position ids, `formatPlay` / `parsePlay` |
 | `game.js` | the game record: a tree of decisions (roll, play, double, take, pass, resign), `result`, `decisionBefore`, `toText` / `Game.fromText` |
-| `turn.js` | the turn in progress, one click at a time (`Turn`) |
+| `turn.js` | the turn in progress, one click at a time (`Turn`): a click picks a checker up, a click on a destination moves it; `movablePoints()` |
 | `session.js` | the running score in storage (`backgammon.score.v1`) |
 | `levels.js` | the nine levels (`LEVELS`), `pickLevelPlay`, `beginnerPlay`, `levelDoubles` / `levelTakes`, `nextLevel` |
 | `cube-flow.js` | the cube on the page without DOM: `aiDoubles` / `aiTakes`, what was done at a node before, which read grades which cube decision, score-once |
@@ -102,12 +102,16 @@ after touching imports.
 
 - `game`, `settings`, `fast` (get and set)
 - `state()`: `phase, turn, dice, shownDice, steps, canRoll, canDouble, canDone,
-  cube, mustAnswer, aiThinking, coachBusy, coachOff, hint, threat, preview,
-  over, result, score`
+  rolling, movable, cube, mustAnswer, aiThinking, coachBusy, coachOff, hint,
+  threat, preview, over, result, score`. `rolling`: dice are in the air (the
+  player's or the AI's); the roll is not on the record, and `dice` is null,
+  until they settle. `movable`: the slots ringed as able to move.
 - `newGame({ human, level, cube, seed })`: a seed fixes the dice and the AI's choices
 - `setPosition({ pts1, pts2, turn, cube, human, level, seed })`: a game from a
   set position (not saved)
-- `roll(d1, d2)`, `play('24/18 13/10')`, `step(slot)` (a board click) or
+- `roll(d1, d2)` (true: the roll is on its way; without `?fast` the dice are in
+  the air for 0.5 s, so `await gammon.settle()` before reading the roll or
+  playing it), `play('24/18 13/10')`, `step(slot)` (a board click) or
   `step()` (run pending timers), `undoStep()`, `done()`, `takeBack()`
 - `double()`, `take()`, `pass()`, `resign()`, `aiMove(force)`
 - `settle()` (the game has nothing more to do by itself) and
@@ -130,12 +134,35 @@ The preview pane pauses animation and times out screenshots while hidden. So:
 - `await gammon.settle()` after anything that starts the AI;
   `await gammon.settle({ coach: true })` before reading grades or hints.
 - Nothing in the page waits on a transition or an animation frame; keep it so.
+  The roll effect (`rollEffect` in `app.js`: 0.5 s, a new pair of faces every
+  60 ms, for the player's roll and the AI's) runs on the tracked timers
+  (`later`): `settle()` waits for it, `step()` ends it, `?fast` and reduced
+  motion skip it. The real dice are decided before it and recorded when it
+  ends; anything that calls `cancelAI()` cancels it.
+- "Roll for me" (`settings.autoRoll`) is **off** by default since feel pass 1:
+  the player clicks the dice on the board (or Roll, or Space), and a script
+  calls `gammon.roll()`. A saved setting is kept as it was.
 - `?noweights` gives the page without its data (coach off, pip-count AI).
 - Finish with `read_console_messages`: it should be empty.
 - Storage keys: `backgammon.v1` (game, path, settings), `backgammon.score.v1`.
   The page reaches storage only through `storage` in `app.js`
   (`session.js` `safeStorage`): the bare `localStorage` throws where site
   data is blocked.
+
+## What the board draws
+
+`BoardView.render(state)` redraws from a plain description; every field is
+listed in the comment above `render` in `src/view.js`. Added in feel pass 1:
+
+- `rollable` (with optional `rollSide`): two faded dice with "Click the dice
+  to roll", a real button (`role="button"`, "Roll the dice", focusable after
+  the board, Enter and Space) that calls the `onDice` callback. The page sets
+  it whenever `canRoll()` holds.
+- `rolling`: `dice` are passing faces, drawn as two dice whatever they show.
+- `movable: [slot]`: a thin warm ring on the top checker of each point (or the
+  bar) that can move with the dice left (`Turn.movablePoints()`). Always on;
+  left out while a checker is picked up, on the AI's turn, while the dice are
+  in the air, and at earlier positions.
 
 ## Fixtures from GNU Backgammon
 

@@ -328,7 +328,9 @@ Same page layout, card stack, controls row and navigation as Reversiology.
   numbers flip with the side to move, as in gnubg.
 - Stacks over five checkers show a count.
 - **Moving:** click a checker and its destinations light up; click one to
-  move. A checker with one destination moves on the first click. Clicking a
+  move. A checker with one destination is picked up like any other and moves
+  when that destination is clicked (changed in feel pass 1; it used to move on
+  the first click). Clicking a
   lit destination that needs both dice plays both steps (hitting on the way
   if a blot is there, lower die first unless only the other order is legal).
   Drag works as well as click.
