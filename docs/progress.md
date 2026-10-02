@@ -198,3 +198,9 @@ where the time of the 2-ply rankings goes (evaluations counted; the parts of one
 - Tests: 103 of 103 pass in the full suite (22 new: 12 game, 3 session, 7 game text).
 - Deviations from the brief's tests: (1) "take-back keeps the dice" needed a `g.undo()` before replaying the same play (play() is only valid at the roll); (2) in "a roll that can't be played" `decisionBefore(…, 2)` is the earlier cube decision (cube on and centred, side 2 to roll), not null; the null case is asserted with the cube off. Both derived from the rules, see the task report.
 - Both tasks' code landed in game.js before the split into two commits, so the first commit already contains the text code.
+
+## Task 14: levels
+- `src/levels.js`: nine levels (same nets, held back by plies, softmax `temp`, beginner `miss`), `levelSearch`, `beginnerPlay` (hitter or runner by coin flip, legalPlays only), `pickLevelPlay`, `levelDoubles`/`levelTakes` (Gaussian noise via Box-Muller, `cubeBias` makes a level double late and take too much), `nextLevel(level, outcome)` kept in Reversiology's shape (`{ level, step }`). Pebble and Seedling have `doubles: false`; their cubeNoise 0.4 / cubeBias 0.3 are for answering doubles only.
+- `tools/levels.js`: `node tools/levels.js <a> <b> [games] [seed]`, cubeless, dice sequence replayed with sides swapped; prints wins, b's share, points per game for b. Progress to stderr every 10 games.
+- Tests: 109 of 109 pass in the full suite (6 new levels tests: the brief's 5 plus the empty-play and ladder test).
+- Note: with no legal move `legalPlays` returns one play with empty steps (not an empty list); `pickLevelPlay` returns `[]` either way.
