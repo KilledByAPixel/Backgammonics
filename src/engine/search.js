@@ -6,6 +6,8 @@
 // numbering. No pruning nets: every play of every roll is scored by the full net.
 import { CLASS, classify } from './classify.js';
 import { equity, invert } from './eval.js';
+import { efficiency, cubefulMoney, withDouble } from './cube.js';
+import { TwoSidedBearoff, twoSided } from './bearoff2.js';
 import { ROLLS } from '../dice.js';
 
 // movefilters.inc: MOVEFILTER_NORMAL (eval.c: defaultFilters)
@@ -136,6 +138,20 @@ export class MoveList {
 
 const CACHE_LIMIT = 200000;    // more results than this are forgotten when the next piece of work starts
 const CACHE_ROOM = 300000;     // and there is never room for more than this
+const CUBE_ROOM = 50000;       // room for cubeful look-aheads (their leaves are not kept: they are a formula away)
+
+// Who has the cube, as the side to move sees it. A cubeful result is eight
+// numbers: the five outputs, then the side to move's cubeful equity before it
+// decides whether to double, for each of the three (at CUBE + the view).
+export const CENTRE = 0, MINE = 1, THEIRS = 2;
+const VIEWS = ['centre', 'mine', 'theirs'], OTHER = [CENTRE, THEIRS, MINE], CUBE = 5;
+
+// eval.c: GetECF3
+// From a cubeful result, the equity of the side to move once it has done the
+// right thing with the cube, if it has access to it.
+function afterCube(cf, view) {
+  return view === THEIRS ? cf[CUBE + THEIRS] : withDouble(cf[CUBE + view], Math.fround(2 * cf[CUBE + THEIRS]));
+}
 
 // What a look-ahead needs besides the evaluator: the move list, the results
 // read so far, and scratch for each depth. One per Evaluator.
@@ -146,18 +162,23 @@ class Search {
     this.cache = new Map();   // position and plies -> where its five outputs are in the pool
     this.pool = new Float32Array(CACHE_ROOM * 5);
     this.levels = [];
+    this.cubeCache = new Map();   // position, plies, cube view and depth of the whole read -> its eight numbers in the cube pool
+    this.cubePool = new Float32Array(CUBE_ROOM * 8);
+    this.exact = new TwoSidedBearoff(new MoveList());
+    this.eq = new Float32Array(4);
   }
 
   level(plies) {
     let l = this.levels[plies];
     if (!l) {
-      const board = () => new Uint8Array(25), outs = () => new Float32Array(5);
+      const board = () => new Uint8Array(25), outs = () => new Float32Array(8);
       l = this.levels[plies] = { me: board(), them: board(), bestMe: board(), bestThem: board(), tmp: outs(), best: outs(), val: outs(), acc: outs() };
     }
     return l;
   }
 
   // The position and the depth as a short string: four counts to a character.
+  // (For a cubeful result `plies` carries the cube view and more: see readCubeful.)
   key(me, them, plies) {
     return String.fromCharCode(
       me[0] | me[1] << 4 | me[2] << 8 | me[3] << 12, me[4] | me[5] << 4 | me[6] << 8 | me[7] << 12,
@@ -243,12 +264,101 @@ class Search {
     invert(acc, out);
     this.store(key, out);
   }
-}
 
-function twoSided(me, them) {
-  let a = 0, b = 0;
-  for (let i = 0; i < 6; i++) { a += me[i]; b += them[i]; }
-  return a <= 6 && b <= 6;
+  // ---------------------------------------------------------------- with the cube
+
+  // eval.c: EvaluatePositionCubeful4, the leaf (money play)
+  // The cubeful result at 0-ply. `top` is the depth of the read this is part
+  // of: the cube efficiency depends on it.
+  cubeLeaf(me, them, top, out) {
+    const pc = classify(me, them);
+    if (pc === CLASS.BEAROFF && twoSided(me, them)) {
+      // exact bearoff equities (gnubg's two-sided database): the win, and nothing else
+      const eq = this.exact.equities(me, them, this.eq);
+      out[0] = Math.fround(Math.fround(eq[0] + 1) / 2);
+      out[1] = out[2] = out[3] = out[4] = 0;
+      out[CUBE + CENTRE] = eq[2]; out[CUBE + MINE] = eq[1]; out[CUBE + THEIRS] = eq[3];
+      return;
+    }
+    // approximate using Janowski's formulae
+    this.leaf(me, them, out);
+    const x = efficiency(me, them, pc, top);
+    for (let v = 0; v < 3; v++) out[CUBE + v] = cubefulMoney(out, x, VIEWS[v]);
+  }
+
+  // eval.c: FindBestMovePlied at 0-ply (FindnSaveBestMoves, ScoreMoves, ScoreMove)
+  // The best play of a roll as 0-ply sees it, left in the level's bestMe and
+  // bestThem (the position as it was when there is no legal play); returns its
+  // score. `view` is who has the cube: the score is then cubeful, the other
+  // side doing the right thing with the cube if it has access to it, and
+  // between equal ones the better cubeless equity decides. With `view` -1
+  // there is no cube.
+  bestPlay(me, them, d1, d2, view, l) {
+    const list = this.list, tmp = l.tmp, after = view < 0 ? view : OTHER[view];
+    const n = list.generate(me, them, d1, d2);
+    let best = -Infinity, best2 = -Infinity;
+    for (let i = 0; i < n || i === 0; i++) {
+      if (n) list.copy(i, l.me, l.them);
+      else { l.me.set(me); l.them.set(them); }
+      let score, score2;
+      if (after < 0) {
+        this.leaf(l.them, l.me, tmp);
+        score = score2 = -equity(tmp);
+      } else {
+        this.cubeLeaf(l.them, l.me, 0, tmp);
+        score = -afterCube(tmp, after);
+        score2 = -equity(tmp);
+      }
+      if (score > best || (score === best && score2 > best2)) {
+        best = score; best2 = score2;
+        l.bestMe.set(l.me); l.bestThem.set(l.them);
+      }
+    }
+    return best;
+  }
+
+  // eval.c: EvaluatePositionCubeful3, EvaluatePositionCubeful4 (money play)
+  // The cubeful result read `plies` deep. gnubg carries a list of cube
+  // positions down the tree, two for each one above (no double; doubled and
+  // taken); in money play an equity normalised to its cube depends only on who
+  // has the cube, so three numbers say the same. `view` is who really has the
+  // cube: each side's play is the one 0-ply likes best with the cube there.
+  // `top` is the depth of the whole read.
+  readCubeful(me, them, plies, view, top, out) {
+    const pc = classify(me, them);
+    if (plies <= 0 || pc === CLASS.OVER || (pc === CLASS.BEAROFF && twoSided(me, them))) {
+      this.cubeLeaf(me, them, top, out);
+      return;
+    }
+    const key = this.key(me, them, plies | view << 4 | (top >= 2 ? 64 : 0));
+    const at = this.cubeCache.get(key), pool = this.cubePool;
+    if (at !== undefined) {
+      for (let i = 0; i < 8; i++) out[i] = pool[at + i];
+      return;
+    }
+
+    const l = this.level(plies), acc = l.acc, val = l.val;
+    acc.fill(0);
+    // loop over rolls
+    for (let r = 0; r < ROLLS.length; r++) {
+      const roll = ROLLS[r], w = roll.weight;
+      this.bestPlay(me, them, roll.d1, roll.d2, view, l);
+      this.readCubeful(l.bestThem, l.bestMe, plies - 1, OTHER[view], top, val);
+      // sum up cubeless winning chances and cubeful equities: for each place
+      // the cube could be, what the other side gets with the right cube action
+      for (let i = 0; i < 5; i++) acc[i] += w * val[i];
+      for (let v = 0; v < 3; v++) acc[CUBE + v] += w * afterCube(val, OTHER[v]);
+    }
+    // flip evals
+    for (let i = 0; i < 5; i++) acc[i] /= 36;
+    invert(acc, out);
+    for (let v = 0; v < 3; v++) out[CUBE + v] = -(acc[CUBE + v] / 36);
+
+    if (this.cubeCache.size >= CUBE_ROOM) this.cubeCache.clear();
+    const to = this.cubeCache.size * 8;
+    for (let i = 0; i < 8; i++) pool[to + i] = out[i];
+    this.cubeCache.set(key, to);
+  }
 }
 
 const searches = new WeakMap();
@@ -264,10 +374,28 @@ export function evalPly(ev, me, them, plies, out) {
   searchOf(ev).read(me, them, plies, out);
 }
 
+// The cubeful result for the side to move, read `plies` deep: out[0..4] the five
+// outputs, out[5..7] its money equity for a cube of 1 before it decides whether
+// to double, with the cube centred, its own, the other side's. `view` (CENTRE,
+// MINE or THEIRS) is where the cube really is, `top` the depth of the read this
+// is part of (`plies`, or more when a play is scored on the way to a deeper
+// read). `out` must be the caller's own, eight long.
+export function evalCubeful(ev, me, them, plies, view, top, out) {
+  searchOf(ev).readCubeful(me, them, plies, view, top, out);
+}
+
+// The equity at 0-ply of the best play of a roll, for the side to move.
+// `view` as above for a cubeful equity, -1 for a cubeless one.
+export function rollEquity(ev, me, them, d1, d2, view) {
+  const s = searchOf(ev);
+  return s.bestPlay(me, them, d1, d2, view, s.level(0));
+}
+
 // Results are kept between calls, as the same positions come up again while a
 // game is analysed. Call this at the start of a piece of work: it forgets them
 // once there are too many.
 export function trimCache(ev) {
   const s = searchOf(ev);
   if (s.cache.size > CACHE_LIMIT) s.cache.clear();
+  if (s.cubeCache.size > CUBE_ROOM / 2) s.cubeCache.clear();
 }

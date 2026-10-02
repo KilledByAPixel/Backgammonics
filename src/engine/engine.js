@@ -4,9 +4,17 @@
 import { Position, opp, legalPlays, formatPlay } from '../board.js';
 import { Evaluator, equity, invert } from './eval.js';
 import { Bearoff } from './bearoff.js';
-import { evalPly, trimCache, FILTERS } from './search.js';
+import { evalPly, evalCubeful, rollEquity, trimCache, FILTERS, CENTRE, MINE, THEIRS } from './search.js';
+import { cubeVerdict, withDouble } from './cube.js';
+import { ROLLS } from '../dice.js';
 
 const NO_FILTER = { accept: -1, extra: 0, threshold: 0 };   // eval.c: NullFilter
+const CUBE_MAX = 64;            // the cube stops here: no double is offered beyond it
+
+// Where the cube is, as `side` sees it.
+const viewOf = (cube, side) => !cube.owner ? CENTRE : cube.owner === side ? MINE : THEIRS;
+// Whether `side` may double.
+const access = (cube, side) => cube.value < CUBE_MAX && (!cube.owner || cube.owner === side);
 
 function positionOf(job) {
   const pos = new Position();
@@ -54,49 +62,94 @@ export class Engine {
   // nets: what unpackNets returns. bearoff: the bearoff table's bytes, or null.
   constructor({ nets, bearoff = null }) {
     this.ev = new Evaluator({ nets, bearoff: bearoff ? new Bearoff(bearoff) : null });
-    this.scratch = new Float32Array(5);
+    this.scratch = new Float32Array(8);
   }
 
   // eval.c: ScoreMove
   // Reads the position after a play `plies` deep, from the other side, and
-  // turns the result round for the mover.
-  score(play, plies) {
-    const next = play.pos, out = this.scratch;
-    evalPly(this.ev, next.pts[next.turn], next.pts[opp(next.turn)], plies, out);
+  // turns the result round for the mover. `cube` (null: cubeless) makes the
+  // play's equity cubeful: the other side is on roll and does the right thing
+  // with the cube if it has access to it. `top` is the depth the ranking is
+  // being read to, which gnubg's cube efficiency goes by.
+  score(play, plies, cube, top) {
+    const next = play.pos, out = this.scratch, other = next.turn;
+    const me = next.pts[other], them = next.pts[opp(other)];
+    let cubeful = null;
+    if (cube) {
+      const view = viewOf(cube, other);
+      evalCubeful(this.ev, me, them, plies, view, top, out);
+      cubeful = -(access(cube, other) ? withDouble(out[5 + view], Math.fround(2 * out[5 + THEIRS])) : out[5 + view]);
+    } else evalPly(this.ev, me, them, plies, out);
     invert(out, out);
-    play.out = Array.from(out);
-    play.equity = equity(out);
+    play.out = Array.from(out.subarray(0, 5));
+    play.cubeless = equity(out);
+    play.equity = cube ? cubeful : play.cubeless;
     play.plies = plies;
+  }
+
+  // The position before the roll. See analyze for what comes back.
+  preroll(pos, plies, cubeful) {
+    const turn = pos.turn, me = pos.pts[turn], them = pos.pts[opp(turn)], out = this.scratch;
+    // A cube that cannot be turned again is dead: the equities are the cubeless ones.
+    const cube = cubeful && pos.cube.value < CUBE_MAX ? pos.cube : null;
+    const view = cube ? viewOf(cube, turn) : -1;
+    let decision = null;
+    if (cube) {
+      // eval.c: GeneralCubeDecisionE, FindCubeDecision
+      // No double: the cube stays where it is. Double, take: it is turned and
+      // theirs, and the equity counts twice.
+      evalCubeful(this.ev, me, them, plies, view, plies, out);
+      decision = cubeVerdict(out[5 + view], Math.fround(2 * out[5 + THEIRS]), out);
+    } else {
+      evalPly(this.ev, me, them, plies, out);
+      if (cubeful) decision = cubeVerdict(equity(out), 2 * equity(out), out);
+    }
+    if (decision) {
+      decision.mayDouble = access(pos.cube, turn);
+      if (!decision.mayDouble) { decision.double = 'no'; decision.best = decision.nd; }
+    }
+    const result = { kind: 'preroll', turn, plies, out: Array.from(out.subarray(0, 5)), cubeless: equity(out) };
+    result.equity = decision ? decision.nd : result.cubeless;
+
+    // What each roll is worth with its best play, at 0-ply whatever the depth
+    // (the measure of luck), and how far the rolls are spread.
+    result.rolls = ROLLS.map(({ d1, d2, weight }) => ({ d1, d2, weight, equity: rollEquity(this.ev, me, them, d1, d2, view) }));
+    const mean = result.rolls.reduce((a, r) => a + r.weight * r.equity, 0) / 36;
+    result.spread = Math.sqrt(result.rolls.reduce((a, r) => a + r.weight * (r.equity - mean) ** 2, 0) / 36);
+    result.cube = decision;
+    result.done = true;
+    return result;
   }
 
   // A generator: yields the ranking as it stands (first at 0-ply, then after
   // each play read deeper) and returns the final one. With `job.dice` null it
-  // returns the evaluation of the position before the roll.
-  // opts: plies (0), maxTime in ms (15000), wide (false: gnubg's filters; true: twice as many plays read deeper).
+  // returns the evaluation of the position before the roll:
+  // { kind: 'preroll', turn, plies, out, cubeless, equity, rolls: [{ d1, d2, weight, equity }], spread, cube, done },
+  // `rolls` being the best-play equity of each roll at 0-ply and `cube` the cube
+  // decision { nd, dt, dp, best, double, take, mayDouble } when opts.cubeful (else null).
+  // opts: plies (0), maxTime in ms (15000), wide (false: gnubg's filters; true: twice as many plays read deeper),
+  // cubeful (false; true: equities take the cube, job.cube, into account).
   *analyze(job, opts = {}) {
-    const { plies = 0, maxTime = 15000, wide = false } = opts;
+    const { plies = 0, maxTime = 15000, wide = false, cubeful = false } = opts;
     const started = Date.now();
     const pos = positionOf(job), turn = pos.turn, dice = job.dice;
     trimCache(this.ev);
 
-    if (!dice) {
-      const out = this.scratch;
-      evalPly(this.ev, pos.pts[turn], pos.pts[opp(turn)], plies, out);
-      const e = equity(out);
-      return { kind: 'preroll', turn, plies, out: Array.from(out), equity: e, cubeless: e, done: true };
-    }
+    if (!dice) return this.preroll(pos, plies, cubeful);
+    // a cube that cannot be turned again is dead
+    const cube = cubeful && pos.cube.value < CUBE_MAX ? pos.cube : null;
 
     const plays = legalPlays(pos, dice);
     for (const p of plays) describe(p, turn);
     const result = (done, list = plays) => ({
       kind: 'plays', turn, dice, plies, done,
-      plays: list.map(p => ({ steps: p.steps, text: p.text, key: p.key, out: p.out, equity: p.equity, cubeless: p.equity, plies: p.plies })),
+      plays: list.map(p => ({ steps: p.steps, text: p.text, key: p.key, out: p.out, equity: p.equity, cubeless: p.cubeless, plies: p.plies })),
     });
     const sorted = () => plays.slice().sort(byDepthThenEquity);
     if (plays.length === 1 && !plays[0].steps.length) {
       // No legal play (legalPlays gives the one play with no steps): the turn
       // passes, and that position is read to the full depth.
-      this.score(plays[0], plies);
+      this.score(plays[0], plies, cube, plies);
       return result(true);
     }
 
@@ -114,7 +167,7 @@ export class Engine {
       for (let i = 0; i < count; i++) {
         // out of time: what has been read so far is the answer
         if (ply > 0 && Date.now() - started >= maxTime) return result(true, sorted());
-        this.score(plays[i], ply);
+        this.score(plays[i], ply, cube, plies);
         if (ply > 0) yield result(false, sorted());
       }
       plays.sort(byScore);
