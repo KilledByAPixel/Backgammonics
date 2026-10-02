@@ -9,7 +9,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 ## Commands
 
     node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
-    npm test                           = node --test test/*.test.js  (311 tests, about 90 s; a bare directory is rejected by Node 22)
+    npm test                           = node --test test/*.test.js  (312 tests, about 90 s; on a busy machine the 2-ply fixture test in `test/search.test.js` can run out of its time and fail: run it again alone; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
     npm run build                      dist/: classic scripts, stamped files, backgammon.zip
@@ -112,7 +112,9 @@ after touching imports.
 - `roll(d1, d2)` (true: the roll is on its way; without `?fast` the dice are in
   the air for 0.5 s, so `await gammon.settle()` before reading the roll or
   playing it), `play('24/18 13/10')`, `step(slot)` (a board click) or
-  `step()` (run pending timers), `undoStep()`, `done()`, `takeBack()`
+  `step()` (run pending timers), `undoStep()`, `done()` (the complete turn on
+  the board is made now; the page itself makes it after a pause, there is no
+  Done button), `takeBack()`
 - `double()`, `take()`, `pass()`, `resign()`, `aiMove(force)`
 - `settle()` (the game has nothing more to do by itself) and
   `settle({ coach: true })` (and the coach has read everything); both promises
@@ -139,6 +141,13 @@ The preview pane pauses animation and times out screenshots while hidden. So:
   (`later`): `settle()` waits for it, `step()` ends it, `?fast` and reduced
   motion skip it. The real dice are decided before it and recorded when it
   ends; anything that calls `cancelAI()` cancels it.
+- The turn ends by itself (feel pass 2): when `Turn.complete` turns true the
+  play is made after `PACE.done` (350 ms; `PACE.only`, 900 ms, for a roll with
+  one legal play) on the tracked flow timer, so `settle()` waits for it. A
+  script that clicks the last checker with `step(slot)` awaits `settle()`;
+  `play(text)` and `done()` make the play at once. Undo move in the pause
+  calls it off. A forced play at an earlier position being stepped through is
+  not made by itself.
 - "Roll for me" (`settings.autoRoll`) is **off** by default since feel pass 1:
   the player clicks the dice on the board (or Roll, or Space), and a script
   calls `gammon.roll()`. Saved settings carry a version (`v: 2`); a save
@@ -161,7 +170,7 @@ listed in the comment above `render` in `src/view.js`. Added in feel pass 1:
   the board, Enter and Space) that calls the `onDice` callback. The page sets
   it whenever `canRoll()` holds.
 - `rolling`: `dice` are passing faces, drawn as two dice whatever they show.
-- `movable: [slot]`: a thin warm ring on the top checker of each point (or the
+- `movable: [slot]`: a bright warm ring on a dark edge (two circles, `movable-edge` under `movable`; a slow CSS pulse, decoration only) on the top checker of each point (or the
   bar) that can move with the dice left (`Turn.movablePoints()`). Always on;
   left out while a checker is picked up, on the AI's turn, while the dice are
   in the air, and at earlier positions.

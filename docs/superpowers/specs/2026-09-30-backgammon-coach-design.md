@@ -337,7 +337,9 @@ Same page layout, card stack, controls row and navigation as Reversiology.
 - **Undo within the turn** is free until **Done** is pressed (Enter). Done is
   disabled until the play is complete and legal. When the roll has exactly
   one legal play the app shows it and waits for Done; when it has none, a
-  short message and an automatic pass after a pause.
+  short message and an automatic pass after a pause. (Changed in feel pass 2:
+  there is no Done; a complete play is made by itself after a short pause, a
+  single legal play too, and Take back returns to the roll.)
 - **Rolling:** a Roll button (Space). When the cube is on and the player may
   double, a Double button sits beside it. If the player may not double, the
   dice roll at once after the AI's turn; a setting turns that off.
@@ -382,7 +384,7 @@ other apps.
 ### Accessibility
 
 Keyboard: Tab to the board, arrows move between points, bar and tray, Enter
-picks up and puts down, Backspace undoes a checker, Enter on Done. Every
+picks up and puts down, Backspace undoes a checker (Enter on Done until feel pass 2; the turn now ends by itself). Every
 point is described when focused ("your 6-point: three of your checkers").
 Rolls, plays, cube actions and coach comments go to the live region and to
 Speak announcements. Plays are announced in standard notation ("24/18,

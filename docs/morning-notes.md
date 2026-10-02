@@ -7,7 +7,7 @@ Written 2026-10-02 at the end of the unattended build. Everything is on branch
 
     cd C:\dev\claude\backgammon
     node serve.js 8135        (launch name "gammon"), then http://localhost:8135/
-    npm test                  311 tests, about 90 seconds
+    npm test                  312 tests, about 90 seconds
     npm run build             writes dist/ (classic scripts, stamped files, a zip)
 
 A five-minute tour:
@@ -15,8 +15,8 @@ A five-minute tour:
 1. **Play a few turns.** The default is you as Light against Sprout (level 3 of
    9), cube on. Click the dice to roll. The checkers that can move are ringed:
    click one, then a ringed destination (also when there is only one place
-   to go: see Feel pass 1). Undo move puts a checker back, Done (Enter) ends
-   the turn. There is no dragging.
+   to go: see Feel pass 1). Undo move puts a checker back; the turn ends by itself when the
+   dice are played (see Feel pass 2), and Take back returns to the roll. There is no dragging.
 2. **Make a poor play on purpose**, for example break your 8-point to bury two
    checkers deep in your home board, or leave a lone checker where the AI's back
    checkers can hit it. The Coach card grades it, names the better play and
@@ -453,7 +453,7 @@ not merged). Four requests, each as he put it:
    to, it just moves it straight away." A click on a checker now always picks
    it up and rings where it can go, one place or several; nothing moves until
    the place is clicked. A click on the picked-up checker puts it down. A roll
-   with one legal play is still shown filled in and waits for Done, and a roll
+   with one legal play is still shown filled in (it waited for Done then; since feel pass 2 it is made by itself), and a roll
    with none still passes by itself.
 2. **Dice you click to roll.** "I didn't really understand how to roll the
    dice." When it is your roll, two faded dice are on your half of the board
@@ -491,3 +491,39 @@ To know:
   hidden pane; the tab order and the key handling were checked by script.
 
 311 tests pass; detail in `docs/progress.md`, "Feel pass 1".
+
+## Feel pass 2
+
+The owner tried pass 1 and liked it. Two more requests, on `feel-1`:
+
+1. **The turn ends by itself; Done is gone.** "Having to click done is just an
+   extra thing and I'm like, what's going on? Why is it not continuing?" When
+   the last checker is put down the play is made 350 ms later (`PACE.done`),
+   so the checker is seen landing, and the AI goes on. The Done button and
+   Enter-as-Done are removed (Enter on the board still picks up and puts
+   down). Undo move (Backspace) in that pause calls it off. Take back (U)
+   afterwards returns to the same roll with the same dice, also while the AI
+   is rolling or moving, and after it has replied. A roll with one legal play
+   is shown and made by itself after 900 ms (`PACE.only`): "Only one play:
+   24/19 19/13." For the first three turns of each side the status line adds
+   "Take back (U) if you want to play your move differently." Study mode does
+   the same for both sides.
+2. **Rings that can be seen.** "It's a little bit hard to see the yellow
+   outline." The ring on a checker that can move is now twice as wide, bright
+   orange on a dark edge (so it shows on light and dark checkers and on both
+   point colours), with a glow and a slow pulse (1.6 s; none with reduced
+   motion).
+
+To know:
+
+- A finished turn found on the board after a reload is also made by itself.
+- A roll with one legal play at an earlier position (stepping through the
+  game) is not made by itself; step forward instead.
+- The last checker says nothing by itself now; the whole play is said when it
+  is made, a moment later.
+- `gammon.done()` is still there for scripts, and `canDone` in `state()`.
+- One full run of the suite on a busy machine failed the 2-ply fixture test
+  in `test/search.test.js` (a read ran out of its time); alone, and in the
+  next full run, it passed. Nothing in the engine was touched.
+
+Detail in `docs/progress.md`, "Feel pass 2".
