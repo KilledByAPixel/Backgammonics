@@ -1,7 +1,7 @@
 // What the coach says about a decision, for the player's level: turns grades
 // (coach.js) and facts (explain.js) into sentences. Levels: 'beginner' (plain
 // words, whole numbers), 'club' (an improving player: the beginner's sentence,
-// with percentages) and 'strong' (terse, in the game's own terms).
+// with percentages where it has no number of its own) and 'strong' (terse, in the game's own terms).
 // The sentences say what the facts say and no more.
 import { formatPlay, opp } from './board.js';
 import { GRADES } from './coach.js';
@@ -77,9 +77,13 @@ function words(ctx = {}) {
 
 // A point by its number in its owner's numbering; the 7-point is the bar-point.
 const pointText = i => i === 6 ? 'bar-point' : `${i + 1}-point`;
+const HIT_PIPS = 4;   // a hit that sends a checker back fewer pips than this is said without the number
 const pips = n => `${n} ${n === 1 ? 'pip' : 'pips'}`;
-// Club: the beginner's sentence with the strong form's percentages in
-// brackets before the full stop.
+// Club is the beginner's sentence. Where that sentence has no number and the
+// strong form has percentages (gammons and backgammons won or lost by a
+// play), they are added in brackets before the full stop. Where the
+// beginner's sentence states the number already (the cube sentences),
+// nothing is added.
 const withFigures = (sentence, figures) => `${sentence.slice(0, -1)} (${figures}).`;
 
 // One fact about a checker play as a sentence, or null when it is not a
@@ -89,9 +93,10 @@ function playSentence(f, level, w) {
   switch (f.kind) {
     case 'hit': {
       if (f.which !== 'missed') return null;
-      const pt = pointText(f.point);
-      if (f.count > 1) return B ? `${w.Who} could have hit ${f.count} checkers and sent them back ${pips(f.pips)} in all.` : `Missed hits on ${f.count} checkers (${pips(f.pips)}).`;
-      return B ? `${w.Who} could have hit the checker on ${w.whose} ${pt} and sent it back ${pips(f.pips)}.` : `Missed hit on the ${pt} (${pips(f.pips)}).`;
+      // Under HIT_PIPS the pips are not worth the words: the hit is.
+      const pt = pointText(f.point), far = f.pips >= HIT_PIPS;
+      if (f.count > 1) return B ? `${w.Who} could have hit ${f.count} checkers${far ? ` and sent them back ${pips(f.pips)} in all` : ''}.` : `Missed hits on ${f.count} checkers${far ? ` (${pips(f.pips)})` : ''}.`;
+      return B ? `${w.Who} could have hit the checker on ${w.whose} ${pt}${far ? ` and sent it back ${pips(f.pips)}` : ''}.` : `Missed hit on the ${pt}${far ? ` (${pips(f.pips)})` : ''}.`;
     }
     case 'shots': {
       if (f.played <= f.best) return null;
@@ -131,7 +136,7 @@ function playSentence(f, level, w) {
     case 'bearoff': {
       if (f.which === 'off') {
         if (!B) return f.played ? `Bearing off ${f.best} checkers was better.` : 'Bearing off was better.';
-        return `Taking ${f.best === 1 ? 'a checker' : f.played ? `${f.best} checkers` : 'checkers'} off was better: every checker off is one roll closer.`;
+        return `Taking ${f.best === 1 ? 'a checker' : f.played ? `${f.best} checkers` : 'checkers'} off was better.`;
       }
       if (!B) return f.best ? 'Bearing off fewer was better.' : 'Not bearing off was better.';
       return f.best ? 'It was better to take fewer checkers off here.' : 'It was better not to take a checker off here.';
@@ -142,14 +147,15 @@ function playSentence(f, level, w) {
 
 // The coach's reasons for a graded play: at most two sentences, in the order
 // of the facts (the ones holds() let through), worded for ctx.level.
-// The race says where things stand, not what the played play did worse, so
-// it gives way when there are two other things to say.
+// The race says where things stand, not what the played play did worse: it
+// is said only beside exactly one other sentence, never alone, and gives way
+// when there are two other things to say.
 // ctx: { level, who, whose }.
 export function describe(facts, ctx = {}) {
   const level = ctx.level || 'beginner', w = words(ctx);
   const said = facts.map(f => ({ f, s: playSentence(f, level, w) })).filter(x => x.s);
   const plays = said.filter(x => x.f.kind !== 'race');
-  return (plays.length >= 2 ? plays : said).slice(0, 2).map(x => x.s);
+  return (plays.length === 1 ? said : plays).slice(0, 2).map(x => x.s);
 }
 
 // The sentence for a graded cube decision. g is what gradeCube gives:
@@ -158,28 +164,27 @@ export function describe(facts, ctx = {}) {
 // The numbers go into a sentence only where they are its reason: a take that
 // is wrong with 30 wins in 100 is not short of the 25 needed.
 export function cubeVerdict(g, level, ctx = {}) {
-  const w = words(ctx), B = level !== 'strong', C = level === 'club';
+  const w = words(ctx), B = level !== 'strong';
   const fact = kind => (g.facts || []).find(f => f.kind === kind);
   const win = fact('winchance'), n = win ? Math.round(win.value * 100) : null;
-  const club = s => C ? withFigures(s, `${n}%`) : s;
   const { action, right } = g;
   if (action === right) return action === 'double' ? 'Right to double.' : action === 'take' ? 'Right to take.' : action === 'pass' ? 'Right to pass.' : 'Right not to double.';
   if (action === 'roll') {
     if (n == null) return B ? `${w.Who} could have doubled.` : 'Missed double.';
-    return B ? club(`${w.Who} could have doubled: ${w.they} ${w.verb('win', 'wins')} about ${n} games in 100 from here.`) : `Missed double (${n}%).`;
+    return B ? `${w.Who} could have doubled: ${w.they} ${w.verb('win', 'wins')} about ${n} games in 100 from here.` : `Missed double (${n}%).`;
   }
   if (action === 'double') {
     if (g.cube && g.cube.double === 'toogood') return B ? `Better not to double: ${w.they} can play on and win a double game.` : 'Too good to double: play on for the gammon.';
     if (n == null) return B ? 'Too soon to double.' : 'Not a double yet.';
-    return B ? club(`Too soon to double: at about ${n} in 100 ${w.they} ${w.verb('give', 'gives')} away the cube for little.`) : `Not a double yet (${n}%).`;
+    return B ? `Too soon to double: at about ${n} in 100 ${w.they} ${w.verb('give', 'gives')} away the cube for little.` : `Not a double yet (${n}%).`;
   }
   if (action === 'take') {
-    if (n != null && n < 25) return B ? club(`Passing was better: ${w.they} ${w.verb('win', 'wins')} only about ${n} games in 100, and ${w.they} ${w.verb('need', 'needs')} about 25 to take.`) : `Pass: ${n}% is below the take point.`;
+    if (n != null && n < 25) return B ? `Passing was better: ${w.they} ${w.verb('win', 'wins')} only about ${n} games in 100, and ${w.they} ${w.verb('need', 'needs')} about 25 to take.` : `Pass: ${n}% is below the take point.`;
     const gammons = fact('gammons');
     if (gammons && gammons.side === 'lose') return B ? 'Passing was better: too many of the losses from here are double games.' : 'Pass: too many gammons.';
     return B ? 'Passing was better.' : 'Pass.';
   }
-  if (n != null && n > 25) return B ? club(`${w.Who} could have taken: ${w.they} still ${w.verb('win', 'wins')} about ${n} games in 100, more than the 25 ${w.they} ${w.verb('need', 'needs')}.`) : `Take: ${n}% is enough.`;
+  if (n != null && n > 25) return B ? `${w.Who} could have taken: ${w.they} still ${w.verb('win', 'wins')} about ${n} games in 100, more than the 25 ${w.they} ${w.verb('need', 'needs')}.` : `Take: ${n}% is enough.`;
   return B ? `${w.Who} could have taken.` : 'Take.';
 }
 
@@ -187,15 +192,12 @@ export function cubeVerdict(g, level, ctx = {}) {
 // much the next roll can change. At most two sentences. The win chance and
 // "too good" are in the verdict.
 export function describeCube(facts, ctx = {}) {
-  const level = ctx.level || 'beginner', w = words(ctx), B = level !== 'strong', C = level === 'club', out = [];
+  const level = ctx.level || 'beginner', w = words(ctx), B = level !== 'strong', out = [];
   for (const f of facts) {
     if (f.kind === 'gammons') {
       const n = Math.round(f.value * 100), won = f.side === 'win';
       if (!B) out.push(won ? `Gammons: ${n}%.` : `Gammon risk: ${n}%.`);
-      else {
-        const s = `${w.Who} ${won ? w.verb('win', 'wins') : w.verb('lose', 'loses')} a double game about ${n} times in 100 from here.`;
-        out.push(C ? withFigures(s, `${n}%`) : s);
-      }
+      else out.push(`${w.Who} ${won ? w.verb('win', 'wins') : w.verb('lose', 'loses')} a double game about ${n} times in 100 from here.`);
     } else if (f.kind === 'volatile') out.push(B ? 'The next roll can change a lot.' : 'Volatile position.');
     if (out.length === 2) break;
   }

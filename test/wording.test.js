@@ -6,6 +6,10 @@ import { setup } from './helpers.js';
 const B = { level: 'beginner' }, C = { level: 'club' }, S = { level: 'strong' };
 const one = (fact, ctx) => { const out = describe([fact], ctx); assert.equal(out.length, 1); return out[0]; };
 // The sentence for a fact at each level: [beginner, club, strong].
+// The race is said only beside one other fact: here beside a checker taken off.
+const OFF = { kind: 'bearoff', which: 'off', played: 0, best: 1, wasted: 0 };
+const raceLine = (fact, ctx) => { const out = describe([fact, OFF], ctx); assert.equal(out.length, 2); return out[0]; };
+const raceDeck = (fact, sentences) => assert.deepEqual([B, C, S].map(ctx => raceLine(fact, ctx)), sentences);
 const deck = (fact, sentences) => assert.deepEqual([B, C, S].map(ctx => describe([fact], ctx)), sentences.map(s => s === null ? [] : [s]));
 
 // ------------------------------------------------------------------ levels and grades
@@ -60,8 +64,10 @@ test('the headline', () => {
 
 // ------------------------------------------------------------------ the copy deck: checker plays
 // Points in facts are indexes (4 is the 5-point). Club is the beginner's
-// sentence, with the strong form's percentages added in brackets before the
-// full stop where the strong form has percentages.
+// sentence; where that sentence has no number and the strong form has
+// percentages, they are added in brackets before the full stop (gammons and
+// backgammons). Where the beginner's sentence states the number already (the
+// cube sentences), nothing is added.
 
 test('a missed hit', () => {
   // The plan's sentence. (In play a hit on the 5-point sends a checker back 5
@@ -76,6 +82,18 @@ test('a missed hit', () => {
     'You could have hit the checker on your bar-point and sent it back 7 pips.',
     'Missed hit on the bar-point (7 pips).',
   ]);
+  // Under 4 pips the number is left out: the hit matters, the pips do not.
+  deck({ kind: 'hit', which: 'missed', point: 1, pips: 2, count: 1 }, [
+    'You could have hit the checker on your 2-point.',
+    'You could have hit the checker on your 2-point.',
+    'Missed hit on the 2-point.',
+  ]);
+  deck({ kind: 'hit', which: 'missed', point: 3, pips: 4, count: 1 }, [
+    'You could have hit the checker on your 4-point and sent it back 4 pips.',
+    'You could have hit the checker on your 4-point and sent it back 4 pips.',
+    'Missed hit on the 4-point (4 pips).',
+  ]);
+  deck({ kind: 'hit', which: 'missed', point: 1, pips: 3, count: 2 }, ['You could have hit 2 checkers.', 'You could have hit 2 checkers.', 'Missed hits on 2 checkers.']);
   // The best play hits two checkers and the played one neither.
   deck({ kind: 'hit', which: 'missed', point: 4, pips: 8, count: 2 }, [
     'You could have hit 2 checkers and sent them back 8 pips in all.',
@@ -156,10 +174,10 @@ test('primes', () => {
 });
 
 test('the race', () => {
-  deck({ kind: 'race', lead: -12 }, ['It is now a race, and you are 12 pips behind.', 'It is now a race, and you are 12 pips behind.', 'Race: 12 pips behind.']);
-  deck({ kind: 'race', lead: 15 }, ['It is now a race, and you are 15 pips ahead.', 'It is now a race, and you are 15 pips ahead.', 'Race: 15 pips ahead.']);
-  deck({ kind: 'race', lead: 1 }, ['It is now a race, and you are 1 pip ahead.', 'It is now a race, and you are 1 pip ahead.', 'Race: 1 pip ahead.']);
-  deck({ kind: 'race', lead: 0 }, ['It is now a race, and the pip counts are level.', 'It is now a race, and the pip counts are level.', 'Race: level.']);
+  raceDeck({ kind: 'race', lead: -12 }, ['It is now a race, and you are 12 pips behind.', 'It is now a race, and you are 12 pips behind.', 'Race: 12 pips behind.']);
+  raceDeck({ kind: 'race', lead: 15 }, ['It is now a race, and you are 15 pips ahead.', 'It is now a race, and you are 15 pips ahead.', 'Race: 15 pips ahead.']);
+  raceDeck({ kind: 'race', lead: 1 }, ['It is now a race, and you are 1 pip ahead.', 'It is now a race, and you are 1 pip ahead.', 'Race: 1 pip ahead.']);
+  raceDeck({ kind: 'race', lead: 0 }, ['It is now a race, and the pip counts are level.', 'It is now a race, and the pip counts are level.', 'Race: level.']);
 });
 
 test('gammons', () => {
@@ -190,13 +208,13 @@ test('backgammons', () => {
 
 test('bearing off', () => {
   deck({ kind: 'bearoff', which: 'off', played: 0, best: 1, wasted: 0 }, [
-    'Taking a checker off was better: every checker off is one roll closer.',
-    'Taking a checker off was better: every checker off is one roll closer.',
+    'Taking a checker off was better.',
+    'Taking a checker off was better.',
     'Bearing off was better.',
   ]);
   deck({ kind: 'bearoff', which: 'off', played: 1, best: 2, wasted: 0 }, [
-    'Taking 2 checkers off was better: every checker off is one roll closer.',
-    'Taking 2 checkers off was better: every checker off is one roll closer.',
+    'Taking 2 checkers off was better.',
+    'Taking 2 checkers off was better.',
     'Bearing off 2 checkers was better.',
   ]);
   deck({ kind: 'bearoff', which: 'safe', played: 1, best: 0, wasted: 0 }, [
@@ -238,14 +256,17 @@ test('at most two sentences, in the order of the facts', () => {
   // A fact with nothing to say doesn't use up a place.
   assert.deepEqual(describe([{ kind: 'hit', which: 'made', point: 6, pips: 7, count: 1 }, ALL[3], ALL[8], ALL[10]], S), ['Misses the 5-point.', 'The better play makes a 4-prime.']);
   // The race is where things stand, not what the played play did worse: it
-  // gives way when two facts about the plays themselves are there to be said.
+  // is said beside exactly one fact about the plays, never alone, and gives
+  // way when two such facts are there to be said.
   const race = { kind: 'race', lead: 72 }, gammon = { kind: 'gammon', played: 0.2, best: 0.3, side: 'win' }, off = { kind: 'bearoff', which: 'off', played: 0, best: 1, wasted: 0 };
   assert.deepEqual(describe([race, gammon, off], S), ['Gives up gammon chances (30% against 20%).', 'Bearing off was better.']);
   assert.deepEqual(describe([race, off], S), ['Race: 72 pips ahead.', 'Bearing off was better.']);
-  assert.deepEqual(describe([race], S), ['Race: 72 pips ahead.']);
+  assert.deepEqual(describe([race], S), [], 'never the only sentence');
+  assert.deepEqual(describe([race], B), []);
+  assert.deepEqual(describe([race, { kind: 'point', which: 'made', point: 6, name: 'bar' }], S), [], 'a fact with nothing to say is no company');
   assert.deepEqual(describe([], B), []);
   assert.deepEqual(describe([{ kind: 'unknown' }], B), []);
-  assert.deepEqual(describe([ALL[10]], {}), ['It is now a race, and you are 12 pips behind.'], 'beginner when no level is given');
+  assert.deepEqual(describe([ALL[10], OFF], {}), ['It is now a race, and you are 12 pips behind.', 'Taking a checker off was better.'], 'beginner when no level is given');
 });
 
 test('someone else\'s play', () => {
@@ -256,9 +277,10 @@ test('someone else\'s play', () => {
   assert.equal(one(ALL[3], { level: 'beginner', who: 'Dark' }), 'Dark could have made its 5-point, a strong point in its home board.', '"its" when no possessive is given');
   assert.equal(one(ALL[5], ai), 'The AI could have made its 20-point, a safe point in the other side\'s home board.');
   assert.equal(one(ALL[7], ai), 'That gives up its 8-point; the better play keeps it.');
-  assert.equal(one(ALL[10], ai), 'It is now a race, and the AI is 12 pips behind.');
-  assert.equal(one(ALL[10], light), 'It is now a race, and Light is 12 pips behind.');
-  assert.equal(one(ALL[10], { level: 'beginner', who: 'You', whose: 'your' }), 'It is now a race, and you are 12 pips behind.');
+  assert.equal(raceLine(ALL[10], ai), 'It is now a race, and the AI is 12 pips behind.');
+  assert.equal(raceLine(ALL[10], light), 'It is now a race, and Light is 12 pips behind.');
+  assert.equal(raceLine(ALL[10], { level: 'beginner', who: 'You', whose: 'your' }), 'It is now a race, and you are 12 pips behind.');
+  assert.equal(one({ kind: 'hit', which: 'missed', point: 1, pips: 2, count: 1 }, ai), 'The AI could have hit the checker on its 2-point.');
   // The terse form names no one.
   assert.equal(one(ALL[0], { level: 'strong', who: 'The AI', whose: 'its' }), 'Missed hit on the 20-point (20 pips).');
 });
@@ -273,22 +295,22 @@ const cubeDeck = (g, sentences) => assert.deepEqual(['beginner', 'club', 'strong
 test('cube verdicts', () => {
   cubeDeck(cg('roll', 'double', 0.78), [
     'You could have doubled: you win about 78 games in 100 from here.',
-    'You could have doubled: you win about 78 games in 100 from here (78%).',
+    'You could have doubled: you win about 78 games in 100 from here.',
     'Missed double (78%).',
   ]);
   cubeDeck(cg('double', 'roll', 0.6, 'no'), [
     'Too soon to double: at about 60 in 100 you give away the cube for little.',
-    'Too soon to double: at about 60 in 100 you give away the cube for little (60%).',
+    'Too soon to double: at about 60 in 100 you give away the cube for little.',
     'Not a double yet (60%).',
   ]);
   cubeDeck(cg('take', 'pass', 0.18, 'pass'), [
     'Passing was better: you win only about 18 games in 100, and you need about 25 to take.',
-    'Passing was better: you win only about 18 games in 100, and you need about 25 to take (18%).',
+    'Passing was better: you win only about 18 games in 100, and you need about 25 to take.',
     'Pass: 18% is below the take point.',
   ]);
   cubeDeck(cg('pass', 'take', 0.32), [
     'You could have taken: you still win about 32 games in 100, more than the 25 you need.',
-    'You could have taken: you still win about 32 games in 100, more than the 25 you need (32%).',
+    'You could have taken: you still win about 32 games in 100, more than the 25 you need.',
     'Take: 32% is enough.',
   ]);
   cubeDeck(cg('double', 'roll', 0.9, 'toogood'), [
@@ -335,7 +357,7 @@ test('someone else\'s cube', () => {
 test('what else there is to say about a cube position', () => {
   const lines = level => describeCube(CUBE_FACTS.slice(0, 2).concat(CUBE_FACTS[3], CUBE_FACTS[4]), { level });
   assert.deepEqual(lines('beginner'), ['You win a double game about 40 times in 100 from here.', 'The next roll can change a lot.']);
-  assert.deepEqual(lines('club'), ['You win a double game about 40 times in 100 from here (40%).', 'The next roll can change a lot.']);
+  assert.deepEqual(lines('club'), ['You win a double game about 40 times in 100 from here.', 'The next roll can change a lot.']);
   assert.deepEqual(lines('strong'), ['Gammons: 40%.', 'Volatile position.']);
   assert.deepEqual(describeCube([CUBE_FACTS[2]], B), ['You lose a double game about 40 times in 100 from here.']);
   assert.deepEqual(describeCube([CUBE_FACTS[2]], S), ['Gammon risk: 40%.']);
@@ -352,6 +374,7 @@ test('beginners and improving players are spared the jargon', () => {
   for (const level of ['beginner', 'club']) {
     const lines = [];
     for (const f of ALL) lines.push(...describe([f], { level }), ...describe([f], { level, who: 'The AI', whose: 'its' }));
+    lines.push(raceLine(ALL[10], { level }), raceLine(ALL[10], { level, who: 'The AI', whose: 'its' }));
     for (const f of CUBE_FACTS) lines.push(...describeCube([f], { level }));
     for (const g of grades) lines.push(cubeVerdict(g, level));
     assert.ok(lines.length > 40);
@@ -363,6 +386,7 @@ test('plain sentences: a capital, a full stop, no exclamation mark', () => {
   const lines = [];
   for (const level of ['beginner', 'club', 'strong']) {
     for (const f of ALL) lines.push(...describe([f], { level }));
+    lines.push(raceLine(ALL[10], { level }));
     for (const f of CUBE_FACTS) lines.push(...describeCube([f], { level }));
   }
   lines.push(luckText('very lucky', 'You'), ...positionNotes(setup({ bar: 2, 6: 13 }, { 6: 15 }), 1));

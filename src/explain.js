@@ -7,10 +7,11 @@
 import { BAR, opp, applySteps } from './board.js';
 import { madePoints, shots, longestPrime, contact, pipLead } from './concepts.js';
 
+// The numbers the coach's reasons turn on, in one place so they can be tuned.
 const EPS = 1e-9;
 const GAMMON_MIN = 0.04;   // the least difference in gammon chance worth a word
 const SHOTS_MIN = 4;       // ... in rolls that hit
-const PIPS_MIN = 4;        // ... in pips sent back by a hit, or ahead or behind in a race
+const PIPS_MIN = 4;        // ... in pips ahead or behind in a race
 const PRIME_MIN = 4;       // the shortest run of points called a prime
 const GAMMONS_MANY = 0.25; // a cube position with this many gammons in it has "many"
 const VOLATILE = 0.3;      // spread of equity over the next roll from which a position "swings" (about one position in nine in self-play)
@@ -108,13 +109,15 @@ const FLAGGED = ['inaccuracy', 'mistake', 'blunder'];
 // key, or what gradePlay returns) is an inaccuracy or worse, and each only
 // when its numbers differ enough, in the direction that counts against the
 // played play. A hit or a point the played play made and the best one didn't
-// is never a reason: the played play was the worse one in spite of it.
+// is never a reason: the played play was the worse one in spite of it. A
+// missed hit is a reason whatever the pips. The race is where things stand,
+// not a reason: it is kept only beside exactly one other fact that holds.
 export function holds(facts, grade) {
   const key = typeof grade === 'string' ? grade : grade && grade.grade;
   if (!FLAGGED.includes(key)) return [];
-  return facts.filter(f => {
+  const kept = facts.filter(f => {
     switch (f.kind) {
-      case 'hit': return f.which === 'missed' && f.pips >= PIPS_MIN;
+      case 'hit': return f.which === 'missed';
       case 'shots': return f.played - f.best >= SHOTS_MIN;
       case 'point': return f.which !== 'made';
       case 'prime': return f.best - f.played >= 1 && f.best >= PRIME_MIN;
@@ -124,6 +127,8 @@ export function holds(facts, grade) {
       default: return false;
     }
   });
+  const reasons = kept.filter(f => f.kind !== 'race');
+  return reasons.length === 1 ? kept : reasons;
 }
 
 // Facts about a cube decision. cube: the engine's decision { nd, dt, dp,

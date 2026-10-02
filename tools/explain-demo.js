@@ -57,7 +57,7 @@ for (let turn = 1; turn <= 1000 && !outcome(pos); turn++) {
     if (!flagged) console.log(`${head}${verdict(g, 'strong')}${g.grade === 'best' ? ` ${formatPlay(steps)}` : ` (${lossText(g, 'strong')})`}`);
     else {
       count.flagged++;
-      count[kept.length ? 'reason' : 'none']++;
+      count[describe(kept, { level: 'strong' }).length ? 'reason' : 'none']++;
       const ctx = level => ({ level, who: 'You', whose: 'your' });
       console.log(`${head}${positionId(pos)}`);
       console.log(`       ${NAMES[me]}: ${checkers(pos, me, me)}`);

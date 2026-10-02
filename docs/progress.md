@@ -268,22 +268,26 @@ where the time of the 2-ply rankings goes (evaluations counted; the parts of one
   4. **Of a point missed and a point broken** the one worth more is named (a broken 5-point with a checker on the bar, not a missed 14-point).
   5. **The race gives way** when two facts about the plays themselves are there: it says where things stand, not what the play did worse.
   6. "36 rolls in 36" reads "every roll".
-- Seeds 1 to 3: 126 graded plays, 35 of them an inaccuracy or worse; 23 with a reason and 12 without.
-- Ten lines from those games (beginner, then strong):
+- Seeds 1 to 3, after the rulings below: 126 graded plays, 35 of them an inaccuracy or worse; 22 with a reason and 13 without.
+- Ten lines from those games (beginner, then strong), after the rulings:
   - `Big mistake: 6/5(2) 5/4(2) — better was 8/7(2) 6/5(2). (gave up about 4 games in 100) You could have made your 5-point, a strong point in your home board.` / `Blunder: … (−0.116) Misses the 5-point.`
   - `Big mistake: 22/21 21/16 — better was 8/3* 6/5*. (gave up about 6 games in 100) You could have hit 2 checkers and sent them back 8 pips in all. That leaves checkers alone where 33 rolls in 36 hit one of them; after the better play only 21 rolls hit.` / `Blunder: … (−0.219) Missed hits on 2 checkers (8 pips). Leaves 33 shots; the better play leaves 21.`
-  - `Mistake: bar/23* 23/18 — better was bar/23* 8/3*. (gave up less than 1 game in 100) That leaves checkers alone where 25 rolls in 36 hit one of them; after the better play only 13 rolls hit. The better play wins a double game more often.` / `Mistake: … (−0.058) Leaves 25 shots; the better play leaves 13. Gives up gammon chances (17% against 12%).`
-  - `Big mistake: bar/22 13/8 — better was bar/22 7/2. (gave up about 5 games in 100) That gives up your 13-point; the better play keeps it.` / `Blunder: … (−0.142) Breaks the 13-point.`
-  - `Mistake: 8/6 6/3 — better was 6/3 4/2. (gave up about 3 games in 100)` / `Mistake: … (−0.083)` (no reason: the 2-point the better play makes has nothing behind it)
-  - `Big mistake: 9/8 6/1* — better was 9/4 5/4. (gave up about 11 games in 100) That leaves a checker alone where 11 rolls in 36 hit it; the better play leaves none. You could have made your 4-point, a strong point in your home board.` / `Blunder: … (−0.298) Leaves 11 shots; the better play leaves none. Misses the 4-point.`
+  - `Mistake: bar/23* 23/18 — better was bar/23* 8/3*. (gave up less than 1 game in 100) You could have hit the checker on your 3-point. That leaves checkers alone where 25 rolls in 36 hit one of them; after the better play only 13 rolls hit.` / `Mistake: … (−0.058) Missed hit on the 3-point. Leaves 25 shots; the better play leaves 13.`
+  - `Big mistake: 13/9 8/3 — better was 8/3 5/1*. (gave up about 3 games in 100) You could have hit the checker on your 1-point. That leaves checkers alone where 21 rolls in 36 hit one of them; after the better play only 11 rolls hit.` / `Blunder: … (−0.176) Missed hit on the 1-point. Leaves 21 shots; the better play leaves 11.`
   - `Big mistake: bar/24 6/2 — better was bar/21 8/7*. (gave up about 6 games in 100) You could have hit the checker on your bar-point and sent it back 7 pips. That leaves checkers alone where every roll hits one of them; after the better play only 13 rolls hit.` / `Blunder: … (−0.182) Missed hit on the bar-point (7 pips). Leaves 36 shots; the better play leaves 13.`
+  - `Big mistake: bar/22 13/8 — better was bar/22 7/2. (gave up about 5 games in 100) That gives up your 13-point; the better play keeps it.` / `Blunder: … (−0.142) Breaks the 13-point.`
+  - `Mistake: 22/16 13/10 — better was 22/16 16/13. (gave up about 1 game in 100) That leaves checkers alone where 17 rolls in 36 hit one of them; the better play leaves none. That loses a double game more often than the better play.` / `Mistake: … (−0.070) Leaves 17 shots; the better play leaves none. Risks more gammons (16% against 10%).`
   - `Big mistake: 18/16 16/12 — better was 21/19 21/17. (gave up less than 1 game in 100) It is now a race, and you are 96 pips behind. That loses a triple game more often than the better play.` / `Blunder: … (−0.246) Race: 96 pips behind. Risks more backgammons (26% against 1%).`
-  - `Good move: 20/14(2) 13/7 7/1* — a little better was 20/14(2) 14/8 8/2. (gave up about 2 games in 100) That leaves a checker alone where 11 rolls in 36 hit it; after the better play only 3 rolls hit.` / `Inaccuracy: 20/14(2) 13/7 7/1* — better was 20/14(2) 14/8 8/2. (−0.044) Leaves 11 shots; the better play leaves 3.`
+  - `Good move: bar/19 4/3 — a little better was bar/19 7/6. (gave up less than 1 game in 100)` / `Inaccuracy: bar/19 4/3 — better was bar/19 7/6. (−0.037)` (a race with nothing else to say: no reason given)
   - `Big mistake: 24/18 6/1 — better was 24/19 24/18. (gave up about 7 games in 100)` / `Blunder: … (−0.192)` (no reason found)
-- Left as they are, for the owner or a reviewer to rule on:
-  - A missed hit that sends a checker back fewer than 4 pips is not said (the brief's minimum). That drops hits on the 1-, 2- and 3-points, which are often the real reason (seed 1 move 9, seed 3 move 7: the coach gives the shots and the gammons instead, both true).
-  - The plan's bear-off sentence ends "every checker off is one roll closer", which is looser than the fact (the fact is only that the better play took more checkers off). Used as written.
-  - The plan's hit sentence pairs "your 5-point" with "20 pips"; in play a hit on the 5-point sends a checker back 5. The words are the plan's, the numbers come from the position.
-  - The race sentence is true but is where things stand, not a difference between the two plays; under an inaccuracy it can be the only thing said ("Race: 59 pips behind.").
-  - The cube sentences have tests but no demo: the demo games are cubeless and `gradeCube` is Task 22.
+- The cube sentences have tests but no demo: the demo games are cubeless and `gradeCube` is Task 22.
 - Tests: 198 of 198 in the full suite (23 in `test/wording.test.js`, 20 in `test/explain.test.js`, 8 in `test/concepts.test.js`).
+
+## Tasks 18 and 19: the controller's rulings
+- **Missed hits** are a reason whatever the pips (the 4-pip minimum is for the race only). Under 4 pips the number is left out: "You could have hit the checker on your 2-point." / "Missed hit on the 2-point."
+- **Bearing off**: the beginner's sentence is "Taking a checker off was better." The plan's ending ("every checker off is one roll closer") claimed more than the fact and is gone.
+- **The race** is where things stand, not a reason: `holds` keeps it only beside exactly one other fact that holds, and `describe` never gives it as the only sentence. With nothing else, the coach gives the grade and the better play and no reason.
+- **Club level**: the strong form's percentages are added in brackets only where the beginner's sentence has no number (gammons and backgammons won or lost by a play). The cube sentences, which state the number, read as the beginner's.
+- The numbers the reasons turn on are named constants at the top of `src/explain.js` (`GAMMON_MIN`, `SHOTS_MIN`, `PIPS_MIN`, `PRIME_MIN`, `GAMMONS_MANY` 0.25, `VOLATILE` 0.3); `HIT_PIPS` (4) is in `src/wording.js`.
+- Demo re-run for seeds 1 to 3 and re-read: 35 flagged plays, 22 with a reason and 13 without (the sample lines above are the new ones). Two missed hits on the 3- and 1-points are now said; the one play explained by the race alone now has no reason.
+- Tests: 198 of 198 in the full suite.

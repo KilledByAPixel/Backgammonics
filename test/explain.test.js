@@ -278,9 +278,10 @@ test('holds: only what the numbers bear out', () => {
 
   const missed = { kind: 'hit', which: 'missed', point: 6, pips: 7, count: 1 };
   assert.deepEqual(holds([missed], 'mistake'), [missed]);
-  assert.deepEqual(holds([{ kind: 'hit', which: 'missed', point: 2, pips: 4, count: 2 }], 'mistake').length, 1, 'two hits, four pips in all');
   assert.deepEqual(holds([{ kind: 'hit', which: 'made', point: 6, pips: 7, count: 1 }], 'mistake'), [], 'hitting was the worse play: the reason is elsewhere');
-  assert.deepEqual(holds([{ kind: 'hit', which: 'missed', point: 2, pips: 3, count: 1 }], 'mistake'), [], 'under four pips');
+  const low = { kind: 'hit', which: 'missed', point: 2, pips: 3, count: 1 };
+  assert.deepEqual(holds([low], 'mistake'), [low], 'a missed hit is a reason whatever the pips');
+  assert.deepEqual(holds([{ kind: 'hit', which: 'missed', point: 0, pips: 1, count: 1 }], 'inaccuracy').length, 1);
 
   const point = { kind: 'point', which: 'missed', point: 4, name: 'home' }, broken = { kind: 'point', which: 'broken', point: 7, name: 'outer' };
   assert.deepEqual(holds([point, broken], 'mistake'), [point, broken]);
@@ -291,9 +292,15 @@ test('holds: only what the numbers bear out', () => {
   assert.deepEqual(holds([{ kind: 'prime', played: 1, best: 2, before: 1 }], 'mistake'), [], 'two or three points in a row are not a prime worth the word');
   assert.deepEqual(holds([{ kind: 'prime', played: 2, best: 3, before: 2 }], 'mistake'), []);
 
-  assert.deepEqual(holds([{ kind: 'race', lead: -9 }], 'mistake'), [{ kind: 'race', lead: -9 }]);
-  assert.deepEqual(holds([{ kind: 'race', lead: 15 }], 'mistake'), [{ kind: 'race', lead: 15 }]);
-  assert.deepEqual(holds([{ kind: 'race', lead: 3 }], 'mistake'), [], 'under four pips');
+  // The race is where things stand, not a reason: it is kept only beside
+  // exactly one other fact that holds, and only from four pips.
+  const behind = { kind: 'race', lead: -9 }, lose = { kind: 'gammon', played: 0.25, best: 0.15, side: 'lose' }, taken = { kind: 'bearoff', which: 'off', played: 0, best: 1, wasted: 0 };
+  assert.deepEqual(holds([behind], 'mistake'), [], 'never the only thing said');
+  assert.deepEqual(holds([behind, taken], 'mistake'), [behind, taken]);
+  assert.deepEqual(holds([{ kind: 'race', lead: 15 }, taken], 'mistake'), [{ kind: 'race', lead: 15 }, taken]);
+  assert.deepEqual(holds([behind, lose, taken], 'mistake'), [lose, taken], 'two reasons leave no room for it');
+  assert.deepEqual(holds([{ kind: 'race', lead: 3 }, taken], 'mistake'), [taken], 'under four pips');
+  assert.deepEqual(holds([behind, { kind: 'gammon', played: 0.2, best: 0.22, side: 'win' }], 'mistake'), [], 'a fact that does not hold is no company');
 
   const gammon = { kind: 'gammon', played: 0.2, best: 0.3, side: 'win' };
   assert.deepEqual(holds([gammon], 'mistake'), [gammon]);
