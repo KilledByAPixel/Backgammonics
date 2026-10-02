@@ -186,3 +186,9 @@ where the time of the 2-ply rankings goes (evaluations counted; the parts of one
 - **Not interruptible within a step:** `stop` takes effect between the generator's steps. One step is one play read at one depth (a few hundred ms at 2-ply), but a position before the roll is a single step however deep (up to about 0.5 s cubeful at 2-ply here) and so is the first two-sided bearoff solve (2.6 s). The page's promise resolves `null` at once on cancel; the worker is busy until the step ends.
 - **Test helpers.** `setup`, `FIX` and `job` moved to `test/helpers.js`; no test file imports another. Distinct tests before 71 (the runner reported 109, because imported files ran again; the "94 distinct" in the Task 10 note was a miscount), after 81 (the same 71 by name plus 10 new). Suite: 160 s before on this machine today (233 s when the controller measured), 78 s after. `test/search.test.js` finds gnubg's plays with `parsePlay` and still asserts exactly one of ours matches; its figures are unchanged.
 - Tests: 81 of 81 pass in the full suite.
+
+## Task 11 gate (measured by the controller in the preview browser)
+- Download: weights/nets.bin.gz + weights/bearoff.bin.gz = 1,227,777 bytes (limit 5 MB): pass.
+- 2-ply ranking of a roll, 30 fixture jobs, one worker: median 627 ms, worst 3282 ms (limit: median 1.5 s): pass. Pool of three: median 847 ms per job, 12.6 s wall for 30 jobs against 28.5 s on one worker.
+- Pre-roll cubeful read at 2-ply: median 154 ms, worst 626 ms. Worker cold start 188 ms. First two-sided bearoff solve 2.0 s, then 2 ms. 0-ply ranking median 1.8 ms.
+- No speed fallback applied; plain JavaScript stays. Coach depths: Quick 0-ply, Normal 2-ply, Deep 2-ply wide.
