@@ -74,6 +74,8 @@ function cellOf(slot, bottom) {
 }
 
 const ALL_SLOTS = [...Array(24).keys(), 'bar1', 'bar2', 'off1', 'off2'];
+const ROLL_FACES = [5, 3];                    // what the dice waiting to be rolled show
+const DIE_GAP = 86;
 const PIPS = [[], [[0, 0]], [[-1, -1], [1, 1]], [[-1, -1], [0, 0], [1, 1]], [[-1, -1], [1, -1], [-1, 1], [1, 1]],
   [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]]];
 
@@ -95,8 +97,9 @@ const fill = side => `url(#gS${side})`;
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class BoardView {
-  constructor(el, { onPoint = () => {}, onHover = () => {}, onCursor = () => {}, onActivate = null } = {}) {
-    this.onPoint = onPoint; this.onHover = onHover; this.onCursor = onCursor;
+  // onDice: the dice waiting to be rolled were clicked, or Enter or Space pressed on them (state.rollable).
+  constructor(el, { onPoint = () => {}, onHover = () => {}, onCursor = () => {}, onActivate = null, onDice = () => {} } = {}) {
+    this.onPoint = onPoint; this.onHover = onHover; this.onCursor = onCursor; this.onDice = onDice;
     this.onActivate = onActivate || (slot => this.onPoint(slot));   // Enter on the cursor: a click, unless the page says more
     this.quiet = false;               // the cursor is being set up by the page, not moved by the player: no readout
     this.bottom = 0;                  // set by the first render
@@ -128,13 +131,21 @@ export class BoardView {
       }
     }
 
-    const names = ['numbers', 'pips', 'checkers', 'ghosts', 'arrows', 'targets', 'marks', 'dice', 'cube', 'locate', 'cursor', 'hits', 'tips'];
+    const names = ['numbers', 'pips', 'checkers', 'ghosts', 'arrows', 'targets', 'marks', 'dice', 'cube', 'locate', 'cursor', 'hits', 'roll', 'tips'];
     this.layers = {};
     for (const n of names) this.layers[n] = mk('g', { class: 'l-' + n });
     this.layers.checkers.setAttribute('filter', 'url(#fShadow)');
     for (const n of ['numbers', 'pips', 'locate', 'cursor']) this.layers[n].setAttribute('pointer-events', 'none');
     for (const n of ['ghosts', 'arrows', 'targets', 'marks', 'dice', 'cube']) this.layers[n].setAttribute('pointer-events', 'none');
     this.layers.hits.setAttribute('class', 'l-hits');
+    // The dice to click for a roll: a button of its own above the click areas,
+    // built once and shown or hidden, so a focus on it survives a redraw.
+    const span = 360;                 // wide enough for the line under the dice
+    this.rollBtn = mk('g', { class: 'roll-dice', role: 'button', tabindex: 0, 'aria-label': 'Roll the dice', 'data-roll': 1, display: 'none' },
+      ...ROLL_FACES.map((v, i) => this.die(v, (i - 0.5) * DIE_GAP, 0, 'roll-die')),
+      mk('text', { class: 'roll-label', x: 0, y: 66 }, 'Click the dice to roll'),
+      mk('rect', { class: 'roll-hit', 'data-roll': 1, x: -span / 2, y: -50, width: span, height: 136, rx: 14 }));
+    this.layers.roll.appendChild(this.rollBtn);
 
     this.svg = mk('svg', {
       class: 'board-svg', viewBox: `0 0 ${W} ${H}`, role: 'application', tabindex: 0,
@@ -151,7 +162,12 @@ export class BoardView {
       if (s !== this.hoverSlot) { this.hoverSlot = s; this.onHover(s); }
     });
     this.svg.addEventListener('pointerleave', () => { if (this.hoverSlot !== null) { this.hoverSlot = null; this.onHover(null); } });
-    this.svg.addEventListener('click', e => { const s = parse(slotAt(e)); if (s !== null) this.onPoint(s); });
+    const atDice = e => !!(e.target && e.target.getAttribute && e.target.getAttribute('data-roll') !== null);
+    this.svg.addEventListener('click', e => {
+      if (atDice(e)) { if (this.rollable) this.onDice(); return; }
+      const s = parse(slotAt(e));
+      if (s !== null) this.onPoint(s);
+    });
     // Mouse clicks shouldn't take keyboard focus: the arrows keep stepping through the game.
     this.svg.addEventListener('mousedown', e => e.preventDefault());
     this.svg.addEventListener('focus', () => {
@@ -161,6 +177,14 @@ export class BoardView {
     });
     this.svg.addEventListener('blur', () => { this.focused = false; this.hoverSlot = null; this.drawCursor(); this.onHover(null); });
     this.svg.addEventListener('keydown', e => {
+      // The focus is on the dice: Enter and Space roll, once however long they are held; every other key is the page's.
+      if (atDice(e)) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        if (!e.repeat && this.rollable) this.onDice();
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (e.repeat && e.key.startsWith('Arrow')) { e.preventDefault(); e.stopPropagation(); return; }   // a held arrow moves once
       const d = { ArrowLeft: { dx: -1, dy: 0 }, ArrowRight: { dx: 1, dy: 0 }, ArrowUp: { dx: 0, dy: -1 }, ArrowDown: { dx: 0, dy: 1 } }[e.key];
       if (d) this.moveCursor(d);
@@ -232,6 +256,13 @@ export class BoardView {
   //   pos,                       a Position (board.js); pos.turn is the side to move
   //   bottom,                    the side whose home board is bottom right (1 or 2)
   //   dice,                      [a, b] or null; doubles show four dice; shown on the mover's half
+  //   rolling,                   true while the dice are in the air: `dice` are passing faces, drawn as two dice (a double
+  //                              too), none dimmed, without the note
+  //   rollable,                  true when the dice wait to be rolled: two faded dice with "Click the dice to roll" under
+  //                              them, a button (focusable, named "Roll the dice") that calls onDice; not while rolling
+  //   rollSide,                  optional 1 or 2: the half those dice are on instead of pos.turn's (the opening roll)
+  //   movable,                   [slot], optional: a soft ring on the top checker of each of the mover's points (or the
+  //                              bar) that can move with the dice left; the page leaves it out while a checker is picked up
   //   used,                      array of booleans, one per die shown (2, or 4 for doubles); true = played, dimmed
   //   cube: { value, owner, offered, label },  value is printed as given (1 with owner 0 prints 64); owner 0 centred, else
   //                              near that side's edge; offered: pos.turn has doubled, drawn mid-way in the other side's half;
@@ -274,6 +305,7 @@ export class BoardView {
     this.drawTargets(s, bottom);
     this.drawMarks(s, bottom);
     this.drawDice(s, bottom);
+    this.drawRoll(s, bottom);
     this.drawCube(s, bottom);
     this.drawLocate(s);
     this.drawCursor();
@@ -394,6 +426,13 @@ export class BoardView {
 
   drawTargets(s, bottom) {
     const out = [], pos = s.pos, me = pos.turn, you = 3 - me;
+    // The checkers that can move: a soft ring, under the selection and the destinations.
+    for (const slot of s.movable || []) {
+      const n = String(slot).startsWith('off') ? 0 : BoardView.on(pos, slot, me);
+      if (!n) continue;
+      const p = layout(slot, n - 1, bottom);
+      out.push(mk('circle', { class: 'movable', cx: p.x, cy: p.y, r: R + 1 }));
+    }
     if (s.selected != null && s.selected !== '') {
       const n = BoardView.on(pos, s.selected, 1) + BoardView.on(pos, s.selected, 2);
       if (n > 0 && !String(s.selected).startsWith('off')) {
@@ -422,20 +461,33 @@ export class BoardView {
     }));
   }
 
+  // One die: its face, at (x, y).
+  die(v, x, y, cls) {
+    const g = mk('g', { class: cls, 'data-value': v, transform: `translate(${x} ${y})` },
+      mk('rect', { x: -36, y: -36, width: 72, height: 72, rx: 12 }));
+    for (const [px, py] of PIPS[v]) g.appendChild(mk('circle', { class: 'pip', cx: px * 20, cy: py * 20, r: 7 }));
+    return g;
+  }
+
   drawDice(s, bottom) {
     const l = this.layers.dice;
     if (!s.dice) { l.replaceChildren(); return; }
-    const [a, b] = s.dice, shown = a === b ? [a, a, a, a] : [a, b];
-    const cx = HALF_X[(s.diceSide || s.pos.turn) === bottom ? 1 : 0], gap = 86;
-    const kids = shown.map((v, i) => {
-      const used = !!(s.used && s.used[i]);
-      const g = mk('g', { class: used ? 'die used' : 'die', 'data-value': v, transform: `translate(${cx + (i - (shown.length - 1) / 2) * gap} ${MID})` },
-        mk('rect', { x: -36, y: -36, width: 72, height: 72, rx: 12 }));
-      for (const [px, py] of PIPS[v]) g.appendChild(mk('circle', { class: 'pip', cx: px * 20, cy: py * 20, r: 7 }));
-      return g;
-    });
-    if (s.diceNote) kids.push(mk('text', { class: 'dice-note', x: cx, y: MID + 66 }, s.diceNote));
+    const [a, b] = s.dice, shown = a === b && !s.rolling ? [a, a, a, a] : [a, b];
+    const cx = HALF_X[(s.diceSide || s.pos.turn) === bottom ? 1 : 0];
+    const kids = shown.map((v, i) => this.die(v, cx + (i - (shown.length - 1) / 2) * DIE_GAP, MID,
+      s.rolling ? 'die rolling' : s.used && s.used[i] ? 'die used' : 'die'));
+    if (s.diceNote && !s.rolling) kids.push(mk('text', { class: 'dice-note', x: cx, y: MID + 66 }, s.diceNote));
     l.replaceChildren(...kids);
+  }
+
+  // The dice waiting to be rolled, on the roller's half.
+  drawRoll(s, bottom) {
+    this.rollable = !!s.rollable && !s.rolling;
+    const g = this.rollBtn;
+    if (!this.rollable) { if (g.getAttribute('display') !== 'none') g.setAttribute('display', 'none'); return; }
+    const at = `translate(${HALF_X[(s.rollSide || s.pos.turn) === bottom ? 1 : 0]} ${MID})`;
+    if (g.getAttribute('transform') !== at) g.setAttribute('transform', at);
+    if (g.getAttribute('display') !== 'inline') g.setAttribute('display', 'inline');
   }
 
   drawCube(s, bottom) {

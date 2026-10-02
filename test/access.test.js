@@ -1,7 +1,7 @@
 // The words for the keyboard and the screen reader (src/access.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linkPoints, pointReadout, playPhrase, cubePhrase, cubeLabel, resultPhrase, positionPhrase, plainText, forEar, rollPhrase, stepWords, diceWords, boardLabel } from '../src/access.js';
+import { pickupPhrase, linkPoints, pointReadout, playPhrase, cubePhrase, cubeLabel, resultPhrase, positionPhrase, plainText, forEar, rollPhrase, stepWords, diceWords, boardLabel } from '../src/access.js';
 import { Position, BAR, OFF, parsePlay } from '../src/board.js';
 import { Turn } from '../src/turn.js';
 import { Game } from '../src/game.js';
@@ -75,6 +75,28 @@ test('pointReadout: with a checker picked up, the points it can go to say so', (
   assert.equal(t3.click(2), 'selected');
   assert.equal(pointReadout(home, 1, 'off1', t3, names), 'Your tray: 4 checkers off. Enter to bear off here.');
   assert.equal(pointReadout(home, 1, 'off2', t3, names), 'Their tray: 15 checkers off.');
+});
+
+test('pickupPhrase: where the picked-up checker can go, one place or several', () => {
+  assert.equal(pickupPhrase([6]), 'Picked up. It can go to 7.');
+  assert.equal(pickupPhrase([6, 4]), 'Picked up. It can go to 7 or 5.');
+  assert.equal(pickupPhrase([6, 4, 3]), 'Picked up. It can go to 7, 5 or 4.');
+  assert.equal(pickupPhrase([OFF]), 'Picked up. It can bear off.');
+  assert.equal(pickupPhrase([2, OFF]), 'Picked up. It can go to 3 or bear off.');
+});
+
+test('pointReadout: a checker with one place to go is picked up and the place says so; "Can move" is said of the points the board rings', () => {
+  const start = Position.start(1), turn = new Turn(start, [3, 1]);
+  for (let i = 0; i < 24; i++) {
+    if (!start.pts[1][i]) continue;
+    assert.equal(pointReadout(start, 1, i, turn, names).endsWith(' Can move.'), turn.movablePoints().includes(i), `point ${i + 1}`);
+  }
+  turn.click(7); turn.click(4);
+  assert.equal(turn.click(5), 'selected');
+  assert.equal(pickupPhrase(turn.targets()), 'Picked up. It can go to 5.');
+  assert.equal(pointReadout(start, 1, 5, turn, names), 'Your 6-point: 5 of your checkers. Picked up.');
+  assert.equal(pointReadout(start, 1, 4, turn, names), 'Your 5-point: empty. Enter to move here.');
+  assert.equal(turn.steps.length, 1, 'still on its point');
 });
 
 test('pointReadout: when the turn is complete nothing more can move; the sides may be named by colour', () => {

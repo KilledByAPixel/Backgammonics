@@ -56,10 +56,10 @@ class El {
 globalThis.document = { createElementNS: (ns, tag) => new El(tag) };
 
 const mount = (opts = {}) => {
-  const clicks = [], hovers = [], cursors = [];
+  const clicks = [], hovers = [], cursors = [], rolls = [];
   const root = new El('div');
-  const view = new BoardView(root, { onPoint: s => clicks.push(s), onHover: s => hovers.push(s), onCursor: s => cursors.push(s), ...opts });
-  return { root, view, clicks, hovers, cursors };
+  const view = new BoardView(root, { onPoint: s => clicks.push(s), onHover: s => hovers.push(s), onCursor: s => cursors.push(s), onDice: () => rolls.push(1), ...opts });
+  return { root, view, clicks, hovers, cursors, rolls };
 };
 const base = pos => ({ pos, bottom: 1, dice: null, used: [], cube: { value: 1, owner: 0, offered: false }, selected: null, targets: [], marks: [], ghost: [], last: [], numbers: true, pips: true, animate: null, cursor: null });
 const find = (root, cls) => root.all(e => e.cls.includes(cls));
@@ -411,4 +411,108 @@ test('the cube says what it means: a name for screen readers, and a tooltip wher
   assert.equal(find(root, 'cube-tip').length, 0);
   view.render({ ...base(Position.start()), cube: null });
   assert.equal(find(root, 'cube-tip').length, 0);
+});
+
+// ------------------------------------------------------------------ dice to click, a roll in the air, checkers that can move
+
+const rollBtn = root => find(root, 'roll-dice')[0];
+const shownBtn = root => rollBtn(root).attrs.display !== 'none';
+
+test('rollable: two faded dice on the roller\'s half, a button by name, with a line saying what to do', () => {
+  const { root, view } = mount();
+  view.render(base(Position.start()));
+  assert.equal(shownBtn(root), false, 'not without the flag');
+  view.render({ ...base(Position.start()), rollable: true });
+  const btn = rollBtn(root);
+  assert.equal(shownBtn(root), true);
+  assert.equal(btn.attrs.role, 'button');
+  assert.equal(btn.attrs['aria-label'], 'Roll the dice');
+  assert.equal(btn.attrs.tabindex, '0');
+  assert.equal(btn.all(e => e.cls.includes('roll-die')).length, 2, 'two dice');
+  assert.equal(btn.all(e => e.cls.includes('roll-label'))[0].text, 'Click the dice to roll');
+  assert.equal(btn.attrs.transform, 'translate(920 500)', 'side 1 to roll, at the bottom: the right half');
+  assert.equal(layer(root, 'dice').kids.length, 0, 'no rolled dice');
+  assert.ok(root.kids[0].kids.indexOf(layer(root, 'roll')) > root.kids[0].kids.indexOf(layer(root, 'hits')), 'above the click areas');
+  // The other side's last roll stays up on its own half beside them.
+  view.render({ ...base(Position.start()), rollable: true, dice: [6, 2], used: [true, true], diceSide: 2 });
+  assert.deepEqual(layer(root, 'dice').kids.filter(e => e.cls.includes('die')).map(d => d.attrs['data-value']), ['6', '2']);
+  assert.equal(shownBtn(root), true);
+  // rollSide puts them on another half than the side to move's (the opening roll, the player dark).
+  view.render({ ...base(Position.start()), bottom: 2, rollable: true, rollSide: 2 });
+  assert.equal(rollBtn(root).attrs.transform, 'translate(920 500)');
+  view.render({ ...base(Position.start()), bottom: 2, rollable: true });
+  assert.equal(rollBtn(root).attrs.transform, 'translate(280 500)', 'side 1 is the top side here');
+  // The same element throughout, so a focus on it survives a redraw; gone when the roll is made.
+  assert.equal(rollBtn(root), btn);
+  view.render({ ...base(Position.start()), dice: [3, 1] });
+  assert.equal(shownBtn(root), false);
+});
+
+test('the dice to click: a click or a tap rolls, Enter and Space on them roll, and nothing else does', () => {
+  const { root, view, clicks, rolls, cursors } = mount();
+  view.render({ ...base(Position.start()), rollable: true });
+  const svg = root.kids[0], btn = rollBtn(root);
+  const area = btn.all(e => e.attrs['data-roll'] != null && e.tag === 'rect')[0];
+  assert.ok(area, 'an area of its own over the dice');
+  svg.on.click({ target: area });
+  assert.equal(rolls.length, 1);
+  assert.deepEqual(clicks, [], 'not also a click on the point under it');
+  const press = (key, repeat = false) => { let stopped = false, kept = false; svg.on.keydown({ key, repeat, target: btn, preventDefault() { stopped = true; }, stopPropagation() { kept = true; } }); return stopped && kept; };
+  assert.ok(press('Enter')); assert.equal(rolls.length, 2);
+  assert.ok(press(' ')); assert.equal(rolls.length, 3, 'Space on the dice is theirs: the page does not roll a second time');
+  assert.ok(press('Enter', true)); assert.equal(rolls.length, 3, 'a held key rolls once');
+  assert.ok(!press('ArrowLeft')); assert.equal(cursors.length, 0, 'the arrows are not the dice\'s, and the cursor stays');
+  // Not rollable: the area is not drawn, and a stray event on it does nothing.
+  view.render(base(Position.start()));
+  svg.on.click({ target: area });
+  svg.on.keydown({ key: 'Enter', target: btn, preventDefault() {}, stopPropagation() {} });
+  assert.equal(rolls.length, 3);
+  // Without the callback the view still works.
+  const plain = new El('div'), v2 = new BoardView(plain);
+  v2.render({ ...base(Position.start()), rollable: true });
+  plain.kids[0].on.click({ target: find(plain, 'roll-dice')[0].all(e => e.attrs['data-roll'] != null)[0] });
+});
+
+test('rolling: two dice in the air whatever their faces, on the roller\'s half, with no note', () => {
+  const { root, view } = mount();
+  const p = Position.start(2);
+  view.render({ ...base(p), dice: [4, 4], rolling: true, diceSide: 1, diceNote: 'very lucky' });
+  const dice = find(root, 'die').filter(d => d.cls.includes('rolling'));
+  assert.equal(dice.length, 2, 'a double in the air is two dice');
+  assert.deepEqual(dice.map(d => d.attrs['data-value']), ['4', '4']);
+  assert.ok(dice.every(d => !d.cls.includes('used')));
+  assert.ok(+/translate\((\d+)/.exec(dice[0].attrs.transform)[1] > 650);
+  assert.equal(find(root, 'dice-note').length, 0);
+  assert.equal(shownBtn(root), false);
+  view.render({ ...base(p), dice: [4, 4], rolling: true, rollable: true });
+  assert.equal(shownBtn(root), false, 'nothing to click while they roll');
+  view.render({ ...base(p), dice: [4, 4] });
+  assert.equal(layer(root, 'dice').kids.filter(d => d.cls.includes('die')).length, 4, 'settled, a double is four dice as before');
+  assert.equal(find(root, 'rolling').length, 0);
+});
+
+test('movable: a ring on the top checker of every point that can move, apart from the selection and the destinations', () => {
+  const { root, view } = mount();
+  const p = Position.start(1);
+  view.render({ ...base(p), movable: [5, 7, 12, 23] });
+  const rings = find(root, 'movable');
+  assert.equal(rings.length, 4);
+  assert.ok(rings.every(r => r.tag === 'circle' && !r.cls.includes('target') && !r.cls.includes('selected')));
+  const top = layout(5, 4, 1);
+  assert.deepEqual([+rings[0].attrs.cx, +rings[0].attrs.cy], [top.x, top.y], 'the top checker of the 6-point (five checkers)');
+  const two = layout(23, 1, 1);
+  assert.deepEqual([+rings[3].attrs.cx, +rings[3].attrs.cy], [two.x, two.y]);
+  assert.equal(find(root, 'target').length, 0);
+  assert.equal(find(root, 'selected').length, 0);
+  // The bar, and a stack of more than five (ringed where the count is printed).
+  const q = setup({ bar: 2, 6: 7, 8: 2 }, { 12: 4 }, 1);
+  view.render({ ...base(q), movable: ['bar1', 5] });
+  const r2 = find(root, 'movable');
+  assert.deepEqual([+r2[0].attrs.cx, +r2[0].attrs.cy], [600, layout('bar1', 1, 1).y]);
+  assert.equal(+r2[1].attrs.cy, layout(5, 4, 1).y);
+  // A slot with none of the mover's checkers, or a tray, gets no ring.
+  view.render({ ...base(p), movable: [3, 18, 'off1'] });
+  assert.equal(find(root, 'movable').length, 0);
+  view.render(base(p));
+  assert.equal(find(root, 'movable').length, 0, 'not given, not drawn');
 });

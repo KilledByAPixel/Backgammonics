@@ -14,7 +14,49 @@ test('click a checker, then a destination', () => {
   assert.equal(t.complete, true);
 });
 
-test('a checker with one destination moves on the first click', () => {
+test('a checker with one destination is picked up like any other, and moves when the destination is clicked', () => {
+  const t = new Turn(Position.start(), [3, 1]);
+  t.click(7); t.click(4);
+  assert.equal(formatPlay(t.steps), '8/5');
+  assert.equal(t.click(5), 'selected', 'the 6-point checker has one place to go with the 1: it is shown, not made');
+  assert.deepEqual(t.targets(), [4]);
+  assert.equal(formatPlay(t.steps), '8/5', 'nothing has moved');
+  assert.equal(t.complete, false);
+  assert.equal(t.click(4), 'moved');
+  assert.equal(formatPlay(t.steps), '8/5 6/5');
+  assert.equal(t.complete, true);
+});
+
+test('a click on the picked-up checker puts it down; a click on another that can move picks that one up', () => {
+  const t = new Turn(Position.start(), [3, 1]);
+  assert.equal(t.click(7), 'selected');
+  assert.equal(t.click(7), 'cleared', 'its own point again');
+  assert.equal(t.selected, null);
+  assert.equal(t.click(7), 'selected');
+  assert.equal(t.click(12), 'selected', 'another checker that can move');
+  assert.equal(t.selected, 12);
+  assert.equal(t.steps.length, 0);
+});
+
+test('the points whose checkers can move now, with the dice still to play', () => {
+  const t = new Turn(Position.start(), [3, 1]);
+  assert.deepEqual(t.movablePoints(), [5, 7, 12, 23], 'the 6, 8, 13 and 24-points');
+  for (const i of t.movablePoints()) assert.ok(t.movable(i));
+  t.click(7); t.click(4);
+  assert.deepEqual(t.movablePoints(), [4, 5, 7, 23], 'the 3 is played: the 13-point is blocked on the 1, the checker on the 5-point can go on');
+  t.click(5);
+  assert.deepEqual(t.movablePoints(), [4, 5, 7, 23], 'picking a checker up changes nothing');
+  t.click(4);
+  assert.deepEqual(t.movablePoints(), [], 'all dice played');
+  // On the bar: only the bar.
+  const bar = new Turn(setup({ bar: 1, 6: 3, 8: 2 }, { 24: 2, 21: 1 }, 1), [3, 1]);
+  assert.deepEqual(bar.movablePoints(), [BAR]);
+  // A roll with one legal play or none is filled in: nothing to pick.
+  assert.deepEqual(new Turn(setup({ 24: 1, 1: 14 }, { 7: 2 }), [6, 5]).movablePoints(), []);
+  assert.deepEqual(new Turn(setup({ bar: 1, 6: 14 }, { 4: 2, 3: 2 }), [4, 3]).movablePoints(), []);
+});
+
+test('a roll with one legal play is filled in and waits for Done', () => {
   const p = setup({ 24: 1, 1: 14 }, { 7: 2 });
   const t = new Turn(p, [6, 5]);
   assert.equal(t.forced, true, 'the only legal play is filled in');
@@ -27,7 +69,8 @@ test('undo takes back one checker move at a time', () => {
   t.click(7); t.click(4);
   assert.equal(formatPlay(t.steps), '8/5');
   assert.equal(t.complete, false);
-  assert.equal(t.click(5), 'moved', 'the 6-point checker has one place to go with the 1');
+  assert.equal(t.click(5), 'selected');
+  assert.equal(t.click(4), 'moved');
   assert.equal(t.complete, true);
   t.undo();
   assert.equal(formatPlay(t.steps), '8/5');
@@ -97,7 +140,7 @@ test('Done pressed twice makes one play', () => {
   const g = new Game({ cube: false });
   g.roll([3, 1]);
   const t = new Turn(g.current.pos, g.current.dice);
-  t.click(7); t.click(4); t.click(5);
+  t.click(7); t.click(4); t.click(5); t.click(4);
   assert.equal(t.click(12), 'none', 'a finished turn takes no more checkers');
   const roll = g.current;
   assert.ok(g.play(t.steps));

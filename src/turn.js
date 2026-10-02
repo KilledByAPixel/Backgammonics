@@ -1,7 +1,7 @@
 // The turn in progress: the checkers moved so far with a roll, one click at a
 // time. No DOM. Points are the mover's own indexes, as in board.js (0-23,
 // BAR, OFF for bearing off).
-import { legalPlays, stepsFrom, destinations } from './board.js';
+import { BAR, legalPlays, stepsFrom, destinations } from './board.js';
 
 export class Turn {
   constructor(pos, dice) {
@@ -25,7 +25,9 @@ export class Turn {
     return this.selected === null ? [] : destinations(this.pos, this.dice, this.steps, this.selected).map(d => d.to);
   }
 
-  // A click on a point, the bar or (as a destination) the tray.
+  // A click on a point, the bar or (as a destination) the tray. A checker that
+  // can move is picked up and its destinations shown, one or many: nothing
+  // moves until a destination is clicked.
   click(point) {
     if (this.forced) return 'none';
     // Not one of the mover's places (the other side's bar or tray): it only puts a picked-up checker down.
@@ -37,18 +39,25 @@ export class Turn {
     if (this.selected !== null) {
       const d = destinations(this.pos, this.dice, this.steps, this.selected).find(x => x.to === point);
       if (d) return this.move(d.path);
+      const same = this.selected === point;
       this.selected = null;
-      // Another of your checkers: pick that one up instead (below). Anywhere else puts this one down.
-      if (!this.movable(point)) return 'cleared';
+      // Another of your checkers: pick that one up instead (below). Its own point again, or anywhere else, puts this one down.
+      if (same || !this.movable(point)) return 'cleared';
     }
-    const ds = point >= 0 ? destinations(this.pos, this.dice, this.steps, point) : [];
-    if (!ds.length) return 'none';
-    if (ds.length === 1) return this.move(ds[0].path);
+    if (!this.movable(point)) return 'none';
     this.selected = point;
     return 'selected';
   }
 
   movable(point) { return point >= 0 && destinations(this.pos, this.dice, this.steps, point).length > 0; }
+
+  // The points (and the bar) with a checker that can start a move with the dice
+  // still to play, lowest first. None when the play is filled in or finished.
+  movablePoints() {
+    if (this.forced || this.complete) return [];
+    const from = new Set(stepsFrom(this.pos, this.dice, this.steps).next.map(n => n.from));
+    return [...from].filter(i => i >= 0 && i <= BAR).sort((a, b) => a - b);
+  }
 
   move(path) {
     this.steps.push(...path);

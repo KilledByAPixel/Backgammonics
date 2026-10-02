@@ -85,6 +85,15 @@ export function playPhrase(who, steps, dice) {
   return `${head} and played ${stepWords(steps)}.${rest}`;
 }
 
+// A checker was picked up: where it can go. targets: points in the mover's own
+// numbering (OFF for the tray), as Turn.targets() gives them.
+//   "Picked up. It can go to 7.", "Picked up. It can go to 7, 5 or bear off."
+export function pickupPhrase(targets) {
+  const list = targets.map(t => t === OFF ? 'bear off' : String(t + 1));
+  if (list.length === 1 && targets[0] === OFF) return 'Picked up. It can bear off.';
+  return `Picked up. It can go to ${list.length > 1 ? `${list.slice(0, -1).join(', ')} or ${list.at(-1)}` : list[0]}.`;
+}
+
 // ------------------------------------------------------------------ the cube and the result
 
 // What the cube on the board means, for its accessible name and its tooltip.
