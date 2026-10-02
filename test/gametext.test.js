@@ -50,7 +50,7 @@ test('junk is refused with a reason', () => {
 
 test('stale and broken saves say why', () => {
   assert.throws(() => Game.fromText('backgammon 2 cube on\n63: 24/18 13/10'), /version 2/);
-  assert.throws(() => Game.fromText('backgammon 1 cube on'), /no moves/);
+  assert.throws(() => Game.fromText(''), /no moves/);   // (the header alone is a game not yet begun: see below)
   assert.throws(() => Game.fromText('backgammon 1 cube on\n63: 24/18 13/10\nTake'), /Take has no double/);
   assert.throws(() => Game.fromText('backgammon 1 cube on\n63: 24/18 13/10\nPass'), /Pass has no double/);
   assert.throws(() => Game.fromText('backgammon 1 cube on\n63: 24/18 13/10\n)'), /closing bracket has no opening/);
@@ -118,4 +118,24 @@ test('resigning after the roll is saved on the roll\'s line', () => {
   assert.deepEqual(kinds, ['play', 'resign'], 'in the order they were made');
   assert.deepEqual(back.result(back.root.children[0].children[1]), g.result(g.current));
   assert.throws(() => Game.fromText('backgammon 1 cube off\n63: Resign 3\n'), /isn't a legal play/);
+});
+
+test('a game with no roll yet reads back as a fresh game with its cube setting', () => {
+  for (const cube of [true, false]) {
+    const text = new Game({ cube }).toText();
+    assert.equal(text, `backgammon 1 cube ${cube ? 'on' : 'off'}\n`);
+    const back = Game.fromText(text);
+    assert.equal(back.cubeOn, cube);
+    assert.equal(back.current, back.root);
+    assert.equal(back.root.phase, 'opening');
+    assert.equal(back.root.children.length, 0);
+    assert.equal(back.toText(), text);
+  }
+  // comments and blank lines around the header change nothing
+  assert.equal(Game.fromText('# a game not begun\n\nbackgammon 1 cube off\n\n').cubeOn, false);
+  // without a header there is still nothing to read
+  assert.throws(() => Game.fromText(''), /there are no moves in it/);
+  assert.throws(() => Game.fromText('# only a comment\n'), /there are no moves in it/);
+  assert.throws(() => Game.fromText('31: 8/5 6/5\n'), /isn't a game record/);
+  assert.throws(() => Game.fromText('backgammon 2 cube on\n'), /version 2/);
 });

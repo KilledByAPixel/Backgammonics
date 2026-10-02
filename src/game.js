@@ -215,14 +215,15 @@ export class Game {
   }
 
   // Reads toText() output. Blank lines and "#" comments are ignored. Throws an
-  // Error saying what is wrong.
+  // Error saying what is wrong. The header alone is a game in which nothing has
+  // been rolled yet (what toText() writes for one); no header and no moves is
+  // not a game.
   static fromText(text) {
     const lines = String(text).replace(/\r/g, '').split('\n').map(l => l.replace(/#.*/, '').trim()).filter(Boolean);
     if (!lines.length) throw new Error('there are no moves in it');
     const head = /^backgammon\s+(\S+)\s+cube\s+(on|off)$/i.exec(lines[0]);
     if (!head) throw new Error(`it isn't a game record (it should start "backgammon 1 cube on", not "${clip(lines[0])}")`);
     if (head[1] !== '1') throw new Error(`it is version ${head[1]} of the game record, and only version 1 can be read`);
-    if (lines.length === 1) throw new Error('there are no moves in it');
     const game = new Game({ cube: head[2].toLowerCase() === 'on' });
     // A context is one line of play: where it has got to, and the node its last decision started from.
     let ctx = { node: game.root, from: null };
