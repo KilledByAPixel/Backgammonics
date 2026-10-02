@@ -125,3 +125,14 @@ test('a saved turn is put back, and a stale one is dropped at the first step tha
   assert.equal(other.resume(saved), false);
   assert.equal(other.steps.length, 0);
 });
+
+test('a click that is on none of the mover\'s places puts a picked-up checker down', () => {
+  const t = new Turn(Position.start(), [3, 1]);
+  assert.equal(t.click(null), 'none', 'nothing picked up');
+  assert.equal(t.click(7), 'selected');
+  assert.equal(t.click(null), 'cleared', 'the other side\'s bar or tray');
+  assert.equal(t.selected, null);
+  assert.equal(t.click(7), 'selected');
+  assert.equal(t.click(2.5), 'cleared');
+  assert.equal(t.steps.length, 0);
+});

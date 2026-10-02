@@ -237,3 +237,13 @@ where the time of the 2-ply rankings goes (evaluations counted; the parts of one
 - Deviation: the engine's play `out` is the MOVER's view after the play (`invert` in `Engine.score`), so a play's `win` is `out[0]`, not `1 - out[0]`. The brief's test helper built `out: [1 - win, ...]`; changed to `[win, ...]`. Also added tests for annotate, fallback, gradesNode and a negative stake.
 - Stake line says "Even" when |equity| < 0.005 (cube 1), judged before the cube multiplies it.
 - Tests: full suite passes (see commit); 9 in `test/coach.test.js`.
+
+## Task 16, fix round 1
+- **The discard message stays.** `roll()` takes an `auto` flag; the automatic roll (the timer in `proceed`) no longer clears the flash or cuts off speech. Only a roll the player makes does.
+- **Save errors are reported.** `save()` builds its payload outside the storage `try`: a failure in `game.toText()` or the path is a `console.warn`, and only `localStorage.setItem` is allowed to fail quietly.
+- **The last roll stays on the board**, on the half of the side that rolled it (`state.diceSide`), with the dice it played dimmed, until the next side rolls. `gammon.state().shownDice` is `{ side, dice }` or null.
+- `load()`: a saved path element must be a whole number with a child there; valid settings are kept when the game beside them is broken. `Turn.click`: a click on none of the mover's places puts a picked-up checker down (`'cleared'`), or is `'none'` with nothing picked up. The unused `flip` and `pass` sounds are gone.
+- Tests: 147 of 147 in the full suite (1 new in `test/flow.test.js`; the rest of the growth is other tasks'). Build succeeds.
+- Browser (pane hidden, console empty):
+  - Check 5 again, cut-off JSON and `not json`: the message "Your saved game could not be read, so a new one was started." was on the line at boot, after `settle()` (the dice had rolled by then, phase `play`) and 1.5 s later; gone after 6 s. Broken game with settings `{ level: 6, human: 2, autoRoll: false, sound: 'yes' }`: message shown, level 6, human 2, autoRoll false kept, `sound` back to its default. Path `[0, 1.5, 0]`: stopped at depth 1.
+  - Dice, "Roll for me" off, seed 11: after the AI's play, phase `roll`, turn 1, `shownDice { side: 2, dice: [1, 2] }`, both dice dimmed on the left half; the same 1.5 s later; after the player's roll `{ side: 1, dice: [1, 6] }` on the right half; after the player's play they stay there, dimmed, while the AI thinks; after the AI's next play `{ side: 2, dice: [3, 2] }`.

@@ -8,10 +8,6 @@ import { ZZFX, ZZFXSound } from './zzfx.js';
 export const SOUNDS = {
   // A checker put down on a point: short click.
   disc:    new ZZFXSound([,.2,,,,.03,4,1.4,,,,,,,,,,,,,3e3]),
-  // One disc turning over; played once per flipped disc, staggered like a ripple.
-  flip:    new ZZFXSound([.7,.3,2800,,.01,.01,4,1.5,,,,,,,,,,.6,,,5e3]),
-  // Someone passed: soft low tone.
-  pass:    new ZZFXSound([,,440,,.05,,,,,,440,.05,,,,,.1]),
   // Illegal move: short dull buzz.
   illegal: new ZZFXSound([.8,.3,340,.01,,.02,,.8,-10,,,,,1,,,,.5,.02]),
   // Take back: quick falling blip.
@@ -22,7 +18,7 @@ export const SOUNDS = {
   dice:    new ZZFXSound([.6,.3,900,,.02,.05,4,2.2,,,,,.03,1.6,,,,.5,.03]),
   // Game over, you won: rising chime.
   win:     new ZZFXSound([,,,.01,,.9,,2,,-40,40,,.1]),
-  // Game over, you lost (or a draw): gentle falling tone.
+  // Game over, you lost: gentle falling tone.
   lose:    new ZZFXSound([,,520,.01,,.9,,2,,40,-40,,.1]),
 };
 

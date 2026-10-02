@@ -171,7 +171,7 @@ function proceed() {
   if (!live && node.children.length) return;   // looking at an earlier position
   // Study mode never rolls by itself: the dice may be set by hand.
   if (canRoll(node) && settings.human && settings.autoRoll && !game.canDouble(node)) {
-    flowTimer = later(() => { flowTimer = null; if (game.current === node) roll(); }, PACE.roll);
+    flowTimer = later(() => { flowTimer = null; if (game.current === node) roll(undefined, undefined, true); }, PACE.roll);
   } else if (turn && turnNode === node && turn.forced && !turn.steps.length) {
     announce(`${who(node.pos.turn)} rolled ${diceText(node.dice)}. No legal move.`);
     flowTimer = later(() => { flowTimer = null; if (game.current === node && turnNode === node) commitPlay([]); }, PACE.pass);
@@ -199,7 +199,9 @@ function sayRoll(node) {
 }
 
 // The player's roll. With two numbers the dice are set (study mode, tests).
-function roll(d1, d2) {
+// auto: the page rolled for the player ("Roll for me"), who has done nothing:
+// what is being said or shown (a discarded save, say) stays.
+function roll(d1, d2, auto = false) {
   const node = game.current;
   if (!canRoll(node)) return false;
   const set = d1 != null && d2 != null;
@@ -208,8 +210,7 @@ function roll(d1, d2) {
     flash(node.phase === 'opening' && d1 === d2 ? 'The opening roll can\'t be a double: each side rolls one die and the higher one starts.' : 'Each die is a number from 1 to 6.', 'bad');
     return false;
   }
-  hush();
-  flashMsg = null;           // the player has moved on: the line says what the roll means
+  if (!auto) { hush(); flashMsg = null; }   // the player has moved on: the line says what the roll means
   live = true;
   picked = [0, 0];
   playSound('dice');
@@ -497,10 +498,20 @@ function shown() {
   return { node, steps, pos: steps ? applySteps(node.pos, steps) : node.pos };
 }
 
+// The dice on the board: the roll being played, or the roll just played,
+// which stays up on its own side's half until the next side rolls.
+function shownDice() {
+  const { node, steps } = shown();
+  if (node.phase === 'play') return { side: node.pos.turn, dice: node.dice, used: usedDice(node.dice, steps || []) };
+  if (node.kind === 'play') return { side: node.side, dice: node.dice, used: usedDice(node.dice, node.steps) };
+  return null;
+}
+
 function renderBoard() {
   const { node, steps, pos } = shown(), sh = settings.show, side = node.pos.turn;
   const s = { pos, bottom: settings.human || 1, numbers: sh.numbers, pips: sh.pips, dice: null };
-  if (node.phase === 'play') { s.dice = node.dice; s.used = usedDice(node.dice, steps || []); }
+  const d = shownDice();
+  if (d) { s.dice = d.dice; s.used = d.used; s.diceSide = d.side; }
   if (game.cubeOn) s.cube = { ...node.pos.cube, offered: node.phase === 'answer' };
   if (anim && anim.node === node) s.animate = anim.animate;
   else if (turn && turnNode === node && !aiNode) {
@@ -633,10 +644,16 @@ function renderStatus() {
 const pathOf = node => { const p = []; for (let n = node; n.parent; n = n.parent) p.unshift(n.parent.children.indexOf(n)); return p; };
 
 function save() {
+  let data;
+  // A game that can't be written down is a defect, not a full disk: say so.
   try {
     const steps = turn && turnNode === game.current && !turn.forced ? turn.paths : [];
-    localStorage.setItem(STORE, JSON.stringify({ settings, text: game.toText(), path: pathOf(game.current), steps, counted }));
-  } catch { /* storage unavailable */ }
+    data = JSON.stringify({ settings, text: game.toText(), path: pathOf(game.current), steps, counted });
+  } catch (e) {
+    console.warn('The game could not be saved', e);
+    return;
+  }
+  try { localStorage.setItem(STORE, data); } catch { /* storage unavailable or full */ }
 }
 
 // Saved settings, each one checked: anything odd falls back to its default.
@@ -659,12 +676,13 @@ function load() {
   if (raw === null) return false;
   try {
     const d = JSON.parse(raw);
+    // The settings first: they are kept even when the game beside them is broken.
+    if (d && typeof d === 'object') settings = readSettings(d.settings);
     if (!d || typeof d.text !== 'string') throw new Error('not a saved game');
     const g = Game.fromText(d.text);
     let n = g.root;
-    for (const i of Array.isArray(d.path) ? d.path : []) { if (!n.children[i]) break; n = n.children[i]; }
+    for (const i of Array.isArray(d.path) ? d.path : []) { if (!Number.isInteger(i) || !n.children[i]) break; n = n.children[i]; }
     g.goTo(n);
-    settings = readSettings(d.settings);
     game = g;
     resumePaths = Array.isArray(d.steps) ? d.steps : null;
     counted = !!d.counted;
@@ -846,6 +864,8 @@ window.gammon = {
     return {
       phase: node.phase, turn: node.pos.turn,
       dice: node.phase === 'play' ? node.dice.slice() : null,
+      // The dice drawn on the board and whose half they are on: the last roll stays up until the next.
+      shownDice: (d => d && { side: d.side, dice: d.dice.slice() })(shownDice()),
       // The player's own turn in progress; the AI's checkers on their way are not in it.
       steps: turn && turnNode === node && turn.steps.length ? formatPlay(turn.steps) : '',
       canRoll: canRoll(node), canDouble: canDouble(node), canDone: canDone(),

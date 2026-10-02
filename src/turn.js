@@ -27,7 +27,13 @@ export class Turn {
 
   // A click on a point, the bar or (as a destination) the tray.
   click(point) {
-    if (this.forced || !Number.isInteger(point)) return 'none';
+    if (this.forced) return 'none';
+    // Not one of the mover's places (the other side's bar or tray): it only puts a picked-up checker down.
+    if (!Number.isInteger(point)) {
+      const had = this.selected !== null;
+      this.selected = null;
+      return had ? 'cleared' : 'none';
+    }
     if (this.selected !== null) {
       const d = destinations(this.pos, this.dice, this.steps, this.selected).find(x => x.to === point);
       if (d) return this.move(d.path);
