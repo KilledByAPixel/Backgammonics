@@ -423,3 +423,20 @@ the build test pass. In the browser: the review's first example now grades
 Inaccuracy (0.036) and its second Best move, each with the play and the best
 play at 2-ply; a seeded game of 49 plays had 38 graded, 11 forced, none
 waiting and none graded across depths; console empty.
+
+**After the fix pass.** A second reviewer checked the fix pass against each
+finding and found all of them addressed, with no new serious fault. It
+re-measured the grading sample: of 80 plays outside the shortlist, none now
+differs from an independent 2-ply measurement. Four small things it noticed
+are left as they are:
+
+- While a roll is still being read, the Hint list shrinks to one play and
+  grows again as each candidate is read (0.6 s typically, up to 3 to 4 s).
+- A grade made when the deep read ran out of time carries `shallow: true`, but
+  the page does not show that it is provisional. The limit is 15 s against
+  worst reads of 3 to 4 s on this machine.
+- Every AI play outside the shortlist costs the coach a second read of that
+  roll, because the roll is read before the AI's play exists. Weak levels make
+  such plays often.
+- A file holding only the header line, imported by hand, starts a fresh game
+  without a message.
