@@ -107,3 +107,106 @@ test('client: a download that fails says why, as before', async () => {
   await tick(); await tick();
   assert.match(workers[0].data.error, /couldn't load the evaluation \(404\)/);
 });
+
+// ------------------------------------------------------------------ a worker that breaks
+
+const ready = async fetchImpl => { const c = await client(fetchImpl || (url => Promise.resolve(bytes(8)))); return c; };
+
+test('client: a worker that broke before any search is replaced by the next search, which is answered', async () => {
+  await quiet(async () => {
+    const { Engine, errors } = await ready();
+    const e = new Engine('opponent');
+    await tick(); await tick();
+    const [first] = workers;
+    first.fail('failed to load');
+    assert.deepEqual(errors, ['opponent: failed to load']);
+    assert.equal(e.busy, false);
+    assert.equal(first.terminated, true, 'the broken worker is put away');
+    const p = e.search(JOB, { plies: 0 });
+    assert.equal(workers.length, 2, 'a new worker');
+    const second = workers[1];
+    assert.equal(first.searches.length, 0, 'nothing is posted to the broken one');
+    await tick(); await tick();
+    assert.ok(second.data && second.data.nets.byteLength === 8, 'the engine data is sent again');
+    assert.equal(second.searches.length, 1);
+    second.answer({ kind: 'plays', plays: [{ text: '8/5 6/5' }] });
+    assert.equal((await p).plays[0].text, '8/5 6/5');
+    assert.equal(e.busy, false);
+    assert.deepEqual(errors, ['opponent: failed to load'], 'no second report');
+    // and it goes on with that worker
+    const q = e.search(JOB, { plies: 0 });
+    assert.equal(workers.length, 2);
+    second.answer();
+    assert.ok(await q);
+  });
+});
+
+test('client: a worker that breaks during a search answers it with null; the next search is answered', async () => {
+  await quiet(async () => {
+    const { Engine, errors } = await ready();
+    const e = new Engine('opponent');
+    const p = e.search(JOB, { plies: 2 });
+    assert.equal(e.busy, true);
+    workers[0].fail('out of memory');
+    assert.equal(await p, null);
+    assert.equal(e.busy, false);
+    assert.deepEqual(errors, ['opponent: out of memory']);
+    const q = e.search(JOB, { plies: 2 });
+    assert.equal(workers.length, 2);
+    // what the broken worker still says is nobody's
+    workers[0].onmessage && workers[0].onmessage({ data: { type: 'done', id: workers[1].searches[0].id, results: { kind: 'plays', plays: [{ text: 'stale' }] } } });
+    assert.equal(e.busy, true);
+    workers[1].answer({ kind: 'plays', plays: [{ text: 'new' }] });
+    assert.equal((await q).plays[0].text, 'new');
+    assert.equal(errors.length, 1);
+  });
+});
+
+test('client: two failures in a row give null and one report each, and nothing is left waiting', async () => {
+  await quiet(async () => {
+    const { Engine, errors } = await ready();
+    const e = new Engine('opponent');
+    const p = e.search(JOB, { plies: 2 });
+    workers[0].fail('first');
+    assert.equal(await p, null);
+    const q = e.search(JOB, { plies: 2 });
+    workers[1].fail('second');
+    assert.equal(await q, null);
+    assert.deepEqual(errors, ['opponent: first', 'opponent: second']);
+    assert.equal(e.busy, false);
+    assert.equal(workers.length, 2, 'one new worker for the one search: no loop of rebuilding');
+    // a late second error from a worker already given up is not reported again
+    workers[0].fail('again');
+    workers[1].fail('again');
+    assert.equal(errors.length, 2);
+    // cancelling with a broken worker posts nothing and does not throw
+    e.cancel();
+    assert.equal(workers[1].sent.filter(m => m.type === 'stop').length, 0);
+    // the search after that tries once more
+    const r = e.search(JOB, { plies: 0 });
+    assert.equal(workers.length, 3);
+    workers[2].answer();
+    assert.ok(await r);
+  });
+});
+
+test('client: the engines of a pool recover the same way, each by itself', async () => {
+  await quiet(async () => {
+    const { EnginePool, errors } = await ready();
+    const pool = new EnginePool('coach', 2);
+    assert.equal(workers.length, 2);
+    const p = pool.engines[1].search(JOB, { plies: 0 });
+    workers[1].fail('broke');
+    assert.equal(await p, null);
+    assert.deepEqual(errors, ['coach1: broke']);
+    assert.equal(pool.busy, false);
+    const q = pool.engines[1].search(JOB, { plies: 0 });
+    assert.equal(workers.length, 3);
+    workers[2].answer({ kind: 'preroll' });
+    assert.equal((await q).kind, 'preroll');
+    const first = pool.search(JOB, { plies: 0 });
+    assert.equal(workers.length, 3, 'the engine that never broke keeps its worker');
+    workers[0].answer({ kind: 'plays', plays: [] });
+    assert.equal((await first).kind, 'plays');
+  });
+});

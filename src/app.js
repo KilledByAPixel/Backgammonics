@@ -108,7 +108,11 @@ const coach = new CoachQueue(new EnginePool('coach', COACHES).engines, {
   options: () => ({ ...(COACH_DEPTHS[settings.coachDepth] || COACH_DEPTHS.normal), cubeful: game.cubeOn }),
   onRead, onGrade: announceGrade, onFallback: coachFailed, onSettle: idleCheck,
 });
-// A coach engine that broke would never answer again: the coach goes off.
+// A worker that broke is replaced by its engine's next search (engine-client.js).
+// The opponent: the search in hand came back empty (aiStalled), and "AI move"
+// asks again, on a new worker. A coach engine: the coach goes off for good,
+// rather than reading on with a worker that has broken once; that also ends
+// everything it had in hand, so settle({ coach: true }) resolves.
 Engine.onError = (name, msg) => {
   if (name.startsWith('coach')) coachFailed(`The coach is off: it stopped working (${msg}). Reload the page to get it back.`);
   else flash(`The ${name} engine stopped working (${msg}). Press "AI move" to try again, or reload the page.`, 'bad');

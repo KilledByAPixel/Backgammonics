@@ -1,5 +1,7 @@
 // Main-thread handle to an engine worker. search() returns a promise for the
 // final results and streams progress; starting a new search cancels the old one.
+// A search resolves with null when it was cancelled or its worker broke; after
+// a broken worker the next search runs on a new one.
 
 // The engine's data (the neural nets and the bearoff table), downloaded once
 // and handed to every worker. If either can't be had, the workers are told
@@ -39,22 +41,37 @@ function loadData() {
 export class Engine {
   constructor(name) {
     this.name = name;
-    this.worker = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' });
-    loadData().then(d => {
-      // Each worker gets its own copy (transferred, so it isn't copied twice).
-      const nets = d.nets && d.nets.slice(0), bearoff = d.bearoff && d.bearoff.slice(0);
-      this.worker.postMessage({ type: 'data', nets, bearoff, error: d.error }, [nets, bearoff].filter(Boolean));
-    });
     this.nextId = 1;
     this.pending = null;
-    this.worker.onmessage = e => this.onMessage(e.data);
-    this.worker.onerror = e => {
-      console.error(`${name} worker error`, e.message);
-      // Fail the running search instead of leaving the caller waiting forever.
+    this.failed = false;       // the worker broke: the next search starts another
+    this.start();
+  }
+
+  // A worker of its own, with the engine's data on its way to it. What a
+  // worker that has been replaced still says, or fails with, is nobody's.
+  start() {
+    const worker = this.worker = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' });
+    this.failed = false;
+    loadData().then(d => {
+      if (this.worker !== worker || this.failed) return;
+      // Each worker gets its own copy (transferred, so it isn't copied twice).
+      const nets = d.nets && d.nets.slice(0), bearoff = d.bearoff && d.bearoff.slice(0);
+      worker.postMessage({ type: 'data', nets, bearoff, error: d.error }, [nets, bearoff].filter(Boolean));
+    });
+    worker.onmessage = e => { if (this.worker === worker && !this.failed) this.onMessage(e.data); };
+    worker.onerror = e => {
+      if (this.worker !== worker || this.failed) return;
+      console.error(`${this.name} worker error`, e.message);
+      // A worker that failed (to load, or while reading) answers nothing more.
+      // The running search fails instead of leaving the caller waiting for
+      // ever, and the next search() gets a new worker: one new worker for each
+      // search asked for, so a worker that can never start is not rebuilt in a loop.
+      this.failed = true;
+      try { worker.terminate(); } catch (err) { /* already gone */ }
       const job = this.pending;
       this.pending = null;
       if (job) job.resolve(null);
-      if (Engine.onError) Engine.onError(name, e.message || 'failed to load');
+      if (Engine.onError) Engine.onError(this.name, e.message || 'failed to load');
     };
   }
 
@@ -63,6 +80,7 @@ export class Engine {
   // cubeful), plus onProgress(results, done) and reportMs.
   search(job, { onProgress = null, reportMs = 250, ...opts } = {}) {
     this.cancel();
+    if (this.failed) this.start();
     const id = this.nextId++;
     return new Promise(resolve => {
       this.pending = { id, resolve, onProgress };
@@ -73,7 +91,7 @@ export class Engine {
 
   cancel() {
     if (!this.pending) return;
-    this.worker.postMessage({ type: 'stop' });
+    if (!this.failed) this.worker.postMessage({ type: 'stop' });
     this.pending.resolve(null);
     this.pending = null;
   }

@@ -184,8 +184,9 @@ export class CoachQueue {
     for (const e of this.engines) e.cancel();
   }
 
-  // The engines have no data, or one of them broke (it would hold its position
-  // for ever): the coach says nothing from here on.
+  // The engines have no data, or one of them broke (the page turns the coach
+  // off then, app.js Engine.onError): the coach says nothing from here on, and
+  // nothing is left being read.
   turnOff() {
     this.off = true;
     this.stop();
