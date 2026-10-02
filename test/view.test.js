@@ -498,13 +498,8 @@ test('movable: a ring on the top checker of every point that can move, apart fro
   const rings = find(root, 'movable');
   assert.equal(rings.length, 4);
   assert.ok(rings.every(r => r.tag === 'circle' && !r.cls.includes('target') && !r.cls.includes('selected')));
-  // Each bright ring lies on a dark, wider one, so it shows on a light checker and on a dark one.
-  const edges = find(root, 'movable-edge'), kids = layer(root, 'targets').kids;
-  assert.equal(edges.length, 4);
-  rings.forEach((r, i) => {
-    assert.deepEqual([edges[i].attrs.cx, edges[i].attrs.cy, edges[i].attrs.r], [r.attrs.cx, r.attrs.cy, r.attrs.r]);
-    assert.equal(kids.indexOf(edges[i]) + 1, kids.indexOf(r), 'the edge is drawn first, the ring over it');
-  });
+  // A plain ring, with no second ring under it.
+  assert.equal(find(root, 'movable-edge').length, 0);
   assert.ok(+rings[0].attrs.r > 42, 'outside the checker\'s own edge');
   const top = layout(5, 4, 1);
   assert.deepEqual([+rings[0].attrs.cx, +rings[0].attrs.cy], [top.x, top.y], 'the top checker of the 6-point (five checkers)');

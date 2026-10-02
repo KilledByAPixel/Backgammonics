@@ -261,7 +261,7 @@ export class BoardView {
   //   rollable,                  true when the dice wait to be rolled: two faded dice with "Click the dice to roll" under
   //                              them, a button (focusable, named "Roll the dice") that calls onDice; not while rolling
   //   rollSide,                  optional 1 or 2: the half those dice are on instead of pos.turn's (the opening roll)
-  //   movable,                   [slot], optional: a bright ring (on a dark edge, pulsing slowly) on the top checker of each of the mover's points (or the
+  //   movable,                   [slot], optional: a soft yellow ring on the top checker of each of the mover's points (or the
   //                              bar) that can move with the dice left; the page leaves it out while a checker is picked up
   //   used,                      array of booleans, one per die shown (2, or 4 for doubles); true = played, dimmed
   //   cube: { value, owner, offered, label },  value is printed as given (1 with owner 0 prints 64); owner 0 centred, else
@@ -426,12 +426,12 @@ export class BoardView {
 
   drawTargets(s, bottom) {
     const out = [], pos = s.pos, me = pos.turn, you = 3 - me;
-    // The checkers that can move: a bright ring on a dark, wider one (seen on either colour of checker), under the selection and the destinations.
+    // The checkers that can move: a soft yellow ring, under the selection and the destinations.
     for (const slot of s.movable || []) {
       const n = String(slot).startsWith('off') ? 0 : BoardView.on(pos, slot, me);
       if (!n) continue;
       const p = layout(slot, n - 1, bottom);
-      out.push(mk('circle', { class: 'movable-edge', cx: p.x, cy: p.y, r: R + 3 }), mk('circle', { class: 'movable', cx: p.x, cy: p.y, r: R + 3 }));
+      out.push(mk('circle', { class: 'movable', cx: p.x, cy: p.y, r: R + 1 }));
     }
     if (s.selected != null && s.selected !== '') {
       const n = BoardView.on(pos, s.selected, 1) + BoardView.on(pos, s.selected, 2);

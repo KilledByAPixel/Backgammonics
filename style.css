@@ -306,10 +306,7 @@ menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 1
 .board-svg .roll-label { fill: #f5efd9; font-size: 30px; font-weight: 650; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: rgba(4, 21, 11, .55); stroke-width: 5; }
 /* A checker that can move with the dice left: a bright warm ring on a dark edge, so it shows on a light checker
    and on a dark one, with a glow and a slow pulse (decoration: nothing waits on it). Destinations are the blue rings below. */
-.board-svg .movable-edge { fill: none; stroke: #2b1700; stroke-width: 15; opacity: .85; }
-.board-svg .movable { fill: none; stroke: #ff9f1a; stroke-width: 10; filter: drop-shadow(0 0 7px rgba(255, 170, 40, .95)); animation: movable-pulse 1.6s ease-in-out infinite; }
-@keyframes movable-pulse { 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .board-svg .movable { animation: none; } }
+.board-svg .movable { fill: none; stroke: #ffc93c; stroke-width: 6; filter: drop-shadow(0 0 5px rgba(255, 201, 60, .85)); }
 .board-svg .cube rect { fill: #f2e2a0; stroke: #8a6d1f; stroke-width: 3; filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, .4)); }
 .board-svg .cube-v { fill: #3b2d05; font-weight: 800; text-anchor: middle; dominant-baseline: central; }
 .board-svg .cube.offered rect { stroke: #d2413a; stroke-width: 6; }
