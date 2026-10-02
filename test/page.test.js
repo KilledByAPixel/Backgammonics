@@ -79,3 +79,35 @@ test('page: the footer credits GNU Backgammon and links the licence', () => {
   assert.ok(/href="https:\/\/www\.gnu\.org\/licenses\/gpl-3\.0/.test(footer), 'GPL link');
   assert.ok(footer.includes('Frank Force'));
 });
+
+test('page: the browser\'s storage is reached in one place, through the safe accessor', () => {
+  // Reading `localStorage` throws where site data is blocked: a bare use outside a try stops the page.
+  const code = app.split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
+  const uses = code.match(/\blocalStorage\b/g) || [];
+  assert.equal(uses.length, 1, 'app.js names localStorage once');
+  assert.ok(code.includes('const storage = safeStorage(() => localStorage);'));
+  assert.ok(!/\bsessionStorage\b/.test(code));
+});
+
+test('page: the take-or-pass window gives the rule of thumb, as part of what it says', () => {
+  const dlg = /<dialog id="doubleDlg"[\s\S]*?<\/dialog>/.exec(html)[0];
+  assert.ok(text(dlg).includes('As a rule of thumb, take if you still win about one game in four.'));
+  const rule = /<p id="([\w-]+)"[^>]*>As a rule of thumb/.exec(dlg);
+  assert.ok(rule, 'the rule has an id');
+  assert.ok(new RegExp(`aria-describedby="[^"]*\\b${rule[1]}\\b[^"]*"`).test(dlg), 'and the window is described by it');
+  assert.ok(dlg.indexOf('id="doubleText"') < dlg.indexOf('As a rule of thumb'), 'under the stake line');
+});
+
+test('page: the Learn text says what the page does about the cube in the middle, the race and the keys', () => {
+  const t = text(learn).replace(/\s+/g, ' ');
+  assert.ok(t.includes('In the middle the cube shows 64, as real cubes do; the game is worth 1 until someone doubles.'));
+  assert.ok(!t.includes('changes who is ahead'), 'the coach mentions the race beside another reason; it does not announce a change of lead');
+  assert.ok(/coach mentions the race/.test(t));
+  // The arrows are the board's own while it has the focus; the other four always step through the game.
+  assert.ok(t.includes('step through the game when the board does not have the focus'));
+  assert.ok(/Home\s+End\s+PgUp\s+and\s+PgDn\s+always do/.test(t), t.slice(t.indexOf('step through the game') - 80, t.indexOf('step through the game') + 160));
+});
+
+test('page: the cube on the board is given its label by the page', () => {
+  assert.ok(app.includes('cubeLabel('), 'app.js labels the cube (access.js cubeLabel)');
+});

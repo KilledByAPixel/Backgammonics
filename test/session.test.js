@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadScore, addResult, saveScore, resetScore } from '../src/session.js';
+import { loadScore, addResult, saveScore, resetScore, safeStorage } from '../src/session.js';
 
 const store = () => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
 
@@ -36,4 +36,38 @@ test('other garbage reads as 0 to 0, and a missing or throwing storage is surviv
   saveScore(broken, { you: 1, ai: 1 });
   resetScore(broken);
   assert.deepEqual(loadScore(null), { you: 0, ai: 0 });
+});
+
+test('storage that cannot be had is replaced by one in memory, and never throws', () => {
+  // Site data blocked, or a sandboxed frame: reading window.localStorage itself throws.
+  const blocked = safeStorage(() => { throw new Error('SecurityError: blocked'); });
+  assert.equal(blocked.getItem('backgammon.v1'), null);
+  blocked.setItem('backgammon.v1', 'x');
+  assert.equal(blocked.getItem('backgammon.v1'), 'x', 'it remembers for as long as the page lives');
+  blocked.setItem('n', 7);
+  assert.equal(blocked.getItem('n'), '7', 'values are kept as strings, as storage keeps them');
+  blocked.removeItem('backgammon.v1');
+  assert.equal(blocked.getItem('backgammon.v1'), null);
+  // The score works on it as on the real thing.
+  saveScore(blocked, { you: 3, ai: 1 });
+  assert.deepEqual(loadScore(blocked), { you: 3, ai: 1 });
+  resetScore(blocked);
+  assert.deepEqual(loadScore(blocked), { you: 0, ai: 0 });
+  // No storage at all (an old browser, node), or one whose every call throws.
+  for (const get of [() => undefined, () => null, () => ({}), () => ({ getItem() { throw new Error('blocked'); }, setItem() {}, removeItem() {} })]) {
+    const s = safeStorage(get);
+    s.setItem('k', 'v');
+    assert.equal(s.getItem('k'), 'v');
+  }
+  // Two stand-ins do not share what they hold.
+  assert.equal(safeStorage(() => null).getItem('k'), null);
+  // By default it asks for the page's localStorage; here there is none, or it is node's own.
+  assert.equal(typeof safeStorage().getItem, 'function');
+});
+
+test('storage that works is used as it is', () => {
+  const real = store();
+  assert.equal(safeStorage(() => real), real);
+  real.setItem('backgammon.score.v1', '{"you":2,"ai":5}');
+  assert.deepEqual(loadScore(safeStorage(() => real)), { you: 2, ai: 5 });
 });

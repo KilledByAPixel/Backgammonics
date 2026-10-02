@@ -165,7 +165,7 @@
         <summary>The race and the pip count</summary>
         <p>Once the two sides' checkers have passed each other, nothing can be hit any more and the game is a <b>race</b>.</p>
         <p>The <b>pip count</b> is how far a side has to go: each checker counts as the number of its point, and a checker on the bar counts 25. At the start each side has 167. A roll averages a little over 8 pips, counting doubles.</p>
-        <p>In a race the side with the lower count is ahead, and the lead matters more the shorter the race gets. The coach says so when a play changes who is ahead.</p>
+        <p>In a race the side with the lower count is ahead, and the lead matters more the shorter the race gets. The coach mentions the race beside another reason for its verdict on a play, when the race bears on it.</p>
         <p>Turn on <b>Pip counts</b> to see both counts beside the board.</p>
       </details>
       <details>
@@ -183,7 +183,7 @@
       </details>
       <details>
         <summary>The doubling cube</summary>
-        <p>The cube starts in the middle at 1. Before you roll, you may <b>double</b>: the game is now worth twice as much. The other side must <b>take</b> and play on for the higher stake, or <b>pass</b> and lose the game at the stake it was.</p>
+        <p>The cube starts in the middle. In the middle the cube shows 64, as real cubes do; the game is worth 1 until someone doubles. Before you roll, you may <b>double</b>: the game is now worth twice as much. The other side must <b>take</b> and play on for the higher stake, or <b>pass</b> and lose the game at the stake it was.</p>
         <p>After a take the cube belongs to the side that took it, and only that side may double again. While the cube is in the middle, either side may double. In this version the cube stops at 64, there is no match length, and the running score against the AI is kept between visits. You can turn the cube off in the new game window.</p>
         <p>When to take: passing costs 1 point and taking risks 2, so taking pays if you win about <b>one game in four</b> or more. As a rule of thumb, that is a take. It is only a rule of thumb: gammons against you make a take worse, and owning the cube afterwards makes it better.</p>
         <p>When to double: if you wait until you are sure to win, the other side passes and you win only the old stake. A good double comes while the other side still has a real choice to make. <b>Hint</b> says what the coach would do with the cube before you roll, and the coach grades doubles, takes and passes as it grades checker plays.</p>
@@ -192,7 +192,7 @@
         <summary>Keyboard</summary>
         <p><kbd>Tab</kbd> to the board, then <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> move around it and <kbd>Enter</kbd> picks a checker up and puts it down. The board says what is on each point when you reach it.</p>
         <p><kbd>Space</kbd> roll · <kbd>Enter</kbd> done · <kbd>Backspace</kbd> put a checker back · <kbd>D</kbd> double · <kbd>T</kbd> take and <kbd>P</kbd> pass when a double is offered · <kbd>U</kbd> take back · <kbd>H</kbd> hint · <kbd>O</kbd> their idea · <kbd>Esc</kbd> put away a hint or a preview<br>
-        <kbd>←</kbd> <kbd>→</kbd>, <kbd>Home</kbd> <kbd>End</kbd> and <kbd>PgUp</kbd> <kbd>PgDn</kbd> step through the game when the board does not have the focus.</p>
+        <kbd>←</kbd> <kbd>→</kbd> step through the game when the board does not have the focus (on the board they move its cursor); <kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> and <kbd>PgDn</kbd> always do.</p>
         <p>These switch what is shown on the board: <kbd>P</kbd> pip counts · <kbd>X</kbd> shots · <kbd>M</kbd> points to make · <kbd>V</kbd> destinations · <kbd>L</kbd> last play · <kbd>B</kbd> best play · <kbd>G</kbd> grades · <kbd>N</kbd> point numbers.</p>
         <p><kbd>R</kbd> repeats the last announcement and <kbd>S</kbd> turns spoken announcements on or off.</p>
       </details>
@@ -232,10 +232,11 @@
   </form>
 </dialog>
 
-<dialog id="doubleDlg" tabindex="-1" aria-labelledby="doubleTitle" aria-describedby="doubleText doubleKeys">
+<dialog id="doubleDlg" tabindex="-1" aria-labelledby="doubleTitle" aria-describedby="doubleText doubleRule doubleKeys">
   <div class="offer">
     <h2 id="doubleTitle">Take or pass?</h2>
     <p id="doubleText"></p>
+    <p id="doubleRule">As a rule of thumb, take if you still win about one game in four.</p>
     <p id="doubleKeys" class="muted small">Press <kbd>T</kbd> to take or <kbd>P</kbd> to pass.</p>
     <menu>
       <button id="btnPass" aria-keyshortcuts="P">Pass</button>

@@ -17,15 +17,23 @@ import { jobOf } from '../src/coach-queue.js';
 
 const fail = (msg, node) => { throw new Error(`${msg} (${node.kind} node at depth ${node.depth})`); };
 const count = pts => { let n = 0; for (let i = 0; i <= BAR; i++) n += pts[i]; return n; };
+// The checkers a side has borne off by a node, counted from the plays that led
+// to it: not from the position (Position.off is 15 less what is on the board,
+// so it could not disagree with the board).
+const borneOff = (node, side) => {
+  let n = 0;
+  for (let x = node; x; x = x.parent) if (x.kind === 'play' && x.side === side) n += x.steps.filter(s => s.to === OFF).length;
+  return n;
+};
 
 // What must hold at a node, given its parent: the checkers, the cube, the
 // turn and the result.
 export function checkNode(game, node) {
   const pos = node.pos, before = node.parent;
-  // 30 checkers: each side's on the board and the bar, and the rest borne off.
+  // 30 checkers: each side's on the board and the bar, and the ones its plays bore off.
   for (const s of [1, 2]) {
-    const on = count(pos.pts[s]);
-    if (on > 15 || pos.off(s) !== 15 - on) fail(`side ${s} has ${on} checkers on the board`, node);
+    const on = count(pos.pts[s]), off = borneOff(node, s);
+    if (on + off !== 15) fail(`side ${s} has ${on} checkers on the board and ${off} borne off`, node);
   }
   for (let i = 0; i < 24; i++) if (pos.pts[1][i] && pos.pts[2][23 - i]) fail(`both sides are on side 1's ${i + 1}-point`, node);
   const { value, owner } = pos.cube;

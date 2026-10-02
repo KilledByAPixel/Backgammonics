@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { Engine } from '../src/engine/engine.js';
 import { loadNets, loadBearoff } from '../tools/engine-io.js';
 import { Game } from '../src/game.js';
+import { legalPlays } from '../src/board.js';
 import { soak, checkNode } from '../tools/selfplay.js';
 
 test('ten seeded games with the cube hold together and read back as saved', () => {
@@ -32,4 +33,35 @@ test('the soak\'s checks notice a broken record', () => {
   assert.throws(() => checkNode(g, play), /cube changed without a take/);
   play.pos.cube = { value: 3, owner: 0 };
   assert.throws(() => checkNode(g, play), /cube is at 3/);
+});
+
+test('the soak counts checkers borne off from the plays, not from the board it is checking', () => {
+  const g = new Game({ cube: true });
+  const roll = g.roll([3, 1]);
+  assert.doesNotThrow(() => checkNode(g, roll));
+  // A checker gone from the board with no play that bore it off.
+  roll.pos.pts[1][5]--;
+  assert.throws(() => checkNode(g, roll), /side 1 has 14 checkers on the board and 0 borne off/);
+  roll.pos.pts[1][5]++;
+  assert.doesNotThrow(() => checkNode(g, roll));
+});
+
+test('the soak notices a take that leaves the cube with the doubler', () => {
+  const g = new Game({ cube: true });
+  g.roll([3, 1]);
+  g.play(legalPlays(g.current.pos, g.current.dice)[0].steps);
+  const doubler = g.current.pos.turn;
+  const dbl = g.double();
+  assert.ok(dbl, 'the side to roll doubles');
+  const take = g.take();
+  assert.doesNotThrow(() => checkNode(g, dbl));
+  assert.doesNotThrow(() => checkNode(g, take));
+  assert.deepEqual(take.pos.cube, { value: 2, owner: 3 - doubler });
+  take.pos.cube = { value: 2, owner: doubler };
+  assert.throws(() => checkNode(g, take), new RegExp(`after the take the cube is 2, owner ${doubler}`));
+  // Nor may a take leave the cube unturned, or in the middle.
+  take.pos.cube = { value: 1, owner: 0 };
+  assert.throws(() => checkNode(g, take), /after the take the cube is 1, owner 0/);
+  take.pos.cube = { value: 2, owner: 0 };
+  assert.throws(() => checkNode(g, take), /a cube at 2 is owned by 0/);
 });

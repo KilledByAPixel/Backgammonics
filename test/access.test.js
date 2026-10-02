@@ -1,7 +1,7 @@
 // The words for the keyboard and the screen reader (src/access.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linkPoints, pointReadout, playPhrase, cubePhrase, resultPhrase, positionPhrase, plainText, forEar, rollPhrase, stepWords, diceWords, boardLabel } from '../src/access.js';
+import { linkPoints, pointReadout, playPhrase, cubePhrase, cubeLabel, resultPhrase, positionPhrase, plainText, forEar, rollPhrase, stepWords, diceWords, boardLabel } from '../src/access.js';
 import { Position, BAR, OFF, parsePlay } from '../src/board.js';
 import { Turn } from '../src/turn.js';
 import { Game } from '../src/game.js';
@@ -209,4 +209,16 @@ test('boardLabel: whose turn it is and the dice', () => {
   assert.match(boardLabel({ phase: 'answer', name: 'You', other: 'The AI' }), /The AI doubled\. You to take or pass\./);
   assert.match(boardLabel({ phase: 'opening' }), /Waiting for the opening roll\./);
   assert.match(boardLabel({ over: true, phase: 'over' }), /The game is over\./);
+});
+
+test('cubeLabel: what the cube on the board means', () => {
+  const who = side => side === 1 ? 'you' : 'the AI';
+  assert.equal(cubeLabel({ value: 1, owner: 0 }, who), 'The cube is in the middle: this game is worth 1 point.');
+  assert.equal(cubeLabel({ value: 2, owner: 1 }, who), 'The cube is on 2: this game is worth 2 points. Only you may double.');
+  assert.equal(cubeLabel({ value: 4, owner: 2 }, who), 'The cube is on 4: this game is worth 4 points. Only the AI may double.');
+  assert.equal(cubeLabel({ value: 8, owner: 1 }, side => side === 1 ? 'Light' : 'Dark'), 'The cube is on 8: this game is worth 8 points. Only Light may double.');
+  assert.equal(cubeLabel({ value: 64, owner: 2 }, who), 'The cube is on 64: this game is worth 64 points. It cannot be turned again.');
+  // A double waiting for its answer: the value is what the cube would be turned to.
+  assert.equal(cubeLabel({ value: 2, owner: 0, offered: true }, who), 'The cube is offered at 2: taking plays on for 2 points, passing loses 1 point.');
+  assert.equal(cubeLabel({ value: 8, owner: 1, offered: true }, who), 'The cube is offered at 8: taking plays on for 8 points, passing loses 4 points.');
 });

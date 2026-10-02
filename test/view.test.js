@@ -377,3 +377,38 @@ test('a held arrow moves the cursor once; the slots live in a DOM-free module an
   assert.equal(slots.slotOf, slotOf);
   assert.equal(slots.pointOf, pointOf);
 });
+
+test('the cube says what it means: a name for screen readers, and a tooltip where the pointer finds it', () => {
+  const { root, view, clicks } = mount();
+  const label = 'The cube is in the middle: this game is worth 1 point.';
+  view.render({ ...base(Position.start()), cube: { value: 1, owner: 0, offered: false, label } });
+  const cube = find(root, 'cube')[0];
+  assert.equal(cube.attrs.role, 'img');
+  assert.equal(cube.attrs['aria-label'], label);
+  assert.equal(cube.kids.find(k => k.tag === 'text').text, '64', 'a centred cube still reads 64');
+  // The click areas lie over the cube, so its tooltip is on areas of its own, on top of them:
+  // one for each slot the cube covers, which clicks and hovers as that slot does.
+  const tips = find(root, 'cube-tip');
+  assert.deepEqual(tips.map(t => t.attrs['data-slot']).sort(), ['bar1', 'bar2'], 'in the middle the cube lies across both halves of the bar');
+  for (const t of tips) {
+    assert.equal(t.kids.find(k => k.tag === 'title').text, label);
+    assert.ok(+t.attrs.width > 0 && +t.attrs.height > 0);
+  }
+  assert.equal(layer(root, 'tips'), root.kids[0].kids.at(-1), 'above the click areas');
+  root.kids[0].on.click({ target: tips[0] });
+  assert.deepEqual(clicks, [tips[0].attrs['data-slot']], 'a click on the cube is a click on the slot under it');
+  assert.equal(slotsOf(root).length, 28, 'the slots keep their own areas');
+
+  // Owned: by its owner's edge of the bar, over that side's half only.
+  const owned = 'The cube is on 2: this game is worth 2 points. Only you may double.';
+  view.render({ ...base(Position.start()), cube: { value: 2, owner: 1, offered: false, label: owned } });
+  assert.equal(find(root, 'cube')[0].attrs['aria-label'], owned);
+  assert.deepEqual(find(root, 'cube-tip').map(t => t.attrs['data-slot']), ['bar1']);
+  assert.equal(find(root, 'cube-tip')[0].kids[0].text, owned);
+  // Without a label, or without a cube, there is nothing to say.
+  view.render({ ...base(Position.start()), cube: { value: 2, owner: 1, offered: false } });
+  assert.equal(find(root, 'cube')[0].attrs['aria-label'], undefined);
+  assert.equal(find(root, 'cube-tip').length, 0);
+  view.render({ ...base(Position.start()), cube: null });
+  assert.equal(find(root, 'cube-tip').length, 0);
+});

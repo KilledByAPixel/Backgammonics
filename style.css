@@ -290,7 +290,7 @@ menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 1
 .board-svg .tray { fill: #2a1d12; stroke: #5b4330; stroke-width: 3; }
 .board-svg .pt-num { fill: #d8c7a8; font-size: 26px; text-anchor: middle; dominant-baseline: central; }
 .board-svg .pipct { fill: #d8c7a8; font-size: 22px; text-anchor: middle; dominant-baseline: central; }
-.board-svg .hit { fill: transparent; }
+.board-svg .hit, .board-svg .cube-tip { fill: transparent; }
 .board-svg .checker.ghost, .board-svg .borne.ghost { opacity: .5; }
 .board-svg .count { text-anchor: middle; dominant-baseline: central; font-size: 40px; font-weight: 700; pointer-events: none; }
 .board-svg .die rect { fill: #f7f3e8; stroke: #b9b19b; stroke-width: 3; filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, .35)); }

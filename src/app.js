@@ -4,7 +4,7 @@ import { APP_NAME } from './name.js';
 import { Position, OFF, legalPlays, applySteps, formatPlay, parsePlay } from './board.js';
 import { Game } from './game.js';
 import { Turn } from './turn.js';
-import { loadScore, saveScore, resetScore } from './session.js';
+import { loadScore, saveScore, resetScore, safeStorage } from './session.js';
 import { aiDoubles, aiTakes, doubledBefore, tookBefore, offerText, isTried, keepLine, scoreGame } from './cube-flow.js';
 import { Engine, EnginePool } from './engine-client.js';
 import { LEVELS, levelSearch, pickLevelPlay, nextLevel } from './levels.js';
@@ -16,7 +16,7 @@ import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, lossText, verdict, des
 import { rng, rollDice, openingRoll } from './dice.js';
 import { BoardView, slotOf, pointOf } from './view.js';
 import { initAnnouncer, announce as say, hush, setSpeech, repeatLast, speechAvailable } from './announce.js';
-import { linkPoints, pointReadout, playPhrase, cubePhrase, resultPhrase, positionPhrase, rollPhrase, stepWords, boardLabel, forEar } from './access.js';
+import { linkPoints, pointReadout, playPhrase, cubePhrase, cubeLabel, resultPhrase, positionPhrase, rollPhrase, stepWords, boardLabel, forEar } from './access.js';
 import { renderGraph } from './graph.js';
 import { checkerSound, playSound, setSoundEnabled, SOUNDS, ZZFXSound } from './sound.js';
 
@@ -24,6 +24,10 @@ const $ = s => document.querySelector(s);
 // Everything announced is said for the ear: plays and rolls in words, not notation (access.js forEar).
 const announce = (text, opts) => say(forEar(text), opts);
 const STORE = 'backgammon.v1';
+// Everything the page keeps goes through this: the browser's storage, or a
+// stand-in in memory when the browser refuses it (session.js safeStorage).
+// The bare `localStorage` is named nowhere else: reading it can throw.
+const storage = safeStorage(() => localStorage);
 
 document.title = `${APP_NAME} · Learn backgammon`;
 
@@ -950,7 +954,7 @@ function gameOver() {
   overShown = node;
   // A game counts once, however it is taken back and finished again.
   const added = scoreGame(game, node, score, settings.human);
-  if (added) { score = added; saveScore(localStorage, score); }
+  if (added) { score = added; saveScore(storage, score); }
   // A line only being tried is not the game's result: no score, no ladder, no fanfare.
   if (isTried(node)) announce(`The line you tried ends here. ${resultText(r)} It doesn't count.`);
   else {
@@ -1057,10 +1061,21 @@ function render() {
 function labelGraph() {
   const line = game.line(), at = line.indexOf(game.current), flagged = line.filter(n => graphMark(n)).length;
   let read = null;
-  for (let n = game.current, k = 0; n && k < 4 && !read; n = n.parent, k++) if (n.analysis && n.analysis.side1Win != null) read = n;
+  const opening = game.current.phase === 'opening';   // nobody is on roll yet: no chance to give
+  if (!opening) for (let n = game.current, k = 0; n && k < 4 && !read; n = n.parent, k++) if (n.analysis && n.analysis.side1Win != null) read = n;
   const left = settings.human || 1, p = !read ? null : Math.round((left === 1 ? read.analysis.side1Win : 1 - read.analysis.side1Win) * 100);
   $('#graph').setAttribute('aria-label', `Win chance graph: ${plural(line.length - 1, 'position')} so far, now at position ${Math.max(at, 0)}. ` +
-    `${p === null ? 'Not read yet. ' : `Chance for ${whoIn(left)}: ${p} percent. `}${flagged ? `${plural(flagged, 'flagged decision')}.` : 'No flagged decisions.'}`);
+    `${opening ? '' : p === null ? 'Not read yet. ' : `Chance for ${whoIn(left)}: ${p} percent. `}${flagged ? `${plural(flagged, 'flagged decision')}.` : 'No flagged decisions.'}`);
+}
+
+// The cube as the board draws it at a node (null without the cube), with what
+// it means in words (access.js cubeLabel). offered: a double waits for its
+// answer, and the cube shows what it would be turned to.
+function cubeShownAt(node, offered) {
+  if (!game.cubeOn) return null;
+  const c = node.pos.cube;
+  const cube = offered ? { value: c.value * 2, owner: c.owner, offered: true } : { ...c, offered: false };
+  return { ...cube, label: cubeLabel(cube, whoIn) };
 }
 
 // Which of the dice shown (two, or four for a double) the steps have used.
@@ -1149,7 +1164,7 @@ function renderBoard() {
   if (peek) {
     const n = peek.node, by = n.pos.turn;
     view.render({ pos: n.pos, bottom: settings.human || 1, numbers: sh.numbers, pips: sh.pips, dice: n.dice, used: [], diceSide: by,
-      cube: game.cubeOn ? { ...n.pos.cube, offered: false } : null,
+      cube: cubeShownAt(n, false),
       ghost: ghostsOf(by, peek.steps), last: arrowsOf(by, peek.steps), locate: locatePt });
     return;
   }
@@ -1162,7 +1177,7 @@ function renderBoard() {
     if (lucky) s.diceNote = lucky;
   }
   // A cube being offered shows what it would be turned to.
-  if (game.cubeOn) s.cube = node.phase === 'answer' ? { value: node.pos.cube.value * 2, owner: node.pos.cube.owner, offered: true } : { ...node.pos.cube, offered: false };
+  if (game.cubeOn) s.cube = cubeShownAt(node, node.phase === 'answer');
   if (anim && anim.node === node) s.animate = anim.animate;
   else if (turn && turnNode === node && !aiNode) {
     if (turn.selected !== null) s.selected = slotOf(side, turn.selected);
@@ -1227,8 +1242,10 @@ function renderCoach() {
 
   // The win bar and the stake line, from the latest read at or just before
   // this position: the player's chance on the left (in study mode, Light's).
+  // Before the opening roll no side is on roll (the read of that position takes
+  // side 1 to be): the bar stands in the middle and there is no stake line.
   let read = null;
-  for (let n = node, k = 0; n && k < 4 && !read; n = n.parent, k++) if (n.analysis && n.analysis.side1Win != null) read = n;
+  if (node.phase !== 'opening') for (let n = node, k = 0; n && k < 4 && !read; n = n.parent, k++) if (n.analysis && n.analysis.side1Win != null) read = n;
   const left = settings.human || 1, bar = $('#winbar');
   bar.hidden = coachOff;
   bar.classList.toggle('dark-left', left === 2);
@@ -1236,7 +1253,7 @@ function renderCoach() {
   $('#winFill').style.width = `${(p * 100).toFixed(1)}%`;
   $('#winLabelL').textContent = read ? `${who(left)} ${Math.round(p * 100)}%` : who(left);
   $('#winLabelR').textContent = read ? `${100 - Math.round(p * 100)}% ${who(3 - left)}` : who(3 - left);
-  bar.setAttribute('aria-label', read ? `Chance of winning: ${whoIn(left)} ${Math.round(p * 100)} percent, ${whoIn(3 - left)} ${100 - Math.round(p * 100)} percent.` : 'Chance of winning: not read yet.');
+  bar.setAttribute('aria-label', read ? `Chance of winning: ${whoIn(left)} ${Math.round(p * 100)} percent, ${whoIn(3 - left)} ${100 - Math.round(p * 100)} percent.` : node.phase === 'opening' ? 'Chance of winning: even, before the opening roll.' : 'Chance of winning: not read yet.');
   const stake = $('#stake');
   stake.hidden = coachOff;
   setHTML(stake, stakeHtml(read));
@@ -1430,7 +1447,8 @@ function nextGameNote() {
 function renderScorePanel() {
   const el = $('#scorePanel');
   const r = game.result(game.line().at(-1));
-  if (!r) { el.hidden = true; return; }
+  // Hidden, it keeps nothing of the game before (its "still reading" line, its key moments).
+  if (!r) { el.hidden = true; setHTML(el, ''); return; }
   el.hidden = false;
   setHTML(el, `<h2>${isTried(game.line().at(-1)) ? 'The line you tried' : 'Game over'}</h2><p class="big">${resultText(r)}${settings.human && r.winner === settings.human ? ' 🎉' : ''}</p>` +
     (settings.human ? `<p class="muted">The score so far: You ${score.you} · AI ${score.ai}${isTried(game.line().at(-1)) ? '. A line you tried doesn\'t count' : ''}</p>` : '') +
@@ -1533,7 +1551,7 @@ function save() {
     console.warn('The game could not be saved', e);
     return;
   }
-  try { localStorage.setItem(STORE, data); } catch { /* storage unavailable or full */ }
+  try { storage.setItem(STORE, data); } catch { /* storage full */ }
 }
 
 // Saved settings, each one checked: anything odd falls back to its default.
@@ -1554,7 +1572,7 @@ function readSettings(d) {
 // stops the page from starting.
 function load() {
   let raw = null;
-  try { raw = localStorage.getItem(STORE); } catch { /* storage unavailable */ }
+  try { raw = storage.getItem(STORE); } catch { /* storage unavailable */ }
   if (raw === null) return false;
   try {
     const d = JSON.parse(raw);
@@ -1572,7 +1590,7 @@ function load() {
     live = false;
     return true;
   } catch {
-    try { localStorage.removeItem(STORE); } catch { /* storage unavailable */ }
+    try { storage.removeItem(STORE); } catch { /* storage unavailable */ }
     flash('Your saved game could not be read, so a new one was started.');
     return false;
   }
@@ -1750,7 +1768,7 @@ function setupControls() {
   $('#btnNew').onclick = openNewGame;
   $('#btnExport').onclick = exportGame;
   $('#btnImport').onclick = () => $('#fileInput').click();
-  $('#btnResetScore').onclick = () => { resetScore(localStorage); score = { you: 0, ai: 0 }; render(); };
+  $('#btnResetScore').onclick = () => { resetScore(storage); score = { you: 0, ai: 0 }; render(); };
   $('#fileInput').onchange = async e => {
     const file = e.target.files[0];
     if (file) importGame(await file.text());
@@ -1802,7 +1820,7 @@ function setupControls() {
 initAnnouncer($('#announcer'));
 setupControls();
 setupDialog();
-score = loadScore(localStorage);
+score = loadScore(storage);
 if (!load()) game = new Game({ cube: settings.cube });
 setSoundEnabled(settings.sound);
 setSpeech(settings.speak);

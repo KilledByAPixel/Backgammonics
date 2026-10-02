@@ -93,7 +93,9 @@ function cubeNoise(level, rand) {
 }
 
 // Whether a level doubles. `cube` is the pre-roll result's cube decision for the
-// side deciding: nd (no double), dt (double, taken: in doubled units), dp = 1.
+// side deciding, all three in units of the cube as it stands before the double
+// (engine/cube.js cubeVerdict): nd (no double), dt (double, taken: twice the
+// doubler's equity on the turned cube), dp = 1 (double, passed).
 // Doubling is right when min(dt, dp) >= nd and the position is not too good to
 // double; the level sees those equities with noise, and a bias that makes it
 // double late.

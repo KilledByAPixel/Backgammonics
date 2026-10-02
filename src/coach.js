@@ -82,8 +82,10 @@ export function gradePlay(before, key) {
 // the side on roll decides whether to double (for 'take' and 'pass': the read
 // before the double, seen from the doubler). action: 'roll' (not doubling)
 // or 'double' by the side on roll, 'take' or 'pass' by the other side.
-// The engine's three equities are the doubler's, at the cube as it stands:
-// nd without a double, dt doubled and taken, dp (1) doubled and passed. A
+// The engine's three equities are the doubler's, in units of the cube as it
+// stands before the double (engine/cube.js cubeVerdict): nd without a double,
+// dt doubled and taken (twice the doubler's equity on the turned cube), dp (1)
+// doubled and passed. A
 // double answered rightly is worth min(dt, dp) to the doubler, so doubling
 // when it is wrong (too early, or too good) loses nd - min(dt, dp) and a
 // missed double min(dt, dp) - nd; the other side loses dt by taking and dp by

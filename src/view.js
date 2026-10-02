@@ -128,7 +128,7 @@ export class BoardView {
       }
     }
 
-    const names = ['numbers', 'pips', 'checkers', 'ghosts', 'arrows', 'targets', 'marks', 'dice', 'cube', 'locate', 'cursor', 'hits'];
+    const names = ['numbers', 'pips', 'checkers', 'ghosts', 'arrows', 'targets', 'marks', 'dice', 'cube', 'locate', 'cursor', 'hits', 'tips'];
     this.layers = {};
     for (const n of names) this.layers[n] = mk('g', { class: 'l-' + n });
     this.layers.checkers.setAttribute('filter', 'url(#fShadow)');
@@ -233,8 +233,9 @@ export class BoardView {
   //   bottom,                    the side whose home board is bottom right (1 or 2)
   //   dice,                      [a, b] or null; doubles show four dice; shown on the mover's half
   //   used,                      array of booleans, one per die shown (2, or 4 for doubles); true = played, dimmed
-  //   cube: { value, owner, offered },  value is printed as given (1 with owner 0 prints 64); owner 0 centred, else
-  //                              near that side's edge; offered: pos.turn has doubled, drawn mid-way in the other side's half
+  //   cube: { value, owner, offered, label },  value is printed as given (1 with owner 0 prints 64); owner 0 centred, else
+  //                              near that side's edge; offered: pos.turn has doubled, drawn mid-way in the other side's half;
+  //                              label: what the cube means, its accessible name and its tooltip
   //   selected,                  a slot, ringed on its top checker
   //   targets,                   [slot], rings where the next checker lands (round the blot when it hits one)
   //   marks,                     [{ slot, color, label }] badges
@@ -438,14 +439,27 @@ export class BoardView {
   }
 
   drawCube(s, bottom) {
-    const l = this.layers.cube, c = s.cube;
-    if (!c) { l.replaceChildren(); return; }
+    const l = this.layers.cube, tips = this.layers.tips, c = s.cube;
+    if (!c) { l.replaceChildren(); tips.replaceChildren(); return; }
     let x = BARX, y = MID;
     if (c.offered) { x = HALF_X[s.pos.turn === bottom ? 0 : 1]; }
     else if (c.owner) y = c.owner === bottom ? 952 : 48;
     const v = c.owner === 0 && !c.offered && c.value === 1 ? 64 : c.value;
-    l.replaceChildren(mk('g', { class: c.offered ? 'cube offered' : 'cube', 'data-owner': c.owner, transform: `translate(${x} ${y})` },
+    const named = c.label ? { role: 'img', 'aria-label': c.label } : {};
+    l.replaceChildren(mk('g', { class: c.offered ? 'cube offered' : 'cube', 'data-owner': c.owner, transform: `translate(${x} ${y})`, ...named },
       mk('rect', { x: -32, y: -32, width: 64, height: 64, rx: 9 }),
       mk('text', { class: 'cube-v', 'font-size': v >= 64 ? 30 : 38 }, v)));
+    // The tooltip. The click areas lie over the cube, so it gets areas of its
+    // own on top of them: for each slot the cube covers, the part of the cube
+    // over it, which clicks and hovers as that slot does and carries the title.
+    const over = [];
+    if (c.label) {
+      for (const slot of ALL_SLOTS) {
+        const b = box(slot, bottom);
+        const x0 = Math.max(x - 32, b.x), x1 = Math.min(x + 32, b.x + b.w), y0 = Math.max(y - 32, b.y), y1 = Math.min(y + 32, b.y + b.h);
+        if (x1 > x0 && y1 > y0) over.push(mk('rect', { class: 'cube-tip', 'data-slot': slot, x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, mk('title', {}, c.label)));
+      }
+    }
+    tips.replaceChildren(...over);
   }
 }

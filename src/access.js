@@ -87,6 +87,18 @@ export function playPhrase(who, steps, dice) {
 
 // ------------------------------------------------------------------ the cube and the result
 
+// What the cube on the board means, for its accessible name and its tooltip.
+// cube: { value, owner, offered } as the board draws it (offered: a double is
+// waiting for its answer, and value is what the cube would be turned to).
+// who: side -> its name inside a sentence ('you', 'the AI', 'Light').
+// A cube in the middle shows 64 and the game is worth 1: this says so.
+export function cubeLabel(cube, who) {
+  const v = cube.value;
+  if (cube.offered) return `The cube is offered at ${v}: taking plays on for ${plural(v, 'point')}, passing loses ${plural(v / 2, 'point')}.`;
+  if (!cube.owner) return `The cube is in the middle: this game is worth ${plural(v, 'point')}.`;
+  return `The cube is on ${v}: this game is worth ${plural(v, 'point')}. ${v >= 64 ? 'It cannot be turned again.' : `Only ${who(cube.owner)} may double.`}`;
+}
+
 // action: 'double' (value: what the cube goes to), 'take' (value: the cube now),
 // 'pass' and 'resign' (value: the points lost).
 export function cubePhrase(who, action, value) {

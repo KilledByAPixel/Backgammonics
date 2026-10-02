@@ -171,14 +171,15 @@ test('totals and key moments are in points: each loss and each roll\'s luck at t
   const play2 = { kind: 'play', side: 2, pos: at(2, 1), parent: roll2, grade: { loss: 0.2, grade: 'blunder' } };
   const roll1 = { kind: 'roll', side: 1, pos: at(2, 1), parent: play2, luck: -0.25, cubeGrade: { loss: 0.07, grade: 'mistake' } };
   const play3 = { kind: 'play', side: 1, pos: at(2, 1), parent: roll1, grade: { loss: 0.08, grade: 'mistake' } };
-  const pass = { kind: 'pass', side: 2, pos: at(4, 2), parent: { kind: 'double', pos: at(4, 2) }, cubeGrade: { loss: 0.06, grade: 'mistake' } };
+  // Side 1 redoubles to 4 and side 2 passes: a double and a pass leave the cube as it was (2, side 1's), as the game record does.
+  const pass = { kind: 'pass', side: 2, pos: at(2, 1), parent: { kind: 'double', side: 1, pos: at(2, 1) }, cubeGrade: { loss: 0.06, grade: 'mistake' } };
   const line = [play1, dbl, take, roll2, play2, roll1, play3, pass];
-  assert.deepEqual([play1, dbl, take, roll2, play2, roll1, pass].map(stakeOf), [1, 1, 1, 2, 2, 2, 4], 'a take is made at the cube before it; a pass at the cube that was offered from');
+  assert.deepEqual([play1, dbl, take, roll2, play2, roll1, pass].map(stakeOf), [1, 1, 1, 2, 2, 2, 2], 'a take is made at the cube before it; a pass at the cube the double was made from');
   const one = totals(line, 1), two = totals(line, 2);
   assert.ok(Math.abs(one.errors - (0.12 + 0.10 + 2 * 0.07 + 2 * 0.08)) < 1e-9);
   assert.ok(Math.abs(one.luck - 2 * -0.25) < 1e-9);
   assert.equal(one.decisions, 4);
-  assert.ok(Math.abs(two.errors - (2 * 0.2 + 4 * 0.06)) < 1e-9);
+  assert.ok(Math.abs(two.errors - (2 * 0.2 + 2 * 0.06)) < 1e-9);
   assert.ok(Math.abs(two.luck - 2 * 0.3) < 1e-9);
   // Side 1's four, by points: 0.12, 0.10, 0.14, 0.16. The three that cost most, in game order.
   assert.deepEqual(keyMoments(line, 1), [play1, roll1, play3], 'the missed redouble at cube 2 outweighs the take at cube 1');
