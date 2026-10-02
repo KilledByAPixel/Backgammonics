@@ -543,6 +543,11 @@ Four changes after the owner's first play session, on branch `feel-1` (cut from 
 
 **Follow-up: old saves start with "Roll for me" off, once.** The owner never chose "Roll for me"; his save only held the old default. Saved settings now carry a version (`v: 2`, `SETTINGS_VERSION` in `src/session.js`, part of `DEFAULTS` so every save writes it). `migrateSettings(d)` (pure, in `session.js`; `readSettings` in `app.js` calls it first) reads a save without the version with `autoRoll` false and the version set; a save that has the version is left as it is, so a tick made afterwards is kept. This replaces the "to know" line above about unticking it by hand. One new test in `test/session.test.js` (written first, seen to fail). Full suite: 311 of 311, run after the last edit; `npm run build` passes. Browser: an old-shape save written into `localStorage` (no `v`, `autoRoll: true`, level 4), reload: `settings.autoRoll` false, the box unticked, level 4 kept, no roll made (phase `opening` after 1.2 s), and the save rewritten with `v: 2, autoRoll: false`. Then the box ticked and a reload: `autoRoll` true, kept. Console empty. The pane was left with "Roll for me" off, a fresh game and 0 to 0.
 
+## October 2, 2026: codebase review
+
+Added docs/code-review.md with five prioritized findings, verification evidence, recommendations, and review limits. Full suite: 311 passed, 1 failed (312 total); the failed two-ply fixture check returned seven expected deep plays in isolation, suggesting sensitivity to its default 15-second deadline. Focused mocked worker checks reproduced stalled-download and failed-worker retry behavior. No application fixes were made; other working-tree edits were left untouched.
+
+
 ## Feel pass 2
 
 Two changes after the owner tried feel pass 1, on branch `feel-1`. Not merged, pushed or published.
