@@ -27,6 +27,7 @@ const STORE = 'backgammon.v1';
 // Everything the page keeps goes through this: the browser's storage, or a
 // stand-in in memory when the browser refuses it (session.js safeStorage).
 // The bare `localStorage` is named nowhere else: reading it can throw.
+// storage.durable: what is written will still be there after a reload (see kept()).
 const storage = safeStorage(() => localStorage);
 
 document.title = `${APP_NAME} · Learn backgammon`;
@@ -99,6 +100,7 @@ let lastPointer = '';        // the last pointer used (mouse, touch, pen), or ''
 let ending = false;          // ending a preview: the redraw's focus restore mustn't start it again
 let locatePt = null;         // a point the player is hovering in the coach's text (a slot): ringed on the board
 let prompted = null;         // the node whose "what to do now" was said
+let notSaved = false;        // the game and the score are not reaching the browser's storage (kept())
 
 const COACHES = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2));
 const opponent = new Engine('opponent');
@@ -1041,7 +1043,7 @@ function gameOver() {
   overShown = node;
   // A game counts once, however it is taken back and finished again.
   const added = scoreGame(game, node, score, settings.human);
-  if (added) { score = added; saveScore(storage, score); }
+  if (added) { score = added; kept(saveScore(storage, score)); }
   // A line only being tried is not the game's result: no score, no ladder, no fanfare.
   if (isTried(node)) announce(`The line you tried ends here. ${resultText(r)} It doesn't count.`);
   else {
@@ -1660,7 +1662,27 @@ function save() {
     console.warn('The game could not be saved', e);
     return;
   }
-  try { storage.setItem(STORE, data); } catch { /* storage full */ }
+  let written = true;
+  try { storage.setItem(STORE, data); } catch { written = false; /* storage full, or writing refused */ }
+  kept(written);
+}
+
+// The page saves by itself, and says so when that is not happening: the
+// storage is full or refuses writes, or it is the stand-in in memory
+// (session.js safeStorage, `durable`). One line by the Save game button for as
+// long as it lasts, and the same sentence in the status line once, when it
+// starts; not again with every move. Play goes on as usual. A later write
+// that works takes the line away.
+// written: the write just made went through.
+const NOT_SAVED = 'Your game is not being saved in this browser. Use Save game to keep it.';
+function kept(written) {
+  const failing = !(written && storage.durable);
+  if (failing === notSaved) return;
+  notSaved = failing;
+  const note = $('#saveNote');
+  note.hidden = !notSaved;
+  note.textContent = notSaved ? NOT_SAVED : '';
+  if (notSaved) flash(NOT_SAVED);
 }
 
 // Saved settings, each one checked: anything odd falls back to its default.
@@ -1934,10 +1956,13 @@ setSoundEnabled(settings.sound);
 setSpeech(settings.speak);
 syncOptions();
 afterChange();
+kept(true);   // storage that keeps nothing (the stand-in in memory, or one that refuses writes) is said from the start
 
 // Hooks for checks from the browser's console and from tests of the page.
 window.gammon = {
   Engine, EnginePool,
+  // The page's storage (session.js safeStorage). A test makes a write fail by replacing its setItem.
+  get storage() { return storage; },
   get game() { return game; },
   get settings() { return settings; },
   get fast() { return fast; },
@@ -1957,7 +1982,7 @@ window.gammon = {
       // The cube (null without it), and whether the player has a double to take or pass.
       cube: game.cubeOn ? { ...node.pos.cube } : null, mustAnswer: mustAnswer(node),
       aiThinking: !!aiNode,
-      coachBusy: coach.busy, coachOff,
+      coachBusy: coach.busy, coachOff, notSaved,
       // What the coach is showing on request: the hint, their idea, and the Try preview (kept on by a first tap: armed).
       hint: hintOn, threat: threat === node, preview: { on: !!peek, armed: !!armed },
       over: game.isOver(node), result: game.result(node), score: { ...score },

@@ -2,19 +2,44 @@
 // and the storage itself, which a browser may refuse.
 const KEY = 'backgammon.score.v1';
 
-// The page's storage, for everything the page keeps. With site data blocked,
-// or in a sandboxed frame, reading `localStorage` itself throws (and so would
-// every use of the bare name): then a stand-in that keeps things in memory
-// until the page is closed, so the page runs as usual and only forgets on a
-// reload. get: where the storage comes from (a test's own).
+// The page's storage, for everything the page keeps: getItem, setItem and
+// removeItem as the browser's, and `durable`: whether what is written will
+// still be there after the page is closed.
+//
+// With site data blocked, or in a sandboxed frame, reading `localStorage`
+// itself throws (and so would every use of the bare name): then a stand-in
+// that keeps things in memory until the page is closed, so the page runs as
+// usual and only forgets on a reload (durable: false, always).
+//
+// A storage that can be read may still refuse to be written (it is full, or
+// the browser allows no writes): it is used, so an earlier save is still
+// read, and a throwaway key written and removed at the start says whether
+// writes work. After that `durable` follows the last write: false when
+// setItem threw (which the caller still sees), true again when one worked.
+// get: where the storage comes from (a test's own).
+const PROBE = 'backgammon.probe';
 export function safeStorage(get = () => globalThis.localStorage) {
+  let real = null;
   try {
-    const s = get();
-    s.getItem(KEY);          // some browsers hand the object over and refuse its calls
+    real = get();
+    real.getItem(KEY);       // some browsers hand the object over and refuse its calls
+  } catch (e) { real = null; /* blocked or missing */ }
+  if (real) {
+    const s = {
+      durable: false,
+      getItem: k => real.getItem(k),
+      setItem: (k, v) => {
+        try { real.setItem(k, v); } catch (e) { s.durable = false; throw e; }
+        s.durable = true;
+      },
+      removeItem: k => real.removeItem(k),
+    };
+    try { s.setItem(PROBE, '1'); s.removeItem(PROBE); } catch (e) { s.durable = false; }
     return s;
-  } catch (e) { /* blocked or missing */ }
+  }
   const kept = new Map();
   return {
+    durable: false,
     getItem: k => kept.has(String(k)) ? kept.get(String(k)) : null,
     setItem: (k, v) => { kept.set(String(k), String(v)); },
     removeItem: k => { kept.delete(String(k)); },
@@ -54,10 +79,11 @@ export function addResult(score, result, humanSide) {
     : { you: score.you, ai: score.ai + result.points };
 }
 
+// true: written (whether it will last is the storage's `durable`).
 export function saveScore(storage, score) {
-  try { storage.setItem(KEY, JSON.stringify({ you: score.you, ai: score.ai })); } catch (e) { /* storage full or blocked */ }
+  try { storage.setItem(KEY, JSON.stringify({ you: score.you, ai: score.ai })); return true; } catch (e) { return false; /* storage full or blocked */ }
 }
 
 export function resetScore(storage) {
-  try { storage.removeItem(KEY); } catch (e) { /* storage blocked */ }
+  try { storage.removeItem(KEY); return true; } catch (e) { return false; /* storage blocked */ }
 }

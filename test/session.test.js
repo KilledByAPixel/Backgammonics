@@ -65,11 +65,66 @@ test('storage that cannot be had is replaced by one in memory, and never throws'
   assert.equal(typeof safeStorage().getItem, 'function');
 });
 
-test('storage that works is used as it is', () => {
+test('storage that works is the one used, and says it keeps things', () => {
   const real = store();
-  assert.equal(safeStorage(() => real), real);
+  const s = safeStorage(() => real);
+  assert.equal(s.durable, true);
   real.setItem('backgammon.score.v1', '{"you":2,"ai":5}');
-  assert.deepEqual(loadScore(safeStorage(() => real)), { you: 2, ai: 5 });
+  assert.deepEqual(loadScore(s), { you: 2, ai: 5 });
+  s.setItem('backgammon.v1', 'game');
+  assert.equal(real.getItem('backgammon.v1'), 'game', 'writes go to the real storage');
+  s.removeItem('backgammon.v1');
+  assert.equal(real.getItem('backgammon.v1'), null);
+  // the probe leaves nothing behind, and no "durable" item either
+  const seen = [];
+  const watched = { getItem: k => real.getItem(k), setItem: (k, v) => { seen.push(k); real.setItem(k, v); }, removeItem: k => { seen.push('-' + k); real.removeItem(k); } };
+  assert.equal(safeStorage(() => watched).durable, true);
+  assert.equal(seen.length, 2, 'one throwaway key written and removed');
+  assert.equal(seen[1], '-' + seen[0]);
+  assert.notEqual(seen[0], 'backgammon.v1');
+  assert.notEqual(seen[0], 'backgammon.score.v1');
+  assert.equal(real.getItem(seen[0]), null);
+  assert.equal(real.getItem('durable'), null);
+});
+
+test('storage that reads but refuses writes is not durable; what it holds is still read', () => {
+  const real = store();
+  real.setItem('backgammon.score.v1', '{"you":2,"ai":5}');
+  const readOnly = { getItem: k => real.getItem(k), setItem() { throw new Error('QuotaExceededError'); }, removeItem: k => real.removeItem(k) };
+  const s = safeStorage(() => readOnly);
+  assert.equal(s.durable, false);
+  assert.deepEqual(loadScore(s), { you: 2, ai: 5 }, 'an earlier save is not hidden');
+  assert.throws(() => s.setItem('k', 'v'), 'a write still fails, for the caller to see');
+  assert.equal(saveScore(s, { you: 9, ai: 9 }), false, 'the score says it was not kept');
+  assert.equal(s.durable, false);
+});
+
+test('storage in memory is never durable; blocked storage is in memory', () => {
+  for (const get of [() => { throw new Error('SecurityError'); }, () => undefined, () => ({ getItem() { throw new Error('blocked'); }, setItem() {}, removeItem() {} })]) {
+    const s = safeStorage(get);
+    assert.equal(s.durable, false);
+    s.setItem('k', 'v');
+    assert.equal(s.getItem('k'), 'v');
+    assert.equal(s.durable, false, 'a write that only reaches memory does not make it durable');
+    assert.equal(saveScore(s, { you: 1, ai: 0 }), true);
+  }
+});
+
+test('durable follows the last write: a write that fails later, and one that works again', () => {
+  const real = store();
+  let full = false;
+  const s = safeStorage(() => ({ getItem: k => real.getItem(k), setItem: (k, v) => { if (full) throw new Error('QuotaExceededError'); real.setItem(k, v); }, removeItem: k => real.removeItem(k) }));
+  assert.equal(s.durable, true);
+  full = true;
+  assert.throws(() => s.setItem('backgammon.v1', 'x'));
+  assert.equal(s.durable, false);
+  assert.equal(saveScore(s, { you: 1, ai: 0 }), false);
+  full = false;
+  assert.equal(saveScore(s, { you: 1, ai: 0 }), true);
+  assert.equal(s.durable, true);
+  assert.deepEqual(loadScore(s), { you: 1, ai: 0 });
+  assert.equal(resetScore(s), true);
+  assert.equal(resetScore({ removeItem() { throw new Error('blocked'); } }), false);
 });
 
 test('settings saved before feel pass 1 start with "Roll for me" off, once', () => {

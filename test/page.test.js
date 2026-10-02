@@ -111,3 +111,13 @@ test('page: the Learn text says what the page does about the cube in the middle,
 test('page: the cube on the board is given its label by the page', () => {
   assert.ok(app.includes('cubeLabel('), 'app.js labels the cube (access.js cubeLabel)');
 });
+
+test('page: a game that is not being saved says so, in one line by Save game', () => {
+  const at = html.indexOf('id="saveNote"');
+  assert.ok(at > html.indexOf('id="btnImport"') && at < html.indexOf('</section>', html.indexOf('id="btnExport"')), 'the line is with the Save game and Load game buttons');
+  assert.ok(/<small[^>]*id="saveNote"[^>]*\shidden>/.test(html), 'hidden until there is something to say');
+  const said = app.split('Your game is not being saved in this browser. Use Save game to keep it.').length - 1;
+  assert.equal(said, 1, 'the sentence, once in the code');
+  assert.ok(!app.includes('catch { /* storage full */ }'), 'a failed write is not swallowed');
+  assert.ok(/get storage\(\) \{ return storage; \}/.test(app), 'gammon.storage, for a test to make a write fail');
+});
