@@ -2,11 +2,11 @@
 //
 // Each effect is a ZZFXSound, built once here at startup and played directly.
 // To tweak one, design it at https://killedbyapixel.github.io/ZzFX/ and paste
-// the array in. From the console: reversi.sounds.disc = new reversi.ZZFXSound([...])
+// the array in. From the console: gammon.sounds.dice = new gammon.ZZFXSound([...])
 import { ZZFX, ZZFXSound } from './zzfx.js';
 
 export const SOUNDS = {
-  // A disc placed on the board: short click.
+  // A checker put down on a point: short click.
   disc:    new ZZFXSound([,.2,,,,.03,4,1.4,,,,,,,,,,,,,3e3]),
   // One disc turning over; played once per flipped disc, staggered like a ripple.
   flip:    new ZZFXSound([.7,.3,2800,,.01,.01,4,1.5,,,,,,,,,,.6,,,5e3]),
@@ -16,18 +16,17 @@ export const SOUNDS = {
   illegal: new ZZFXSound([.8,.3,340,.01,,.02,,.8,-10,,,,,1,,,,.5,.02]),
   // Take back: quick falling blip.
   undo:    new ZZFXSound([.5,,660,,,,1,,20]),
-  // A corner taken: a bright ping.
+  // A checker hit and sent to the bar: a bright ping.
   corner:  new ZZFXSound([.5,,29,.03,,.08,,,27,73,,,,,1.5]),
+  // The dice thrown: a short rattle.
+  dice:    new ZZFXSound([.6,.3,900,,.02,.05,4,2.2,,,,,.03,1.6,,,,.5,.03]),
   // Game over, you won: rising chime.
   win:     new ZZFXSound([,,,.01,,.9,,2,,-40,40,,.1]),
   // Game over, you lost (or a draw): gentle falling tone.
   lose:    new ZZFXSound([,,520,.01,,.9,,2,,40,-40,,.1]),
 };
 
-// Delay between flips when several discs turn at once, and the most heard.
-const FLIP_STAGGER_MS = 40;
-const FLIP_MAX = 8;
-// The opponent's discs play slightly lower so you can hear whose move it was.
+// The opponent's checkers play slightly lower so you can hear whose move it was.
 const OPPONENT_PITCH = 0.85;
 
 let enabled = true;
@@ -50,13 +49,9 @@ export function playSound(name, pitch = 1) {
   try { sound.play(1, pitch); } catch { /* audio unavailable */ }
 }
 
-// A disc goes down; the flipped discs tick over after it, rising in pitch.
-export function discSound(flips = 0, opponent = false, corner = false) {
-  const pitch = opponent ? OPPONENT_PITCH : 1;
-  playSound(corner ? 'corner' : 'disc', pitch);
-  for (let i = 0; i < Math.min(flips, FLIP_MAX); i++) {
-    setTimeout(() => playSound('flip', pitch * (1 + i * 0.06)), 110 + i * FLIP_STAGGER_MS);
-  }
+// A checker lands: Reversiology's disc click, or its corner ping when it hits a blot.
+export function checkerSound(hit = false, opponent = false) {
+  playSound(hit ? 'corner' : 'disc', opponent ? OPPONENT_PITCH : 1);
 }
 
 export { ZZFXSound };

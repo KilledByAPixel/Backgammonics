@@ -175,9 +175,10 @@ export class Game {
   // ------------------------------------------------------------------ text
 
   // One decision per line: "63: 24/18 13/10" (a roll and its play; "63:" if not
-  // played yet; "63: no play"), "Double", "Take", "Pass", "Resign 1". A variation
-  // is a block "(" ... ")" after the line it replaces, starting with the
-  // decision that differs; its closing bracket is on a line of its own.
+  // played yet; "63: no play"; "63: Resign 1" when the mover gave up with the
+  // roll unplayed), "Double", "Take", "Pass", "Resign 1". A variation is a block
+  // "(" ... ")" after the line it replaces, starting with the decision that
+  // differs; its closing bracket is on a line of its own.
   toText() {
     // The ways to go on from a node, as units: a roll with each of its plays
     // (or alone, if not played), or a single node.
@@ -191,7 +192,7 @@ export class Game {
     };
     const lineOf = u => {
       const n = u[0];
-      if (n.kind === 'roll') return `${n.dice[0]}${n.dice[1]}:${u[1] ? ' ' + formatPlay(u[1].steps) : ''}`;
+      if (n.kind === 'roll') return `${n.dice[0]}${n.dice[1]}:${!u[1] ? '' : u[1].kind === 'resign' ? ` Resign ${u[1].side}` : ' ' + formatPlay(u[1].steps)}`;
       return { double: 'Double', take: 'Take', pass: 'Pass', resign: `Resign ${n.side}` }[n.kind];
     };
     const walk = (node, lines) => {
@@ -247,7 +248,9 @@ export class Game {
         const dice = [+m[1], +m[2]];
         if (start.phase === 'opening' && dice[0] === dice[1]) fail('the opening roll can\'t be a double', line);
         if (!game.roll(dice)) fail('that roll doesn\'t belong here', line);
-        if (m[3]) {
+        const gaveUp = /^resign\s+([12])$/i.exec(m[3]);
+        if (gaveUp) game.resign(+gaveUp[1]);
+        else if (m[3]) {
           const p = parsePlay(m[3], game.current.pos, dice);
           if (!p || !game.play(p.steps)) fail(`"${clip(m[3])}" isn't a legal play with ${m[1]}${m[2]}`, line);
         }

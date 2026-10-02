@@ -102,3 +102,20 @@ test('variations nest and keep alternative plays of the same roll', () => {
   assert.ok(/^\(/m.test(text));
   assert.equal(Game.fromText(text).toText(), text);
 });
+
+test('resigning after the roll is saved on the roll\'s line', () => {
+  const g = new Game({ cube: false });
+  g.roll([6, 3]);
+  const roll = g.current;
+  g.play(legalPlays(roll.pos, roll.dice)[0].steps);
+  g.goTo(roll);
+  g.resign(1);
+  const text = g.toText();
+  assert.ok(text.split('\n').includes('(63: Resign 1'), text);
+  const back = Game.fromText(text);
+  assert.equal(back.toText(), text);
+  const kinds = back.root.children[0].children.map(c => c.kind);
+  assert.deepEqual(kinds, ['play', 'resign'], 'in the order they were made');
+  assert.deepEqual(back.result(back.root.children[0].children[1]), g.result(g.current));
+  assert.throws(() => Game.fromText('backgammon 1 cube off\n63: Resign 3\n'), /isn't a legal play/);
+});

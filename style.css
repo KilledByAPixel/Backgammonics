@@ -58,7 +58,7 @@ kbd {
 .side { grid-area: side; align-self: start; }
 .more {
   grid-area: more; align-self: start; justify-self: center;
-  width: 100%; max-width: max(min(100%, calc(100vh - 170px)), 720px);
+  width: 100%; max-width: max(min(100%, calc((100vh - 210px) * 1.3)), 720px);
   display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; align-items: start;
 }
 .more .credits { grid-column: 1 / -1; }
@@ -70,7 +70,7 @@ kbd {
 /* ---------------------------------------------------------------- board column */
 .board-col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .topbar {
-  width: 100%; max-width: min(100%, calc(100vh - 170px)); min-width: min(100%, 420px);
+  width: 100%; max-width: var(--board-w); min-width: min(100%, 420px);
   display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; flex-wrap: wrap;
 }
 .brand { font-weight: 750; font-size: 20px; letter-spacing: .2px; white-space: nowrap; }
@@ -87,15 +87,18 @@ kbd {
 .player .mob::before { content: "·"; margin-right: 6px; }
 .player.thinking .pname::after { content: " …"; animation: blink 1s infinite; }
 @keyframes blink { 50% { opacity: .2; } }
-.disc-icon { width: 16px; height: 16px; border-radius: 50%; display: inline-block; flex: none; }
-.disc-icon.black { background: radial-gradient(circle at 35% 30%, #666, #000 70%); }
-.disc-icon.white { background: radial-gradient(circle at 35% 30%, #fff, #bbb 90%); box-shadow: inset 0 0 0 1px #aaa; }
+.player.session { font-weight: 650; font-variant-numeric: tabular-nums; }
+.chk-icon { width: 16px; height: 16px; border-radius: 50%; display: inline-block; flex: none; }
+.chk-icon.dark { background: radial-gradient(circle at 35% 30%, #666, #000 70%); }
+.chk-icon.light { background: radial-gradient(circle at 35% 30%, #fff, #bbb 90%); box-shadow: inset 0 0 0 1px #aaa; }
 
+/* The board is 13 wide to 10 high (src/view.js): as wide as fits with the controls below it on screen. */
+.board-col { --board-w: min(100%, calc((100vh - 210px) * 1.3)); }
 .board-wrap {
   width: 100%;
-  max-width: min(100%, calc(100vh - 170px));
+  max-width: var(--board-w);
   min-width: min(100%, 420px);
-  aspect-ratio: 1;
+  aspect-ratio: 13 / 10;
   touch-action: manipulation;
 }
 .board-svg { width: 100%; height: 100%; display: block; border-radius: 12px; box-shadow: 0 10px 30px rgba(10, 40, 20, .3); cursor: pointer; user-select: none; }
@@ -119,12 +122,16 @@ kbd {
 
 .message {
   /* Two full lines of text (1.45 line height) plus the padding, so a message of up to two lines never moves the controls below. */
-  min-height: calc(2.9em + 8px); width: 100%; max-width: min(100%, calc(100vh - 170px));
+  min-height: calc(2.9em + 8px); width: 100%; max-width: var(--board-w);
   padding: 8px 4px 0; text-align: center; color: var(--muted);
 }
 .message.bad { color: var(--warn); font-weight: 600; }
 
-.controls, .nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 6px; }
+.controls, .nav { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 6px; }
+/* Study mode: the dice set by hand, a row of six for each die. */
+.dice-pick { display: inline-grid; grid-template-columns: repeat(6, auto); gap: 2px; }
+.dice-pick[hidden] { display: none; }
+.dice-pick button { padding: 1px 7px; font-size: 13px; border-radius: 6px; font-variant-numeric: tabular-nums; }
 button {
   background: var(--btn); border: 1px solid var(--line); border-radius: 9px; padding: 7px 12px; cursor: pointer;
   transition: background .12s;
@@ -137,7 +144,7 @@ button.on { background: #fff3c4; border-color: #e2c35a; color: #3b2f00; }
 button.pass-btn { display: none; }
 .nav { align-items: center; }
 .nav button { min-width: 42px; }
-.move-label { min-width: 170px; text-align: center; font-variant-numeric: tabular-nums; }
+.move-label { min-width: 250px; text-align: center; font-variant-numeric: tabular-nums; }
 /* Phones: the row spans the board and the label gives way, rather than wrapping (it needs 362px). */
 @media (max-width: 480px) {
   .nav { align-self: stretch; flex-wrap: nowrap; }

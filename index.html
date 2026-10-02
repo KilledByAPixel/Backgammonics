@@ -7,7 +7,7 @@
 <meta name="description" content="Learn Backgammon by playing. An opponent from beginner to superhuman, with a coach that grades and explains every move.">
 <meta name="theme-color" content="#1f7a4d">
 
-<!-- Social sharing (Open Graph is used by Facebook, Discord, Slack, LinkedIn…; Twitter reads its own tags first) -->
+<!-- Social sharing (Open Graph is used by Facebook, Slack, LinkedIn…; Twitter reads its own tags first) -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Backgammon">
 <meta property="og:title" content="Backgammon · Learn Backgammon with a coach that explains every move">
@@ -29,12 +29,13 @@
     <header class="topbar">
       <div class="brand"><img class="logo" src="icon-192.png" alt="" width="28" height="28">Backgammon</div>
       <div class="players">
-        <div class="player" id="pBlack" title="Discs on the board, and legal moves">
-          <span class="disc-icon black"></span><span class="pname">Black</span><span class="count">2</span><span class="mob" title="Legal moves (mobility)" hidden></span>
+        <div class="player" id="p1" title="Pip count, and checkers borne off">
+          <span class="chk-icon light"></span><span class="pname">Light</span><span class="count">167</span><span class="mob">0 off</span>
         </div>
-        <div class="player" id="pWhite" title="Discs on the board, and legal moves">
-          <span class="disc-icon white"></span><span class="pname">White</span><span class="count">2</span><span class="mob" title="Legal moves (mobility)" hidden></span>
+        <div class="player" id="p2" title="Pip count, and checkers borne off">
+          <span class="chk-icon dark"></span><span class="pname">Dark</span><span class="count">167</span><span class="mob">0 off</span>
         </div>
+        <div class="player session" id="score" title="Points won in the games against the AI" hidden></div>
       </div>
     </header>
 
@@ -44,12 +45,19 @@
     <div id="announcer" class="sr-only" aria-live="polite"></div>
 
     <div class="controls">
-      <button id="btnUndo" title="Take back your last move (U)">↶ Take back</button>
-      <button id="btnHint" title="Show the coach's best moves (H)">💡 Hint</button>
-      <button id="btnThreat" title="What would the opponent play if it were their move? (O)">👁 Their idea</button>
-      <button id="btnAI" title="Play the coach's best move for the side to move (full strength, whatever the AI level)">🤖 AI move</button>
+      <button id="btnRoll" class="primary" title="Roll the dice (Space)">🎲 Roll</button>
+      <span id="dicePick" class="dice-pick" title="Or set the dice by hand: pick one of each. At the start the first is Light's die." hidden></span>
+      <!-- Double: enabled by Task 21 (the doubling cube). -->
+      <button id="btnDouble" title="Offer to double the stakes" hidden disabled>Double</button>
+      <button id="btnDone" class="primary" title="Finish your turn (Enter)">✓ Done</button>
+      <button id="btnUndoStep" title="Put back the last checker you moved (Backspace)">Undo move</button>
+      <button id="btnUndo" title="Go back to your last decision, with the same dice (U)">↶ Take back</button>
+      <!-- Hint and Their idea: enabled by Task 20 (the coach's hints). -->
+      <button id="btnHint" title="Show the coach's best plays (H)" disabled>💡 Hint</button>
+      <button id="btnThreat" title="What would the opponent play if it were their turn? (O)" disabled>👁 Their idea</button>
+      <button id="btnAI" title="Let the AI roll and play for the side to move">🤖 AI move</button>
       <button id="btnResign">Resign</button>
-      <button id="btnNew" class="primary">New game</button>
+      <button id="btnNew">New game</button>
     </div>
 
     <div class="nav">
@@ -64,16 +72,15 @@
 
   <aside class="side">
     <section id="scorePanel" class="card score-panel" hidden></section>
-    <section id="puzzlePanel" class="card puzzle-panel" hidden></section>
-
     <section class="card coach">
       <h2>Coach <span id="coachStatus" class="muted small"></span></h2>
-      <div class="winbar" title="Chance of winning, according to the coach">
+      <!-- The win chance bar and the coach's comments are filled in by the coach tasks (Milestone 3). -->
+      <div class="winbar" title="Chance of winning, according to the coach" hidden>
         <div class="winbar-b" id="winB"></div>
-        <span id="winLabelB" class="wl wl-b">Black</span>
-        <span id="winLabelW" class="wl wl-w">White</span>
+        <span id="winLabelB" class="wl wl-b"></span>
+        <span id="winLabelW" class="wl wl-w"></span>
       </div>
-      <div id="scoreEst" class="score-est">&nbsp;</div>
+      <p id="coachNote" class="muted" hidden></p>
       <div id="feedback" class="feedback"></div>
       <ul id="warnings" class="warnings"></ul>
       <div id="threatBox" class="threat-box" hidden></div>
@@ -83,8 +90,7 @@
       <h2>Game graph <span class="muted small">click to jump</span></h2>
       <div id="graph" class="graph"></div>
       <div class="legend">
-        <span><i class="lg-wr"></i>Black win %</span>
-        <span><i class="lg-score"></i>Disc lead</span>
+        <span><i class="lg-wr"></i>Win chance</span>
         <span><i class="lg-dot" style="background:#e07b2c"></i>Mistake</span>
       </div>
       <div id="review" class="review"></div>
@@ -102,19 +108,8 @@
       <h2>Settings</h2>
       <div class="settings">
         <label>AI strength <select id="optLevel"></select></label>
-        <label>Coach depth
-          <select id="optCoach">
-            <option value="quick">Quick</option>
-            <option value="normal">Normal</option>
-            <option value="deep">Deep (slower)</option>
-          </select>
-        </label>
-        <small class="muted help">How far ahead the coach reads, and from how many empty squares it plays the ending out exactly (16, 18 or 20).</small>
-        <label>Coach explains for <select id="optCoachFor"></select></label>
-        <small class="muted help">Changes what the coach says, not how the AI plays.</small>
-        <label class="inline"><input type="checkbox" id="optGradeAI"> Grade AI moves</label>
-        <label class="inline"><input type="checkbox" id="optFindYourself"> Find better moves yourself</label>
-        <small class="muted help">After a mistake the coach keeps its move to itself: try again, or ask for the answer.</small>
+        <label class="inline"><input type="checkbox" id="optAutoRoll"> Roll for me</label>
+        <small class="muted help">Your dice roll by themselves when there is nothing to decide before the roll.</small>
         <label class="inline"><input type="checkbox" id="optLadder"> Change AI strength after each game</label>
         <small class="muted help">Win and the next game is a level up; lose and it's a level down.</small>
         <label class="inline"><input type="checkbox" id="optSound"> Sound</label>
@@ -124,6 +119,7 @@
           <button id="btnExport">Save game</button>
           <button id="btnImport">Load game</button>
           <input type="file" id="fileInput" accept=".txt,text/plain" hidden>
+          <button id="btnResetScore" title="Set the score of your games against the AI back to 0 to 0">Reset score</button>
         </div>
       </div>
     </section>
@@ -142,14 +138,19 @@
     <fieldset>
       <legend>You play</legend>
       <div class="seg">
-        <label><input type="radio" name="color" value="1"><span>⚫ Black (first)</span></label>
-        <label><input type="radio" name="color" value="2"><span>⚪ White</span></label>
+        <label><input type="radio" name="color" value="1"><span>Light</span></label>
+        <label><input type="radio" name="color" value="2"><span>Dark</span></label>
         <label><input type="radio" name="color" value="0"><span>Both (study)</span></label>
       </div>
+      <p class="muted small">The first roll decides who starts.</p>
     </fieldset>
     <fieldset>
       <legend>Opponent strength</legend>
       <div id="levelList" class="levels"></div>
+    </fieldset>
+    <fieldset>
+      <!-- The setting is kept; Task 21 (the doubling cube) makes games use it. -->
+      <label class="inline"><input type="checkbox" name="cube"> Doubling cube <span class="muted small">(not in play yet)</span></label>
     </fieldset>
     <menu>
       <button value="cancel" formnovalidate>Cancel</button>
