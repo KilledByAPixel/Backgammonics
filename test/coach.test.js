@@ -1,0 +1,96 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { GRADES, classify, annotate, gradePlay, luckOf, luckLabel, hintList, stakeLine, keyMoments, totals, gradesNode } from '../src/coach.js';
+
+// A play's `out` is the five outputs for the mover after the play, so its first number is the mover's win chance.
+const play = (key, equity, win, plies = 2) => ({ key, steps: [{ from: 7, to: 4, die: 3 }], text: key, equity, cubeless: equity, out: [win, 0, 0, 0, 0], plies });
+const before = () => annotate({ kind: 'plays', turn: 1, dice: [3, 1], plies: 2, plays: [
+  play('a', 0.20, 0.60), play('b', 0.19, 0.598), play('c', 0.16, 0.58), play('d', 0.12, 0.56), play('e', 0.02, 0.50), play('f', -0.30, 0.34),
+] });
+
+test('grade thresholds', () => {
+  assert.deepEqual([0, 0.02, 0.021, 0.05, 0.051, 0.10, 0.101].map(l => classify(l, 0)), ['best', 'good', 'inaccuracy', 'inaccuracy', 'mistake', 'mistake', 'blunder']);
+  assert.equal(classify(0.03, 0.12), 'mistake', 'giving up 12 points of winning chance is never small');
+  assert.equal(Object.keys(GRADES).join(), 'best,good,inaccuracy,mistake,blunder');
+});
+
+test('a play is graded against the best', () => {
+  const b = before();
+  assert.equal(gradePlay(b, 'a').grade, 'best');
+  assert.equal(gradePlay(b, 'b').grade, 'good');
+  assert.equal(gradePlay(b, 'c').grade, 'inaccuracy');
+  const d = gradePlay(b, 'd');
+  assert.equal(d.grade, 'mistake');
+  assert.ok(Math.abs(d.loss - 0.08) < 1e-9 && Math.abs(d.wrLoss - 0.04) < 1e-9);
+  assert.equal(d.best.text, 'a');
+  assert.equal(gradePlay(b, 'f').grade, 'blunder');
+  assert.equal(gradePlay(b, 'zzz'), null);
+});
+
+test('annotate gives the mover\'s win chance and side 1\'s', () => {
+  const b = before();
+  assert.equal(b.plays[0].win, 0.60);
+  assert.equal(b.side1Win, 0.60);
+  const two = annotate({ kind: 'plays', turn: 2, dice: [3, 1], plies: 0, plays: [play('a', 0.2, 0.6), play('b', 0.1, 0.55)] });
+  assert.ok(Math.abs(two.side1Win - 0.4) < 1e-9);
+  assert.ok(Math.abs(annotate({ kind: 'preroll', turn: 2, out: [0.7, 0, 0, 0, 0] }).side1Win - 0.3) < 1e-9);
+});
+
+test('forced plays and unread plays are not graded', () => {
+  const one = annotate({ kind: 'plays', turn: 1, dice: [6, 6], plies: 2, plays: [play('only', -0.4, 0.3)] });
+  assert.equal(gradePlay(one, 'only'), null);
+  const b = before();
+  b.plays[4].plies = 0;                       // filtered out before the deep read
+  assert.equal(gradePlay(b, 'e').grade, 'blunder', 'a play too poor to read deeply is still graded, by its shallow equity');
+  const fb = before();
+  fb.fallback = true;
+  assert.equal(gradePlay(fb, 'a'), null, 'the pip-count fallback is never graded');
+});
+
+test('luck is the roll against the average roll', () => {
+  const rolls = [];
+  for (let d1 = 1; d1 <= 6; d1++) for (let d2 = 1; d2 <= d1; d2++) rolls.push({ d1, d2, weight: d1 === d2 ? 1 : 2, equity: d1 === d2 ? 0.5 : 0 });
+  const pre = { kind: 'preroll', rolls };
+  const mean = 6 * 0.5 / 36;
+  assert.ok(Math.abs(luckOf(pre, [4, 4]) - (0.5 - mean)) < 1e-9);
+  assert.ok(Math.abs(luckOf(pre, [2, 5]) - (0 - mean)) < 1e-9, 'dice in either order');
+  assert.deepEqual([0.4, 0.2, 0.05, -0.2, -0.5].map(luckLabel), ['very lucky', 'lucky', '', 'unlucky', 'very unlucky']);
+});
+
+test('hints list the plays worth considering', () => {
+  // losses from the best (0.20): a 0, b 0.01, c 0.04, d 0.08, e 0.18 (out of range)
+  const h = hintList(before());
+  assert.deepEqual(h.map(x => x.text), ['a', 'b', 'c', 'd']);
+  assert.equal(h[0].label, 'best');
+  assert.equal(h[2].label, '−0.040');
+  assert.equal(h[0].sub, '60%');
+  assert.equal(h[0].color, GRADES.best.color);
+  assert.equal(h[2].color, GRADES.inaccuracy.color);
+});
+
+test('the stake line', () => {
+  assert.equal(stakeLine({ turn: 1, equity: 0.21 }, { value: 2 }, s => s === 1 ? 'You' : 'AI'), 'You +0.42 of 2');
+  assert.equal(stakeLine({ turn: 2, equity: 0.5 }, { value: 1 }, s => s === 1 ? 'You' : 'AI'), 'AI +0.50 of 1');
+  assert.equal(stakeLine({ turn: 1, equity: -0.5 }, { value: 1 }, s => s === 1 ? 'You' : 'AI'), 'AI +0.50 of 1');
+  assert.equal(stakeLine({ turn: 1, equity: 0.004 }, { value: 4 }, () => 'You'), 'Even');
+});
+
+test('which nodes are graded', () => {
+  const n = (kind, side, extra) => ({ kind, side, ...extra });
+  assert.equal(gradesNode(n('play', 1), 1, false), true);
+  assert.equal(gradesNode(n('play', 2), 1, false), false);
+  assert.equal(gradesNode(n('play', 2), 1, true), true);
+  assert.equal(gradesNode(n('take', 2), 0, false), true, 'study grades both');
+  assert.equal(gradesNode(n('roll', 1), 1, false), false);
+  assert.equal(gradesNode(n('roll', 1, { couldDouble: true }), 1, false), true);
+  assert.equal(gradesNode(n('resign', 1), 1, true), false);
+  assert.equal(gradesNode(n('root', 0), 0, true), false);
+});
+
+test('key moments and totals', () => {
+  const node = (side, loss, grade, luck = 0, kind = 'play') => ({ kind, side, luck, grade: loss == null ? null : { loss, grade } });
+  const line = [node(1, 0.02, 'good'), node(2, 0.3, 'blunder'), node(1, 0.12, 'blunder'), node(1, 0.06, 'mistake'), node(1, 0.2, 'blunder'), node(1, 0.09, 'mistake'), node(1, null, null, 0.3, 'roll')];
+  assert.deepEqual(keyMoments(line, 1).map(n => n.grade.loss), [0.12, 0.2, 0.09]);
+  const t = totals(line, 1);
+  assert.ok(Math.abs(t.errors - 0.49) < 1e-9 && Math.abs(t.luck - 0.3) < 1e-9 && t.decisions === 5);
+});

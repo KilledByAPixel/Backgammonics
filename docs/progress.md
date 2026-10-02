@@ -231,3 +231,9 @@ where the time of the 2-ply rankings goes (evaluations counted; the parts of one
   7. **pass** — reload with one checker moved (24/23 of 1-6): same position id, dice and step list; Undo move still took the checker back.
   Not checked by eye: screenshots time out in the hidden pane. Layout was measured instead at 1280 x 900 (board 827 x 636, controls and navigation above the fold) and 390 x 800 (board 358 x 276, no sideways scroll).
 - Left for later tasks or the view: the AI's dice are not kept on the board after its play (the view draws dice on the half of the side to move, which by then is the player's); the last play's arrows and the move label show it instead. No dragging of checkers (the view has clicks only).
+
+## Task 17: grades, luck, hints and key moments
+- `src/coach.js` (pure): `GRADES`, `classify`, `annotate`, `gradePlay`, `gradesNode`, `luckOf`, `luckLabel`, `hintList`, `stakeLine`, `keyMoments`, `totals`. Grades are in equity lost on `equity`; a play left at a lower ply is graded by the equity it has; forced plays (fewer than two plays), unknown keys and `fallback` results give null.
+- Deviation: the engine's play `out` is the MOVER's view after the play (`invert` in `Engine.score`), so a play's `win` is `out[0]`, not `1 - out[0]`. The brief's test helper built `out: [1 - win, ...]`; changed to `[win, ...]`. Also added tests for annotate, fallback, gradesNode and a negative stake.
+- Stake line says "Even" when |equity| < 0.005 (cube 1), judged before the cube multiplies it.
+- Tests: full suite passes (see commit); 9 in `test/coach.test.js`.
