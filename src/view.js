@@ -109,7 +109,7 @@ export class BoardView {
     this.onPoint = onPoint; this.onHover = onHover; this.onCursor = onCursor;
     this.bottom = 0;                  // set by the first render
     this.cursor = null; this.focused = false; this.hoverSlot = null;
-    this.state = null; this.checkerKey = null; this.lastAnim = null;
+    this.state = null; this.checkerKey = null;
 
     const defs = mk('defs');
     for (const side of [1, 2]) {
@@ -167,7 +167,7 @@ export class BoardView {
       if (this.cursor === null) this.cursor = slotOf(this.bottom || 1, 5);
       this.moveCursor({ dx: 0, dy: 0 });
     });
-    this.svg.addEventListener('blur', () => { this.focused = false; this.drawCursor(); this.onHover(null); });
+    this.svg.addEventListener('blur', () => { this.focused = false; this.hoverSlot = null; this.drawCursor(); this.onHover(null); });
     this.svg.addEventListener('keydown', e => {
       const d = { ArrowLeft: { dx: -1, dy: 0 }, ArrowRight: { dx: 1, dy: 0 }, ArrowUp: { dx: 0, dy: -1 }, ArrowDown: { dx: 0, dy: 1 } }[e.key];
       if (d) this.moveCursor(d);
@@ -233,7 +233,11 @@ export class BoardView {
   //   last,                      [{ fromSlot, toSlot, side }] arrows
   //   numbers, pips,             booleans: point numbers (the mover's numbering) and pip counts
   //   animate,                   { steps, side } | null: steps as board.js makes them (from, to, hit) in the mover's own numbering
-  //   cursor }                   a slot to put the keyboard cursor on, or null
+  //   cursor,                    a slot to put the keyboard cursor on; null clears it, undefined leaves it
+  //   diceSide }                optional 1 or 2: draw the dice on that side's half instead of pos.turn's (the AI's dice stay up)
+  // render is idempotent: the checkers are rebuilt, and a move animated, only when the position, the
+  // orientation or the animate value (compared by content, not identity) changes. So the page may build
+  // a fresh equal animate object on every render; the same steps on a different position do play again.
   // With animate null the final position is drawn at once; with it, each moved
   // checker is placed at its start and a CSS transition carries it to where
   // the DOM already says it ends.
@@ -241,16 +245,16 @@ export class BoardView {
     this.state = s;
     const bottom = s.bottom || 1;
     if (bottom !== this.bottom) this.buildHits(bottom);
-    if (s.cursor != null) this.cursor = s.cursor;
+    if (s.cursor !== undefined) this.cursor = s.cursor;
     const pos = s.pos;
     this.drawNumbers(s, bottom);
     this.drawPips(s, bottom);
 
     // Checkers are rebuilt only when the position, the orientation or the
     // animation changes, so a hover redraw doesn't restart a move in progress.
-    const key = `${bottom}|${pos.pts[1].join()}|${pos.pts[2].join()}`;
-    if (key !== this.checkerKey || s.animate !== this.lastAnim) {
-      this.checkerKey = key; this.lastAnim = s.animate;
+    const key = `${bottom}|${pos.pts[1].join()}|${pos.pts[2].join()}|${s.animate ? JSON.stringify(s.animate) : ''}`;
+    if (key !== this.checkerKey) {
+      this.checkerKey = key;
       this.drawCheckers(s, bottom);
     }
     this.drawGhosts(s, bottom);
@@ -400,7 +404,7 @@ export class BoardView {
     const l = this.layers.dice;
     if (!s.dice) { l.replaceChildren(); return; }
     const [a, b] = s.dice, shown = a === b ? [a, a, a, a] : [a, b];
-    const cx = HALF_X[s.pos.turn === bottom ? 1 : 0], gap = 86;
+    const cx = HALF_X[(s.diceSide || s.pos.turn) === bottom ? 1 : 0], gap = 86;
     l.replaceChildren(...shown.map((v, i) => {
       const used = !!(s.used && s.used[i]);
       const g = mk('g', { class: used ? 'die used' : 'die', 'data-value': v, transform: `translate(${cx + (i - (shown.length - 1) / 2) * gap} ${MID})` },

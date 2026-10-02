@@ -255,3 +255,40 @@ test('an aria label can be set', () => {
   view.setLabel('Your move');
   assert.equal(root.kids[0].attrs['aria-label'], 'Your move');
 });
+
+test('animation is keyed by value: an equal new animate object does not restart, a different position does', () => {
+  const { root, view } = mount();
+  const before = Position.start(1);
+  const after = before.clone(); after.pts[1][12]--; after.pts[1][5]++;
+  const steps = [{ from: 12, to: 7, die: 5, hit: false }, { from: 7, to: 5, die: 2, hit: false }];
+  view.render({ ...base(after), animate: { steps: steps.map(s => ({ ...s })), side: 1 } });
+  const kept = layer(root, 'checkers').kids[0];
+  view.render({ ...base(after), animate: { steps: steps.map(s => ({ ...s })), side: 1 }, targets: [3] });
+  assert.equal(layer(root, 'checkers').kids[0], kept, 'equal animate, fresh object: not rebuilt');
+  const other = after.clone(); other.pts[1][7]--; other.pts[1][4]++;
+  view.render({ ...base(other), animate: { steps, side: 1 } });
+  assert.notEqual(layer(root, 'checkers').kids[0], kept, 'same steps, different position: rebuilt');
+  view.render({ ...base(other), animate: null });
+  assert.ok(find(root, 'checker').every(e => e.style.transition === undefined), 'animate null redraws the final position plainly');
+});
+
+test('dice can stay on the side that rolled; the cursor can be cleared; blur forgets the hover', () => {
+  const { root, view, hovers } = mount();
+  const p = Position.start(2);                       // side 2 to move, side 1 at the bottom
+  const x = () => +/translate\((\d+)/.exec(find(root, 'die')[0].attrs.transform)[1];
+  view.render({ ...base(p), dice: [5, 2] });
+  assert.ok(x() < 650, 'default: the mover is the top side, left half');
+  view.render({ ...base(p), dice: [5, 2], diceSide: 1 });
+  assert.ok(x() > 650, 'diceSide 1: the bottom side\'s half');
+  view.render({ ...base(p), dice: [5, 2], diceSide: 2 });
+  assert.ok(x() < 650);
+  view.render({ ...base(p), cursor: 7 });
+  assert.equal(view.cursor, 7);
+  view.render({ ...base(p), cursor: null });
+  assert.equal(view.cursor, null);
+  const svg = root.kids[0];
+  svg.on.pointermove({ target: find(root, 'hit')[0] });
+  svg.on.blur();
+  svg.on.pointermove({ target: find(root, 'hit')[0] });
+  assert.equal(hovers.filter(h => h === 0).length, 2, 'the same slot reports again after a blur');
+});
