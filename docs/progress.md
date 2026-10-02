@@ -192,3 +192,9 @@ where the time of the 2-ply rankings goes (evaluations counted; the parts of one
 - 2-ply ranking of a roll, 30 fixture jobs, one worker: median 627 ms, worst 3282 ms (limit: median 1.5 s): pass. Pool of three: median 847 ms per job, 12.6 s wall for 30 jobs against 28.5 s on one worker.
 - Pre-roll cubeful read at 2-ply: median 154 ms, worst 626 ms. Worker cold start 188 ms. First two-sided bearoff solve 2.0 s, then 2 ms. 0-ply ranking median 1.8 ms.
 - No speed fallback applied; plain JavaScript stays. Coach depths: Quick 0-ply, Normal 2-ply, Deep 2-ply wide.
+
+## Tasks 12 and 13: game record, session score, saving and loading
+- `src/game.js`: `GameNode`/`Game` tree of decisions (roll, play, double, take, pass, resign) with take-back helper `decisionBefore`, `result()` (gammon/backgammon, cube, pass, resign), and `toText()`/`Game.fromText()` (format version 1: header, one decision per line, variations as `(` ... `)` blocks, closing bracket on its own line). `src/session.js`: running score under `backgammon.score.v1`.
+- Tests: 103 of 103 pass in the full suite (22 new: 12 game, 3 session, 7 game text).
+- Deviations from the brief's tests: (1) "take-back keeps the dice" needed a `g.undo()` before replaying the same play (play() is only valid at the roll); (2) in "a roll that can't be played" `decisionBefore(…, 2)` is the earlier cube decision (cube on and centred, side 2 to roll), not null; the null case is asserted with the cube off. Both derived from the rules, see the task report.
+- Both tasks' code landed in game.js before the split into two commits, so the first commit already contains the text code.
