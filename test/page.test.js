@@ -78,6 +78,9 @@ test('page: the footer credits GNU Backgammon and links the licence', () => {
   assert.ok(footer.includes('href="https://www.gnu.org/software/gnubg/"'));
   assert.ok(/href="https:\/\/www\.gnu\.org\/licenses\/gpl-3\.0/.test(footer), 'GPL link');
   assert.ok(footer.includes('Frank Force'));
+  // The notices for what came from GNU Backgammon: a file beside the page, in the repository and in the build.
+  assert.ok(footer.includes('href="THIRD_PARTY_NOTICES.txt"'), 'notices link');
+  assert.ok(fs.existsSync(new URL('../THIRD_PARTY_NOTICES.txt', import.meta.url)));
 });
 
 test('page: the browser\'s storage is reached in one place, through the safe accessor', () => {

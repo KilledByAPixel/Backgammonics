@@ -38,7 +38,10 @@ test('build: the page knows its version and checks for a newer one', () => {
 });
 
 test('build: everything the page needs is there, and no zip when asked not to', () => {
-  for (const f of ['icon-32.png', 'icon-192.png', 'apple-touch-icon.png', 'LICENSE', 'weights/nets.bin.gz', 'weights/bearoff.bin.gz']) assert.ok(existsSync(join(out, f)), f);
+  for (const f of ['icon-32.png', 'icon-192.png', 'apple-touch-icon.png', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'weights/nets.bin.gz', 'weights/bearoff.bin.gz']) assert.ok(existsSync(join(out, f)), f);
+  // The notices for GNU Backgammon's weights and ported code go wherever they go: as they are, and linked from the page.
+  assert.deepEqual(read('THIRD_PARTY_NOTICES.txt'), readFileSync('THIRD_PARTY_NOTICES.txt'));
+  assert.ok(text('index.html').includes('href="THIRD_PARTY_NOTICES.txt"'), 'the footer links the notices');
   assert.ok(!existsSync(join(out, 'backgammon.zip')));
   // the speed bench is a development page
   assert.ok(!existsSync(join(out, 'bench.html')), 'bench.html is not published');
@@ -172,6 +175,27 @@ test('build: a directory that holds something else is refused; an empty one, or 
   assert.equal(d.status, 0, d.stderr);
   assert.notEqual(readFileSync(join(repo, 'dist', 'app.js'), 'utf8'), 'an old build, from before the marker');
   assert.ok(existsSync(join(repo, 'dist', MARKER)));
+});
+
+// The names in a ZIP file, from its central directory.
+function zipNames(buf) {
+  const names = [];
+  for (let at = buf.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])); at >= 0 && buf.readUInt32LE(at) === 0x02014b50;) {
+    const n = buf.readUInt16LE(at + 28), extra = buf.readUInt16LE(at + 30), comment = buf.readUInt16LE(at + 32);
+    names.push(buf.toString('utf8', at + 46, at + 46 + n));
+    at += 46 + n + extra + comment;
+  }
+  return names;
+}
+
+test('build: the ZIP holds the whole site, the licence and the notices included', () => {
+  const { repo } = copyOfRepo();
+  const r = spawnSync(process.execPath, ['tools/build.js'], { cwd: repo, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const names = zipNames(readFileSync(join(repo, 'dist', 'backgammon.zip')));
+  for (const f of ['index.html', 'app.js', 'engine-worker.js', 'style.css', 'version.json', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'weights/nets.bin.gz', 'weights/bearoff.bin.gz']) assert.ok(names.includes(f), `${f} is in the ZIP`);
+  assert.ok(!names.includes(MARKER), 'the build\'s marker is not part of the game');
+  assert.ok(existsSync(join(repo, 'dist', 'THIRD_PARTY_NOTICES.txt')));
 });
 
 test('build: a build that fails leaves the last one as it was', () => {
