@@ -104,7 +104,8 @@ export function playGame(engine, seed, opts = {}) {
   };
   const must = (node, what) => { if (!node) fail(`${what} was refused`, game.current); return check(node); };
   const search = (node, level, extra) => {
-    const r = engine.run(jobOf(node), { ...levelSearch(level), cubeful: game.cubeOn, ...extra });
+    // No time limit (the page has one): a seeded game must be the same game on a slow or busy machine.
+    const r = engine.run(jobOf(node), { ...levelSearch(level), maxTime: Infinity, cubeful: game.cubeOn, ...extra });
     if (r.plays ? r.plays.some(p => !Number.isFinite(p.equity)) : !Number.isFinite(r.equity)) fail('the engine gave an equity that is not a number', node);
     return r;
   };

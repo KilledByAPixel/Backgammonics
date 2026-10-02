@@ -5,9 +5,16 @@ import { cubefulMoney, cubeDecision, efficiency } from '../src/engine/cube.js';
 import { CLASS } from '../src/engine/classify.js';
 import { Engine } from '../src/engine/engine.js';
 import { loadNets, loadBearoff } from '../tools/engine-io.js';
-import { FIX, job } from './helpers.js';
+import { FIX, job, slowly } from './helpers.js';
 
 const engine = new Engine({ nets: loadNets(), bearoff: loadBearoff() });
+// Every read here is made on a clock that jumps a minute at each look (helpers.js
+// slowly): what these tests assert (which plays were read, how deep, the
+// numbers) must not depend on how fast or busy the machine is. So a read deeper
+// than 0-ply is asked for with `maxTime: Infinity`, or it ends at once with what
+// it has; the engine's own 15 s limit is for the page, and is tested by itself
+// with `maxTime: 0`.
+const run = (j, opts) => slowly(() => engine.run(j, opts));
 
 test('a dead cube gives cubeless equity, a certain win gives 1', () => {
   assert.ok(Math.abs(cubefulMoney([0.5, 0, 0, 0, 0], 0, 'centre')) < 1e-9);
@@ -47,7 +54,7 @@ test('0-ply cube equities match gnubg to 1e-3', () => {
     const pos = fromPositionId(f.id);
     for (const [name, owner] of [['centre', 0], ['owned', pos.turn]]) {
       pos.cube.owner = owner;
-      const r = engine.run(job(pos), { plies: 0, cubeful: true });
+      const r = run(job(pos), { plies: 0, cubeful: true });
       const g = f.cube0[name];
       assert.ok(Math.abs(r.cube.nd - g.nd) <= 1e-3, `${f.id} ${name} no double: ${r.cube.nd} vs ${g.nd}`);
       assert.ok(Math.abs(r.cube.dt - g.dt) <= 1e-3, `${f.id} ${name} double/take: ${r.cube.dt} vs ${g.dt}`);
@@ -64,7 +71,7 @@ test('2-ply verdicts agree with gnubg where the choice is clear', () => {
     const g = f.cube2.centre;
     const gDouble = g.dt >= g.nd && g.dt <= 1 ? 'take' : g.dt > 1 && g.nd <= 1 ? 'pass' : g.nd > 1 ? 'toogood' : 'no';
     const gaps = [Math.abs(g.nd - Math.min(g.dt, 1)), Math.abs(g.dt - 1), Math.abs(g.nd - 1)];
-    const r = engine.run(job(fromPositionId(f.id)), { plies: 2, cubeful: true });
+    const r = run(job(fromPositionId(f.id)), { plies: 2, maxTime: Infinity, cubeful: true });
     n++;
     if (r.cube.double === gDouble) agree++;
     else assert.ok(Math.min(...gaps) <= 0.03, `${f.id}: ours ${r.cube.double}, gnubg ${gDouble}`);
@@ -76,49 +83,49 @@ test('2-ply verdicts agree with gnubg where the choice is clear', () => {
 });
 
 test('luck averages to nothing, and a blocked cube can\'t double', () => {
-  const r = engine.run(job(Position.start()), { plies: 0, cubeful: true });
+  const r = run(job(Position.start()), { plies: 0, cubeful: true });
   const mean = r.rolls.reduce((a, x) => a + x.equity * x.weight, 0) / 36;
   assert.equal(r.rolls.length, 21);
   assert.ok(r.spread > 0);
   assert.ok(Math.abs(r.rolls.reduce((a, x) => a + x.weight * (x.equity - mean), 0)) < 1e-9);
   const p = Position.start(); p.cube = { value: 2, owner: 2 };
-  assert.equal(engine.run(job(p), { plies: 0, cubeful: true }).cube.mayDouble, false);
+  assert.equal(run(job(p), { plies: 0, cubeful: true }).cube.mayDouble, false);
   p.cube = { value: 64, owner: 1 };
-  assert.equal(engine.run(job(p), { plies: 0, cubeful: true }).cube.mayDouble, false);
+  assert.equal(run(job(p), { plies: 0, cubeful: true }).cube.mayDouble, false);
 });
 
 test('a side without the cube still has its equity, and a cube at 64 is dead', () => {
   const p = Position.start(); p.cube = { value: 2, owner: 2 };
-  const theirs = engine.run(job(p), { plies: 0, cubeful: true });
+  const theirs = run(job(p), { plies: 0, cubeful: true });
   assert.equal(theirs.cube.double, 'no');
   assert.equal(theirs.cube.best, theirs.cube.nd);
   assert.equal(theirs.equity, theirs.cube.nd);
   p.cube = { value: 2, owner: 1 };
-  const mine = engine.run(job(p), { plies: 0, cubeful: true });
+  const mine = run(job(p), { plies: 0, cubeful: true });
   assert.ok(mine.cube.mayDouble && mine.cube.nd > theirs.cube.nd, 'holding the cube is worth something');
   assert.ok(Math.abs(mine.cubeless - theirs.cubeless) < 1e-9);
   p.cube = { value: 64, owner: 1 };
-  const dead = engine.run(job(p), { plies: 0, cubeful: true });
+  const dead = run(job(p), { plies: 0, cubeful: true });
   assert.ok(Math.abs(dead.equity - dead.cubeless) < 1e-9);
   assert.equal(dead.cube.double, 'no');
-  const plays = engine.run(job(p, [3, 1]), { plies: 0, cubeful: true }).plays;
+  const plays = run(job(p, [3, 1]), { plies: 0, cubeful: true }).plays;
   assert.ok(plays.every(x => x.equity === x.cubeless));
 });
 
 test('without opts.cubeful there is no cube in the result', () => {
-  const r = engine.run(job(Position.start()), { plies: 0 });
+  const r = run(job(Position.start()), { plies: 0 });
   assert.equal(r.cube, null);
   assert.equal(r.equity, r.cubeless);
   assert.equal(r.rolls.length, 21);
   // each roll is worth what its best play is worth
   for (const roll of r.rolls.filter(x => x.d1 === 3 && x.d2 === 1))
-    assert.ok(Math.abs(roll.equity - engine.run(job(Position.start(), [3, 1]), { plies: 0 }).plays[0].equity) < 1e-9);
+    assert.ok(Math.abs(roll.equity - run(job(Position.start(), [3, 1]), { plies: 0 }).plays[0].equity) < 1e-9);
 });
 
 test('cubeful plays: ranked by cubeful equity, the cubeless one alongside', () => {
   const pos = fromPositionId(FIX.positions[0].id), dice = FIX.positions[0].dice;
-  const flat = engine.run(job(pos, dice), { plies: 0 });
-  const r = engine.run(job(pos, dice), { plies: 0, cubeful: true });
+  const flat = run(job(pos, dice), { plies: 0 });
+  const r = run(job(pos, dice), { plies: 0, cubeful: true });
   assert.equal(r.plays.length, flat.plays.length);
   for (let i = 1; i < r.plays.length; i++) assert.ok(Math.fround(r.plays[i - 1].equity) >= Math.fround(r.plays[i].equity));
   for (const p of r.plays) {
@@ -128,17 +135,17 @@ test('cubeful plays: ranked by cubeful equity, the cubeless one alongside', () =
   }
   assert.ok(r.plays.some(p => Math.abs(p.equity - p.cubeless) > 1e-3), 'the cube changes the equities');
   // the roll is worth its best play, and who has the cube matters to the plays
-  const pre = engine.run(job(pos), { plies: 0, cubeful: true });
+  const pre = run(job(pos), { plies: 0, cubeful: true });
   const roll = pre.rolls.find(x => x.d1 === Math.max(...dice) && x.d2 === Math.min(...dice));
   assert.ok(Math.abs(roll.equity - r.plays[0].equity) < 1e-9);
   pos.cube = { value: 2, owner: pos.turn };
-  const owned = engine.run(job(pos, dice), { plies: 0, cubeful: true });
+  const owned = run(job(pos, dice), { plies: 0, cubeful: true });
   assert.ok(owned.plays[0].equity > r.plays[0].equity);
 });
 
 test('a 1-ply cubeful equity is the average of the rolls', () => {
   for (const f of FIX.positions.filter((_, i) => i % 30 === 0)) {
-    const r = engine.run(job(fromPositionId(f.id)), { plies: 1, cubeful: true });
+    const r = run(job(fromPositionId(f.id)), { plies: 1, maxTime: Infinity, cubeful: true });
     const mean = r.rolls.reduce((a, x) => a + x.equity * x.weight, 0) / 36;
     assert.ok(Math.abs(r.cube.nd - mean) < 1e-5, `${f.id}: ${r.cube.nd} vs ${mean}`);
   }

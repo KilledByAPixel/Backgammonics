@@ -5,10 +5,17 @@ import { ROLLS } from '../src/dice.js';
 import { Engine } from '../src/engine/engine.js';
 import { FILTERS, MoveList } from '../src/engine/search.js';
 import { loadNets, loadBearoff } from '../tools/engine-io.js';
-import { FIX, job } from './helpers.js';
+import { FIX, job, slowly } from './helpers.js';
 import { gradePlay } from '../src/coach.js';
 
 const engine = new Engine({ nets: loadNets(), bearoff: loadBearoff() });
+// Every read here is made on a clock that jumps a minute at each look (helpers.js
+// slowly): what these tests assert (which plays were read, how deep, the
+// numbers) must not depend on how fast or busy the machine is. So a read deeper
+// than 0-ply is asked for with `maxTime: Infinity`, or it ends at once with what
+// it has; the engine's own 15 s limit is for the page, and is tested by itself
+// with `maxTime: 0`.
+const run = (j, opts) => slowly(() => engine.run(j, opts));
 
 // SEARCH_FULL=1 runs the 2-ply tests over every fixture instead of a sample.
 const FULL = !!process.env.SEARCH_FULL;
@@ -61,7 +68,7 @@ test('0-ply ranks every play as gnubg does', () => {
   let breaks = 0;
   for (const f of FIX.positions) {
     const pos = fromPositionId(f.id);
-    const r = engine.run(job(pos, f.dice), { plies: 0 });
+    const r = run(job(pos, f.dice), { plies: 0 });
     assert.equal(r.plays.length, f.plays0.length, f.id);
     const mine = r.plays[0];
     const theirs = ours(pos, r, f.plays0[0]);
@@ -88,7 +95,7 @@ test('2-ply outputs match gnubg to 2e-3', () => {
   let worst = 0;
   for (const f of sample(5)) {
     const pos = fromPositionId(f.id);
-    const r = engine.run(job(pos), { plies: 2 });
+    const r = run(job(pos), { plies: 2, maxTime: Infinity });
     assert.equal(r.kind, 'preroll');
     for (let i = 0; i < 5; i++) {
       worst = Math.max(worst, Math.abs(r.out[i] - f.ply2[i]));
@@ -102,7 +109,7 @@ test('2-ply play equities match gnubg to 2e-3, and the filter reads the plays gn
   let agree = 0, n = 0, read = 0, worst = 0, sameSet = 0;
   for (const f of sample(3)) {
     const pos = fromPositionId(f.id);
-    const r = engine.run(job(pos, f.dice), { plies: 2 });
+    const r = run(job(pos, f.dice), { plies: 2, maxTime: Infinity });
     assert.equal(r.plays.length, f.plays2.length, f.id);
     // (1) every play gnubg read at 2-ply and we read at 2-ply has gnubg's equity
     const deep = f.plays2.filter(g => g.ply === undefined || g.ply === 2);
@@ -132,7 +139,7 @@ test('2-ply play equities match gnubg to 2e-3, and the filter reads the plays gn
 });
 
 test('analysis yields progress and can be abandoned', () => {
-  const gen = engine.analyze(job(Position.start(), [3, 1]), { plies: 2 });
+  const gen = engine.analyze(job(Position.start(), [3, 1]), { plies: 2, maxTime: Infinity });
   const first = gen.next();
   assert.equal(first.done, false);
   assert.ok(first.value.plays.length > 0, 'the 0-ply ranking comes first');
@@ -141,7 +148,7 @@ test('analysis yields progress and can be abandoned', () => {
 });
 
 test('analysis stops at maxTime with what it has', () => {
-  const r = engine.run(job(Position.start(), [3, 1]), { plies: 2, maxTime: 0 });
+  const r = run(job(Position.start(), [3, 1]), { plies: 2, maxTime: 0 });
   assert.equal(r.done, true);
   assert.equal(r.plays.length, 16);
   assert.ok(r.plays.every(p => p.plies === 0));
@@ -150,14 +157,14 @@ test('analysis stops at maxTime with what it has', () => {
 
 test('wide reads more plays', () => {
   // the opening 2-1: 15 plays, 14 of them within 0.16 of the best
-  const deep = opts => engine.run(job(Position.start(), [2, 1]), opts).plays.filter(p => p.plies === 1).length;
-  assert.equal(deep({ plies: 1 }), 8);
-  assert.equal(deep({ plies: 1, wide: true }), 14);
+  const deep = opts => run(job(Position.start(), [2, 1]), opts).plays.filter(p => p.plies === 1).length;
+  assert.equal(deep({ plies: 1, maxTime: Infinity }), 8);
+  assert.equal(deep({ plies: 1, maxTime: Infinity, wide: true }), 14);
 });
 
 test('a play\'s result is for the mover, whichever side moves', () => {
   const a = Position.start(1), b = Position.start(2);
-  const ra = engine.run(job(a, [3, 1]), { plies: 0 }), rb = engine.run(job(b, [3, 1]), { plies: 0 });
+  const ra = run(job(a, [3, 1]), { plies: 0 }), rb = run(job(b, [3, 1]), { plies: 0 });
   assert.equal(rb.turn, 2);
   assert.equal(ra.plays[0].text, rb.plays[0].text);
   assert.equal(ra.plays[0].equity, rb.plays[0].equity);
@@ -171,7 +178,7 @@ test('a roll with no play gives one empty play', () => {
   p.pts[1][24] = 1; p.pts[1][5] = 14;
   for (let i = 0; i < 6; i++) p.pts[2][i] = 2;       // their home board is closed
   p.pts[2][7] = 3;
-  const r = engine.run(job(p, [6, 5]), { plies: 0 });
+  const r = run(job(p, [6, 5]), { plies: 0 });
   assert.equal(r.plays.length, 1);
   assert.equal(r.plays[0].text, 'no play');
 });
@@ -195,8 +202,8 @@ const KEYED = [
 const keyedRead = k => {
   const pos = fromPositionId(k.id, 1);
   const key = parsePlay(k.play, pos, k.dice).pos.key();
-  const opts = { plies: 2, cubeful: true };
-  return { key, plain: engine.run(job(pos, k.dice), opts), keyed: engine.run(job(pos, k.dice), { ...opts, keys: [key] }) };
+  const opts = { plies: 2, maxTime: Infinity, cubeful: true };
+  return { key, plain: run(job(pos, k.dice), opts), keyed: run(job(pos, k.dice), { ...opts, keys: [key] }) };
 };
 
 test('keys carry a play the filter left out to the top ply, and change nothing else', () => {
@@ -220,14 +227,14 @@ test('keys carry a play the filter left out to the top ply, and change nothing e
 });
 
 test('keys of plays that are not there, or already read deep, change nothing', () => {
-  const k = KEYED[1], pos = fromPositionId(k.id, 1), opts = { plies: 2, cubeful: true };
-  const plain = engine.run(job(pos, k.dice), opts);
-  const same = engine.run(job(pos, k.dice), { ...opts, keys: ['no such play', plain.plays[0].key, plain.plays[1].key] });
+  const k = KEYED[1], pos = fromPositionId(k.id, 1), opts = { plies: 2, maxTime: Infinity, cubeful: true };
+  const plain = run(job(pos, k.dice), opts);
+  const same = run(job(pos, k.dice), { ...opts, keys: ['no such play', plain.plays[0].key, plain.plays[1].key] });
   assert.deepEqual(same.plays, plain.plays);
-  assert.deepEqual(engine.run(job(pos, k.dice), { ...opts, keys: [] }), plain);
+  assert.deepEqual(run(job(pos, k.dice), { ...opts, keys: [] }), plain);
   // at 0-ply every play is at the top ply already
-  const quick = engine.run(job(pos, k.dice), { plies: 0, cubeful: true });
-  assert.deepEqual(engine.run(job(pos, k.dice), { plies: 0, cubeful: true, keys: [plain.plays.at(-1).key] }).plays, quick.plays);
+  const quick = run(job(pos, k.dice), { plies: 0, cubeful: true });
+  assert.deepEqual(run(job(pos, k.dice), { plies: 0, cubeful: true, keys: [plain.plays.at(-1).key] }).plays, quick.plays);
 });
 
 test('the three mis-graded plays of the review get their 2-ply grades', () => {
@@ -250,23 +257,23 @@ test('when the filter leaves one candidate, a key play and the best are both rea
   let seen = 0;
   for (const f of FIX.positions) {
     if (seen >= 2) break;
-    const pos = fromPositionId(f.id), quick = engine.run(job(pos, f.dice), { plies: 0 });
+    const pos = fromPositionId(f.id), quick = run(job(pos, f.dice), { plies: 0 });
     if (quick.plays.length < 2 || quick.plays[0].equity - quick.plays[1].equity <= 0.16) continue;
     seen++;
-    const plain = engine.run(job(pos, f.dice), { plies: 2 });
+    const plain = run(job(pos, f.dice), { plies: 2, maxTime: Infinity });
     assert.ok(plain.plays.every(p => p.plies === 0), `${f.id}: one candidate, nothing read deeper`);
-    const key = plain.plays[1].key, keyed = engine.run(job(pos, f.dice), { plies: 2, keys: [key] });
+    const key = plain.plays[1].key, keyed = run(job(pos, f.dice), { plies: 2, maxTime: Infinity, keys: [key] });
     assert.deepEqual(keyed.plays.map(p => p.plies).slice(0, 3), [2, 2, ...(keyed.plays.length > 2 ? [0] : [])], f.id);
     assert.ok(keyed.plays.slice(0, 2).some(p => p.key === key) && keyed.plays.slice(0, 2).some(p => p.key === plain.plays[0].key), f.id);
     // the best play of the roll itself needs no deeper read
-    assert.deepEqual(engine.run(job(pos, f.dice), { plies: 2, keys: [plain.plays[0].key] }).plays, plain.plays);
+    assert.deepEqual(run(job(pos, f.dice), { plies: 2, maxTime: Infinity, keys: [plain.plays[0].key] }).plays, plain.plays);
     // a second play there, read against the best at 2-ply, is the blunder it looked
     assert.equal(gradePlay(plain, key), null);
     assert.equal(gradePlay(keyed, key).grade, 'blunder');
   }
   // the review's third example, with every play of the roll as a key play: still the best
   const k = KEYED[2], { key, plain } = keyedRead(k);
-  const all = engine.run(job(fromPositionId(k.id, 1), k.dice), { plies: 2, cubeful: true, keys: plain.plays.map(p => p.key) });
+  const all = run(job(fromPositionId(k.id, 1), k.dice), { plies: 2, maxTime: Infinity, cubeful: true, keys: plain.plays.map(p => p.key) });
   assert.ok(all.plays.every(p => p.plies === 2));
   assert.equal(all.plays[0].key, key);
   assert.ok(all.plays[0].equity - all.plays[1].equity > 0.16);
@@ -275,9 +282,9 @@ test('when the filter leaves one candidate, a key play and the best are both rea
 
 test('out of time before a key play is reached: the result says what was asked and what was read', () => {
   // the opening 2-1 has 14 candidates; with no time, none of them is read past 0-ply
-  const quick = engine.run(job(Position.start(), [2, 1]), { plies: 0 });
+  const quick = run(job(Position.start(), [2, 1]), { plies: 0 });
   const key = quick.plays.at(-1).key;
-  const r = engine.run(job(Position.start(), [2, 1]), { plies: 2, maxTime: 0, keys: [key] });
+  const r = run(job(Position.start(), [2, 1]), { plies: 2, maxTime: 0, keys: [key] });
   assert.equal(r.done, true);
   assert.deepEqual(r.keys, [key]);
   assert.ok(r.plays.every(p => p.plies === 0));
@@ -286,7 +293,7 @@ test('out of time before a key play is reached: the result says what was asked a
   assert.equal(g.played.plies, 0);
   assert.equal(g.best.plies, 0);
   // with time, the same read has the play at 2-ply beside the candidates
-  const full = engine.run(job(Position.start(), [2, 1]), { plies: 2, keys: [key] });
+  const full = run(job(Position.start(), [2, 1]), { plies: 2, maxTime: Infinity, keys: [key] });
   assert.equal(full.plays.find(p => p.key === key).plies, 2);
   assert.equal(full.plays.filter(p => p.plies === 2).length, 9);
 });

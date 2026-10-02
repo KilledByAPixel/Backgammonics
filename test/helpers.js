@@ -15,5 +15,16 @@ export function setup(mine, theirs, turn = 1) {
   return p;
 }
 
+// Runs fn on the slowest machine there could be: every look at the clock
+// (Date.now, the engine's only one) is a minute after the last. A read with a
+// time limit ends at its first look; one asked for with `maxTime: Infinity`
+// runs to its end as on any machine. For reads whose result a test asserts.
+export function slowly(fn) {
+  const real = Date.now;
+  let t = real();
+  Date.now = () => (t += 60000);
+  try { return fn(); } finally { Date.now = real; }
+}
+
 // A position as the engine takes it: plain data, with the roll or (before the roll) without.
 export const job = (pos, dice = null) => ({ pts1: [...pos.pts[1]], pts2: [...pos.pts[2]], turn: pos.turn, cube: { ...pos.cube }, dice });

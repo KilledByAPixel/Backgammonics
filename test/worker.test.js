@@ -52,7 +52,7 @@ const types = w => w.posted.map(m => m.type);
 test('worker: the data and then a search give the ranked plays', async () => {
   const w = boot();
   w.send(data());
-  w.send(search(7, job(Position.start(), [2, 1]), { plies: 1 }, 1));
+  w.send(search(7, job(Position.start(), [2, 1]), { plies: 1, maxTime: Infinity }, 1));
   const m = await w.done(7);
   assert.equal(m.results.kind, 'plays');
   assert.equal(m.results.done, true);
@@ -72,11 +72,11 @@ test('worker: the data and then a search give the ranked plays', async () => {
 test('worker: key plays are passed on to the engine', async () => {
   const w = boot();
   w.send(data());
-  w.send(search(1, job(Position.start(), [2, 1]), { plies: 1 }, 0));
+  w.send(search(1, job(Position.start(), [2, 1]), { plies: 1, maxTime: Infinity }, 0));
   const plain = (await w.done(1)).results;
   const left = plain.plays.at(-1);
   assert.equal(left.plies, 0);
-  w.send(search(2, job(Position.start(), [2, 1]), { plies: 1, keys: [left.key] }, 0));
+  w.send(search(2, job(Position.start(), [2, 1]), { plies: 1, maxTime: Infinity, keys: [left.key] }, 0));
   const keyed = (await w.done(2)).results;
   assert.deepEqual([...keyed.keys], [left.key]);   // (an array of the worker's own realm)
   assert.equal(keyed.plays.find(p => p.key === left.key).plies, 1, 'the key play is read as deep as the best');

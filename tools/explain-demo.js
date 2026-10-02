@@ -41,12 +41,13 @@ console.log(`Seed ${seed}: ${NAMES[1]} is ${levels[1].name}, ${NAMES[2]} is ${le
 for (let turn = 1; turn <= 1000 && !outcome(pos); turn++) {
   const roll = rollDice(dice), me = pos.turn, lv = levels[me];
   const job = { pts1: [...pos.pts[1]], pts2: [...pos.pts[2]], turn: me, cube: { ...pos.cube }, dice: roll };
-  const steps = pickLevelPlay(engine.run(job, levelSearch(lv)), lv, pos, roll, rand);
+  // No time limits here (the page has them): the same seed gives the same game and the same reads on any machine.
+  const steps = pickLevelPlay(engine.run(job, { ...levelSearch(lv), maxTime: Infinity }), lv, pos, roll, rand);
   const next = applySteps(pos, steps);
   next.turn = opp(me);
 
   // The play made is read as deep as the best play, as the page's coach does (coach-queue.js).
-  const read = annotate(engine.run(job, { plies: 2, keys: [next.key()] }));
+  const read = annotate(engine.run(job, { plies: 2, maxTime: Infinity, keys: [next.key()] }));
   const g = gradePlay(read, next.key());
   if (g && (g.shallow || g.played.plies !== g.best.plies)) throw new Error(`turn ${turn}: the play was graded from a read at ${g.played.plies}-ply against a best play at ${g.best.plies}-ply`);
   const head = `${String(turn).padStart(3)}. ${NAMES[me]} ${roll[0]}-${roll[1]}: `;

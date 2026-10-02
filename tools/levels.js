@@ -23,7 +23,8 @@ function play(side1, side2, diceSeed, randSeed) {
   for (let turns = 0; turns < 1000; turns++) {
     const roll = rollDice(dice), lv = levels[pos.turn];
     const job = { pts1: [...pos.pts[1]], pts2: [...pos.pts[2]], turn: pos.turn, cube: { ...pos.cube }, dice: roll };
-    const steps = pickLevelPlay(engine.run(job, levelSearch(lv)), lv, pos, roll, rand);
+    // No time limit (the page has one): a seeded measurement must not depend on the machine's speed.
+    const steps = pickLevelPlay(engine.run(job, { ...levelSearch(lv), maxTime: Infinity }), lv, pos, roll, rand);
     const next = applySteps(pos, steps);
     next.turn = opp(pos.turn);
     pos = next;
