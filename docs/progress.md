@@ -425,3 +425,26 @@ where the time of the 2-ply rankings goes (evaluations counted; the parts of one
 - Clean-ups: dead Reversi CSS removed (`.disc*`, flip keyframes, `.warnings`, `.coords`, puzzle rules, `.region-num`, `.hint-*`); the `.mob` class is `.off` (CSS, HTML, `src/app.js`); sounds `disc`/`corner` are `checker`/`hit` (`src/sound.js`, the only user is `checkerSound`).
 - `test/page.test.js`: 9 tests. Full suite 275 pass; `npm run build` passes. Page checked in the preview: 8 details, 1 open, no console errors.
 - Pages workflow left as is (triggers on `main`; nothing is published); the README says so.
+
+## Task 25: soak test, calibration, build check, hand-over
+
+- **Soak** (`tools/selfplay.js [games=50] [seed=1]`, short version in `test/soak.test.js`): whole games with the cube through `Game`, the two sides at random levels (Pebble to River; one game in ten has Mountain on one side), the AI's cube decisions by `aiDoubles`/`aiTakes` (`src/cube-flow.js`) from a cubeful read at the level's plies, as the page makes them. In about 6% of turns the play just made is replaced by a different legal play of the same roll (a branch) or taken back to the mover's last decision and made again (the record must reuse its nodes); one finished game in four is played on from an earlier roll with new dice; a side resigns now and then, before or after its roll. After every node: each side has at most 15 checkers on the board and bar and the rest counted off; no point holds both sides; a play is one of its roll's legal plays, bears off and hits as many as its steps say, and passes the turn; nothing else moves a checker; the cube is a power of two up to 64, centred only at 1, changes only on a take (doubles, goes to the taker), and is doubled only by a side with access; `result()` is there exactly when the game is over, with points = mult x cube. At the end `Game.fromText(g.toText())` saves as the same text, is the same tree node for node (kind, side, dice, position, cube, phase, result), and has the same result.
+- **200 games, seeds 1 to 200 (143 s): no failure, nothing to fix.** 31,374 nodes checked; 145 doubles (129 taken, 16 passed); 358 branches, 466 take-backs replayed, 39 finished games played on; first finishes: 70 singles, 85 gammons, 19 backgammons, 13 passed doubles, 13 resignations; highest cube 4 (7 games), so the cap at 64 is covered only by the unit tests in `test/game.test.js` and `test/cube.test.js`. A second test checks that the soak's checks do fail on a record with a sixteenth checker, a cube that moved without a take and a cube at 3.
+- **Ladder.** Only Seedling changed: `temp` 0.20 -> 0.18, `miss` 0.30 -> 0.27. Tried on the way (400 games, seeds 1 and 2): 0.16/0.24 gave 72% and 74% over Pebble, Sprout 68% and 63% over it; 0.17/0.25 gave 76% and 69%, Sprout 71% and 69%; 0.18/0.27 gave 68% and 69%, Sprout 71% and 72%. A step of 400 games carries about 2.5 points of noise either way. Final table (cubeless, each dice sequence played twice with the sides swapped, `node tools/levels.js a b games seed`):
+
+| Pair | Upper level wins | Games | Seed |
+|---|---|---|---|
+| Pebble -> Seedling | 68% (270 of 400) | 400 | 1 |
+| Seedling -> Sprout | 71% (283 of 400) | 400 | 1 |
+| Sprout -> Reed | 69% | 400 | 1 |
+| Reed -> Stream | 70% | 400 | 1 |
+| Stream -> River | 72% | 400 | 1 |
+| River -> Mountain | 58% | 100 | 1 |
+| Mountain -> Dragon | 56% (20 of 36: 6, 7 and 7 of 12) | 36 | 1, 2, 3 |
+| Dragon -> Phoenix | not measured | | |
+
+  River -> Mountain is under the 60% target but over the 55% floor, on 100 games (about 5 points of noise). Mountain -> Dragon on 36 games cannot be told from an even match. The rows from Sprout up were measured by the controller before this task and are not affected by the Seedling change.
+- **Built page** (`npm run build`, version a83a53ee10; `dist` served on port 8137 by a throwaway script and stopped afterwards; `?fast`): one classic `app.js?v=…`, stamped `style.css`, `engine-worker.js`, `weights/nets.bin.gz` and `weights/bearoff.bin.gz`, all 200. `window.gammon` present. Check 16.2: seed 11, level 5, no cube, played to the end from the hooks (26 player turns: 24 from the hint list, alternately its first and its last play, 2 forced), 30 checkers at every stop, no play refused, result 1 point to the AI, 115 nodes, no fallback read, coach on. Check 21.1: seed 5, level 7, cube on: `'roll'` with `canDouble`; `double(); double()` -> true, false; line `root roll play double take roll`, cube 2 owner 2, the double graded a blunder (0.388, as on the dev page). Console empty.
+- **Dev page** (`http://localhost:8135/?fast`): seed 44, level 4, cube on, to the end (29 player turns, three doubles, one of them the AI's and taken, cube 8, 8 points to the player, 123 nodes), console empty. Mobile preset (375 x 812): `scrollWidth` 375 = `innerWidth`, nothing wider than the window, board 343 x 264, Roll, Double and Done on one row, the controls and the Coach card present by `read_page`.
+- Tests: 277 of 277 in the full suite (2 new in `test/soak.test.js`, about 5 s).
+- Hand-over: `docs/morning-notes.md` and `CLAUDE.md`.

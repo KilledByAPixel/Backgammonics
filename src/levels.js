@@ -11,7 +11,7 @@ import { legalPlays } from './board.js';
 // table shows a dash for them.
 export const LEVELS = [
   { name: 'Pebble', blurb: 'Just learned the rules. Hits when it can and runs when it cannot.', plies: 0, temp: 0.30, miss: 0.50, cubeNoise: 0.4, cubeBias: 0.3, doubles: false },
-  { name: 'Seedling', blurb: 'Plays sensible-looking moves, but misses a lot.', plies: 0, temp: 0.20, miss: 0.30, cubeNoise: 0.4, cubeBias: 0.3, doubles: false },
+  { name: 'Seedling', blurb: 'Plays sensible-looking moves, but misses a lot.', plies: 0, temp: 0.18, miss: 0.27, cubeNoise: 0.4, cubeBias: 0.3, doubles: false },
   { name: 'Sprout', blurb: 'Knows the basics. Still slips, and fumbles the cube.', plies: 0, temp: 0.12, miss: 0.15, cubeNoise: 0.30, cubeBias: 0.25, doubles: true },
   { name: 'Reed', blurb: 'Plays mostly sound moves, but loosely.', plies: 0, temp: 0.08, miss: 0.08, cubeNoise: 0.20, cubeBias: 0.15, doubles: true },
   { name: 'Stream', blurb: 'Good instincts. Punishes obvious mistakes.', plies: 0, temp: 0.05, miss: 0.03, cubeNoise: 0.12, cubeBias: 0.08, doubles: true },

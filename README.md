@@ -53,17 +53,26 @@ with GNU Backgammon's in 299 of 300 positions, and cube decisions agree in 600
 of 600 reference cases.
 
 The levels were played against each other without the cube, 400 games per pair
-(100 for Mountain against River). The stronger level of each pair won:
+(fewer for the top levels, as marked). The stronger level of each pair won:
 
 | Pair | Stronger level wins |
 |---|---|
-| Seedling over Pebble | 60% |
-| Sprout over Seedling | 78% |
+| Seedling over Pebble | 68% |
+| Sprout over Seedling | 71% |
 | Reed over Sprout | 69% |
 | Stream over Reed | 70% |
 | River over Stream | 72% |
 | Mountain over River | 58% (100 games) |
-<!-- LADDER-TOP: filled in by Task 25 -->
+| Dragon over Mountain | 56% (36 games) |
+
+The top of the ladder is not settled by these numbers. Mountain, Dragon and
+Phoenix all play the move they judge best and differ only in how far they read
+ahead, and games at that depth are slow to play out: 36 games cannot tell 56%
+from an even match, and Phoenix against Dragon has not been measured at all.
+To measure a pair over more games (level numbers count from 0, so 7 is Dragon
+and 8 is Phoenix; a few hundred games at this depth take hours):
+
+    node tools/levels.js 7 8 200
 
 The dice make the steps smaller than in Go or Reversi. A weaker player wins a
 fair share of single games, and a clear step up in play still loses often.
