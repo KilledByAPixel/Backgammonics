@@ -579,3 +579,38 @@ Two changes after the owner tried feel pass 1, on branch `feel-1`. Not merged, p
 - A finished turn restored by a reload is made by itself 350 ms after the page starts.
 - The hint about Take back is on the status line only; it is not spoken.
 - `docs/code-review.md` and the "codebase review" entry in this file appeared in the working tree while this pass was under way, from another session; they are not part of these commits.
+
+## Code review fixes
+
+The five findings of `docs/code-review.md` and its notices recommendation, on branch `feel-1`, one commit each. Not merged, pushed or published.
+
+1. **Build output (High).** `node tools/build.js --out <dir>` cleared whatever `<dir>` named (`--out .` would have deleted the repository). Now `tools/build-guard.js` refuses, before anything is touched and with exit code 1: the repository, anything above it, a drive root, anything inside `src/`, `tools/`, `test/`, `weights/`, `docs/`, `.git/` or `local/`, a path that is a file, and any other existing directory that holds files without the marker `.backgammon-build`. Every build writes the marker; `dist/` under the repository is always allowed. The build now reads, bundles and zips in memory first and only then clears and writes, so a failing build leaves the last output as it was.
+2. **Engine data download.** The download of the nets and the bearoff table (headers and bodies together) has a deadline: `DOWNLOAD_MS`, 30 s, in `src/engine-client.js`, by `AbortController` and a timer that answers by itself. At the deadline the workers are sent the same `{ error }` message as for a failed download ("the engine's data took too long to arrive"), so they play by pip count and the coach goes off with its usual line.
+3. **Worker failure and retry.** After a worker error the engine handle is marked failed, the broken worker is terminated, the search in hand resolves null and `Engine.onError` is called once. The next `search()` starts a new worker, sends it the engine data again and runs there: one new worker per search asked for, so a worker that can never start is not rebuilt in a loop. Messages and errors from a worker that has been replaced are ignored. "Press AI move to try again" is now what happens. A coach engine that breaks still turns the coach off (the simpler of the two choices: `coachFailed` → `CoachQueue.turnOff()` drops everything being read, so `settle({ coach: true })` resolves; an existing test in `test/coachqueue.test.js` covers it).
+4. **Autosave failures.** `safeStorage` (`src/session.js`) now returns an accessor with `durable`: it probes a write and a removal of a throwaway key (`backgammon.probe`) as well as a read; the stand-in in memory is never durable; a storage that reads but refuses writes is still used (an earlier save is read) and is not durable; afterwards `durable` follows the last write. `saveScore` and `resetScore` return whether they got through. The page (`kept()` in `src/app.js`) shows one line under Save game / Load game, "Your game is not being saved in this browser. Use Save game to keep it.", for as long as it lasts, says it once in the status line when it starts, and takes it away when a later write works. The score uses the same storage and the same line. Play is unchanged. `gammon.storage` and `state().notSaved` are there for tests.
+5. **Fixture tests and the wall clock.** Every read in `test/search.test.js` and `test/cube.test.js` now runs under `slowly` (`test/helpers.js`: `Date.now` jumps a minute at each look), and every read deeper than 0-ply whose result is asserted asks for `maxTime: Infinity`. With the slow clock and without the option, five tests failed (the 2-ply fixture test among them), which is the failure the review saw under load; with it they pass. The two time-out tests keep `maxTime: 0`. No tolerance was changed. Also without a limit now: the three 1-ply reads in `test/worker.test.js` that count deep plays, and the seeded tools `tools/selfplay.js` (so `test/soak.test.js`), `tools/levels.js` and `tools/explain-demo.js`. Found on the way: the read before a roll (`preroll`) has no time limit at all, so the cube fixture tests never depended on the clock; they carry the option anyway.
+
+Also done, from the review's recommendations: **the notices go with the game.** `THIRD_PARTY_NOTICES.txt` is copied into the site and the ZIP beside `LICENSE`, and the page footer links it ("notices"). The dev server now serves `.txt` as text (after its next restart).
+
+Not done here, to decide with the owner:
+
+- **A browser integration suite.** It needs a browser automation runner, and the project has no dependencies. The page was checked by hand through the hooks instead (below).
+- **Splitting `src/app.js`.** A refactor for its own session, after page-level tests exist to hold it.
+
+**Tests** (each written first and seen to fail): `test/build.test.js` (the refusals, on a copy of the repository in a temporary directory so that a broken guard deletes the copy; an empty, a marked and a new directory accepted; a build broken on purpose in the copy leaves the last output intact; the guard function by itself; the notices in the site and in the ZIP), new `test/client.test.js` (a download that never answers, headers without a body, a normal download; a worker that breaks before a search, during one, twice in a row, and in a pool), `test/session.test.js` (`durable`), `test/page.test.js` (the line by Save game, the notices link). Full suite: 329 of 329, 114 s, run once after the last code change. `npm run build` passes.
+
+**Browser** (`http://localhost:8135/`, hooks, pane hidden):
+- `?fast`, seed 11, six turns: plays graded from 2-ply reads, coach on, no fallback, the save line hidden, console empty.
+- `gammon.storage.setItem` made to throw, then three turns: the line under Save game shown, the sentence in the status line and announced once (not again on the later turns), play went on (11 nodes); `setItem` put back and one more turn: the line gone, `durable` true, the game in storage.
+- A spare `Engine` given a worker error, then a search: answered by a new worker ("8/5 6/5" for 3-1, no fallback).
+- `?noweights`: "The coach is off: its data could not be loaded.", five turns played by pip count.
+- The built page (`/dist/?fast`): six turns graded at 2-ply, the save line shown and cleared the same way, the notices file served and linked from the footer.
+- The pane was left on `http://localhost:8135/` with a fresh game at the opening roll, 0 to 0, storage as it was.
+
+**To know:**
+- A custom `--out` directory made by a build from before this change has no marker and holds files: the build refuses it once. Empty it, or delete it, and build again.
+- The marker file `.backgammon-build` is in `dist/` (so it is published with the site; it is one line of text) and not in the ZIP.
+- The refusal tests copy `src/` and `weights/` to a temporary directory four times, and build there.
+- The opponent's worker is rebuilt on the next search whatever broke it, also after an exception inside a search; the page says so each time through `Engine.onError`.
+- When the storage is not durable from the start (site data blocked), the line and the status sentence appear when the page opens.
+- CLAUDE.md said the movable ring had a dark edge and a pulse; it is a plain yellow ring again (commit 2507a70). Corrected, with the Feel pass 2 notes.

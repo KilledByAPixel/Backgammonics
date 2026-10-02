@@ -7,7 +7,7 @@ Written 2026-10-02 at the end of the unattended build. Everything is on branch
 
     cd C:\dev\claude\backgammon
     node serve.js 8135        (launch name "gammon"), then http://localhost:8135/
-    npm test                  312 tests, about 90 seconds
+    npm test                  329 tests, about 90 seconds
     npm run build             writes dist/ (classic scripts, stamped files, a zip)
 
 A five-minute tour:
@@ -513,6 +513,8 @@ The owner tried pass 1 and liked it. Two more requests, on `feel-1`:
    orange on a dark edge (so it shows on light and dark checkers and on both
    point colours), with a glow and a slow pulse (1.6 s; none with reduced
    motion).
+   The dark edge and the pulse were removed again at the owner's request: the
+   ring is a plain yellow ring, a little wider than at first.
 
 To know:
 
@@ -524,6 +526,28 @@ To know:
 - `gammon.done()` is still there for scripts, and `canDone` in `state()`.
 - One full run of the suite on a busy machine failed the 2-ply fixture test
   in `test/search.test.js` (a read ran out of its time); alone, and in the
-  next full run, it passed. Nothing in the engine was touched.
+  next full run, it passed. Nothing in the engine was touched. (Fixed since:
+  see Code review fixes, 5.)
 
 Detail in `docs/progress.md`, "Feel pass 2".
+
+## Code review fixes
+
+A separate review (`docs/code-review.md`) found five things; all five were real and are fixed on `feel-1`, one commit each, with the review's first recommendation (the notices in the build).
+
+1. **Build output (High).** `node tools/build.js --out <dir>` cleared whatever `<dir>` named (`--out .` would have deleted the repository). Now `tools/build-guard.js` refuses, before anything is touched and with exit code 1: the repository, anything above it, a drive root, anything inside `src/`, `tools/`, `test/`, `weights/`, `docs/`, `.git/` or `local/`, a path that is a file, and any other existing directory that holds files without the marker `.backgammon-build`. Every build writes the marker; `dist/` under the repository is always allowed. The build now reads, bundles and zips in memory first and only then clears and writes, so a failing build leaves the last output as it was.
+2. **Engine data download.** The download of the nets and the bearoff table (headers and bodies together) has a deadline: `DOWNLOAD_MS`, 30 s, in `src/engine-client.js`, by `AbortController` and a timer that answers by itself. At the deadline the workers are sent the same `{ error }` message as for a failed download ("the engine's data took too long to arrive"), so they play by pip count and the coach goes off with its usual line.
+3. **Worker failure and retry.** After a worker error the engine handle is marked failed, the broken worker is terminated, the search in hand resolves null and `Engine.onError` is called once. The next `search()` starts a new worker, sends it the engine data again and runs there: one new worker per search asked for, so a worker that can never start is not rebuilt in a loop. Messages and errors from a worker that has been replaced are ignored. "Press AI move to try again" is now what happens. A coach engine that breaks still turns the coach off (the simpler of the two choices: `coachFailed` → `CoachQueue.turnOff()` drops everything being read, so `settle({ coach: true })` resolves; an existing test in `test/coachqueue.test.js` covers it).
+4. **Autosave failures.** `safeStorage` (`src/session.js`) now returns an accessor with `durable`: it probes a write and a removal of a throwaway key (`backgammon.probe`) as well as a read; the stand-in in memory is never durable; a storage that reads but refuses writes is still used (an earlier save is read) and is not durable; afterwards `durable` follows the last write. `saveScore` and `resetScore` return whether they got through. The page (`kept()` in `src/app.js`) shows one line under Save game / Load game, "Your game is not being saved in this browser. Use Save game to keep it.", for as long as it lasts, says it once in the status line when it starts, and takes it away when a later write works. The score uses the same storage and the same line. Play is unchanged. `gammon.storage` and `state().notSaved` are there for tests.
+5. **Fixture tests and the wall clock.** Every read in `test/search.test.js` and `test/cube.test.js` now runs under `slowly` (`test/helpers.js`: `Date.now` jumps a minute at each look), and every read deeper than 0-ply whose result is asserted asks for `maxTime: Infinity`. With the slow clock and without the option, five tests failed (the 2-ply fixture test among them), which is the failure the review saw under load; with it they pass. The two time-out tests keep `maxTime: 0`. No tolerance was changed. Also without a limit now: the three 1-ply reads in `test/worker.test.js` that count deep plays, and the seeded tools `tools/selfplay.js` (so `test/soak.test.js`), `tools/levels.js` and `tools/explain-demo.js`. Found on the way: the read before a roll (`preroll`) has no time limit at all, so the cube fixture tests never depended on the clock; they carry the option anyway.
+
+Also done, from the review's recommendations: **the notices go with the game.** `THIRD_PARTY_NOTICES.txt` is copied into the site and the ZIP beside `LICENSE`, and the page footer links it ("notices"). The dev server now serves `.txt` as text (after its next restart).
+
+Not done here, to decide with the owner:
+
+- **A browser integration suite.** It needs a browser automation runner, and the project has no dependencies. The page was checked by hand through the hooks instead (below).
+- **Splitting `src/app.js`.** A refactor for its own session, after page-level tests exist to hold it.
+
+Checked: 329 of 329 tests (114 s), `npm run build`, and the page through its hooks (a seeded game with the coach grading, `?noweights`, the save line appearing and clearing, a broken worker replaced, the built page). Detail in `docs/progress.md`, "Code review fixes".
+
+To know: an `--out` directory left by an older build is refused once (it has files and no marker): empty it and build again. `dist/` is not affected.

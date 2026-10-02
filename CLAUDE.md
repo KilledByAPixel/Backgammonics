@@ -9,10 +9,11 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 ## Commands
 
     node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
-    npm test                           = node --test test/*.test.js  (312 tests, about 90 s; on a busy machine the 2-ply fixture test in `test/search.test.js` can run out of its time and fail: run it again alone; a bare directory is rejected by Node 22)
+    npm test                           = node --test test/*.test.js  (329 tests, about 90 s, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
     npm run build                      dist/: classic scripts, stamped files, backgammon.zip
+    node tools/build.js --out <dir>    builds elsewhere: `<dir>` must be new, empty, or made by an earlier build (see below)
 
     node tools/selfplay.js [games=50] [seed=1]     soak: whole cube games through the game record
     node tools/levels.js <a> <b> [games=200] [seed=1]   level a against level b, cubeless (a, b: index or JSON settings)
@@ -37,7 +38,7 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `board.js` | rules, no DOM: `Position`, `legalPlays`, `applySteps`, `stepsFrom`, `destinations`, `outcome`, position ids, `formatPlay` / `parsePlay` |
 | `game.js` | the game record: a tree of decisions (roll, play, double, take, pass, resign), `result`, `decisionBefore`, `toText` / `Game.fromText` |
 | `turn.js` | the turn in progress, one click at a time (`Turn`): a click picks a checker up, a click on a destination moves it; `movablePoints()` |
-| `session.js` | the running score in storage (`backgammon.score.v1`) |
+| `session.js` | the running score in storage (`backgammon.score.v1`); `safeStorage` (the page's storage, with `durable`); `migrateSettings` |
 | `levels.js` | the nine levels (`LEVELS`), `pickLevelPlay`, `beginnerPlay`, `levelDoubles` / `levelTakes`, `nextLevel` |
 | `cube-flow.js` | the cube on the page without DOM: `aiDoubles` / `aiTakes`, what was done at a node before, which read grades which cube decision, score-once |
 | `coach.js` | grades in equity lost (`classify`, `gradePlay`, `gradeCube`), luck, hints, stake line, key moments, totals |
@@ -51,7 +52,7 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `view.js` | `BoardView`: the SVG board, redrawn from a plain description |
 | `graph.js` | the win-chance graph |
 | `sound.js`, `zzfx.js` | sound effects, synthesised |
-| `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); `?noweights` simulates missing data |
+| `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); the data download has a deadline (`DOWNLOAD_MS`, 30 s), a worker that broke is replaced by the next `search()`; `?noweights` simulates missing data |
 | `engine-worker.js` | the worker: one job at a time, progress streamed, pip-count fallback when the data fails |
 | `app.js` | the page controller (about 1,900 lines, due for a split) and the `window.gammon` hooks |
 
@@ -72,7 +73,8 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 
 | File | What it is |
 |---|---|
-| `build.js` | builds `dist/` by inlining the modules with regular expressions |
+| `build.js` | builds `dist/` by inlining the modules with regular expressions; reads and bundles everything before it clears the output |
+| `build-guard.js` | `outputRefusal(root, out)`: which directory the build may clear; `MARKER` |
 | `engine-io.js` | `loadNets`, `loadBearoff` for node |
 | `convert-weights.js` | gnubg's text weights to `weights/nets.bin.gz` |
 | `gen-bearoff.js` | generates `weights/bearoff.bin.gz` (about 45 s) |
@@ -83,8 +85,33 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `bench.js` | speed in node |
 | `explain-demo.js` | prints the coach's verdicts for a seeded game |
 
-`test/helpers.js` holds what tests share (`setup`, `FIX`, `job`). A test file
+`test/helpers.js` holds what tests share (`setup`, `FIX`, `job`, `slowly`). A test file
 must not import another test file: node would run its tests twice.
+
+A test that asserts on what a read returned (which plays were read, how deep,
+the numbers) asks for it with `maxTime: Infinity`: the engine's 15 s limit is
+for the page, and a busy machine must not turn a full read into a partial one.
+`test/search.test.js` and `test/cube.test.js` make every read under `slowly`
+(a clock that jumps a minute at each look), so a read that forgets it fails at
+once. The time limit itself is tested with `maxTime: 0`. The seeded tools
+(`selfplay.js`, `levels.js`, `explain-demo.js`) read without a limit too.
+
+`test/client.test.js` loads `src/engine-client.js` in node with a `fetch` and a
+`Worker` of its own (a fresh copy of the module per test, by a stamp in the
+import address).
+
+## What the build may clear
+
+The build empties its output directory, so `tools/build-guard.js` refuses a
+directory that is not the build's: the repository, anything above it, a drive
+root, anything in `src/`, `tools/`, `test/`, `weights/`, `docs/`, `.git/` or
+`local/`, and any other directory that holds files without the marker
+`.backgammon-build` (every build writes it). `dist/` under the repository is
+always allowed. The build exits 1 with "Not building into …" and touches
+nothing. Everything is read and bundled before the output is cleared, so a
+build that fails leaves the last one in place. The tests for this run on a
+copy of the repository in a temporary directory, never on the repository.
+The site and the ZIP carry `LICENSE` and `THIRD_PARTY_NOTICES.txt`.
 
 ## The build's import and export rule
 
@@ -100,12 +127,15 @@ after touching imports.
 
 ## `window.gammon` hooks
 
-- `game`, `settings`, `fast` (get and set)
+- `game`, `settings`, `fast` (get and set); `storage` (the page's storage, `session.js`
+  `safeStorage`: a test makes a write fail by replacing `gammon.storage.setItem`,
+  and puts the original back afterwards)
 - `state()`: `phase, turn, dice, shownDice, steps, canRoll, canDouble, canDone,
   rolling, movable, cube, mustAnswer, aiThinking, coachBusy, coachOff, hint,
-  threat, preview, over, result, score`. `rolling`: dice are in the air (the
+  threat, preview, over, result, score, notSaved`. `rolling`: dice are in the air (the
   player's or the AI's); the roll is not on the record, and `dice` is null,
-  until they settle. `movable`: the slots ringed as able to move.
+  until they settle. `movable`: the slots ringed as able to move. `notSaved`: the "not being saved"
+  line is showing.
 - `newGame({ human, level, cube, seed })`: a seed fixes the dice and the AI's choices
 - `setPosition({ pts1, pts2, turn, cube, human, level, seed })`: a game from a
   set position (not saved)
@@ -158,7 +188,17 @@ The preview pane pauses animation and times out screenshots while hidden. So:
 - Storage keys: `backgammon.v1` (game, path, settings), `backgammon.score.v1`.
   The page reaches storage only through `storage` in `app.js`
   (`session.js` `safeStorage`): the bare `localStorage` throws where site
-  data is blocked.
+  data is blocked. `storage.durable` says whether writes will last: false for
+  the stand-in in memory and for a storage that refused the last write. The
+  page then shows one line under Save game / Load game (`#saveNote`: "Your
+  game is not being saved in this browser. Use Save game to keep it.") and
+  says it once in the status line (`kept()` in `app.js`); a later write that
+  works takes it away.
+- An engine worker that breaks: the search in hand resolves null and
+  `Engine.onError` is called once; the next `search()` starts a new worker
+  (so "AI move" does try again). A coach engine that breaks turns the coach
+  off for good, as before. A data download that stalls is given up after
+  30 s and the page goes on by pip count, as with `?noweights`.
 
 ## What the board draws
 
@@ -170,7 +210,8 @@ listed in the comment above `render` in `src/view.js`. Added in feel pass 1:
   the board, Enter and Space) that calls the `onDice` callback. The page sets
   it whenever `canRoll()` holds.
 - `rolling`: `dice` are passing faces, drawn as two dice whatever they show.
-- `movable: [slot]`: a bright warm ring on a dark edge (two circles, `movable-edge` under `movable`; a slow CSS pulse, decoration only) on the top checker of each point (or the
+- `movable: [slot]`: a plain yellow ring (one circle, class `movable`; no dark
+  edge, no pulse) on the top checker of each point (or the
   bar) that can move with the dice left (`Turn.movablePoints()`). Always on;
   left out while a checker is picked up, on the AI's turn, while the dice are
   in the air, and at earlier positions.
