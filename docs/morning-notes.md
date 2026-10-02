@@ -7,7 +7,7 @@ Written 2026-10-02 at the end of the unattended build. Everything is on branch
 
     cd C:\dev\claude\backgammon
     node serve.js 8135        (launch name "gammon"), then http://localhost:8135/
-    npm test                  310 tests, about 90 seconds
+    npm test                  311 tests, about 90 seconds
     npm run build             writes dist/ (classic scripts, stamped files, a zip)
 
 A five-minute tour:
@@ -475,9 +475,10 @@ not merged). Four requests, each as he put it:
 
 To know:
 
-- **A saved "Roll for me" is kept.** A browser that has played before has the
-  old default saved as on: untick it in Settings once (the preview pane's was
-  set to off during the checks).
+- **Old saves start with "Roll for me" off.** A browser that played before
+  had the old default saved as on, though nobody chose it. Saved settings now
+  carry a version; a save without one is read with it off, once. Ticking it
+  in Settings afterwards is kept.
 - The AI's dice now take about a second to settle (its 450 ms pause, then the
   500 ms in the air). The pause is `PACE.aiRoll` if that feels slow.
 - At the opening roll the dice are thrown on your half and land on the half
@@ -489,4 +490,4 @@ To know:
   with a real screen reader. A real Tab key press could not be sent to the
   hidden pane; the tab order and the key handling were checked by script.
 
-310 tests pass; detail in `docs/progress.md`, "Feel pass 1".
+311 tests pass; detail in `docs/progress.md`, "Feel pass 1".

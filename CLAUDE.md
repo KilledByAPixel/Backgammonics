@@ -9,7 +9,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 ## Commands
 
     node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
-    npm test                           = node --test test/*.test.js  (310 tests, about 90 s; a bare directory is rejected by Node 22)
+    npm test                           = node --test test/*.test.js  (311 tests, about 90 s; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
     npm run build                      dist/: classic scripts, stamped files, backgammon.zip
@@ -141,7 +141,9 @@ The preview pane pauses animation and times out screenshots while hidden. So:
   ends; anything that calls `cancelAI()` cancels it.
 - "Roll for me" (`settings.autoRoll`) is **off** by default since feel pass 1:
   the player clicks the dice on the board (or Roll, or Space), and a script
-  calls `gammon.roll()`. A saved setting is kept as it was.
+  calls `gammon.roll()`. Saved settings carry a version (`v: 2`); a save
+  without it is from before and is read with "Roll for me" off, once
+  (`migrateSettings` in `session.js`). A tick made since is kept.
 - `?noweights` gives the page without its data (coach off, pip-count AI).
 - Finish with `read_console_messages`: it should be empty.
 - Storage keys: `backgammon.v1` (game, path, settings), `backgammon.score.v1`.

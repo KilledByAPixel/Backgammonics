@@ -4,7 +4,7 @@ import { APP_NAME } from './name.js';
 import { Position, legalPlays, applySteps, formatPlay, parsePlay } from './board.js';
 import { Game } from './game.js';
 import { Turn } from './turn.js';
-import { loadScore, saveScore, resetScore, safeStorage } from './session.js';
+import { loadScore, saveScore, resetScore, safeStorage, migrateSettings, SETTINGS_VERSION } from './session.js';
 import { aiDoubles, aiTakes, doubledBefore, tookBefore, offerText, isTried, keepLine, scoreGame } from './cube-flow.js';
 import { Engine, EnginePool } from './engine-client.js';
 import { LEVELS, levelSearch, pickLevelPlay, nextLevel } from './levels.js';
@@ -51,6 +51,7 @@ const COACH_DEPTHS = {
 const MARK = { shot: '#d2413a', make: '#2f9e61' };
 
 const DEFAULTS = {
+  v: SETTINGS_VERSION,       // saved with the settings: a save without it is an old one (session.js migrateSettings)
   human: 1,                  // 1 or 2 against the AI; 0 = study mode (you play both sides)
   level: 2,
   cube: true,                // the doubling cube, for the next new game (a game keeps the setting it started with)
@@ -1643,6 +1644,7 @@ function save() {
 function readSettings(d) {
   const s = structuredClone(DEFAULTS);
   if (!d || typeof d !== 'object') return s;
+  d = migrateSettings(d);   // an old save: "Roll for me" off, once
   if ([0, 1, 2].includes(d.human)) s.human = d.human;
   if (Number.isInteger(d.level)) s.level = Math.min(LEVELS.length - 1, Math.max(0, d.level));
   for (const k of ['cube', 'autoRoll', 'ladder', 'gradeAI', 'findYourself', 'speak', 'sound']) if (typeof d[k] === 'boolean') s[k] = d[k];

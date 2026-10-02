@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadScore, addResult, saveScore, resetScore, safeStorage } from '../src/session.js';
+import { loadScore, addResult, saveScore, resetScore, safeStorage, migrateSettings, SETTINGS_VERSION } from '../src/session.js';
 
 const store = () => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
 
@@ -70,4 +70,26 @@ test('storage that works is used as it is', () => {
   assert.equal(safeStorage(() => real), real);
   real.setItem('backgammon.score.v1', '{"you":2,"ai":5}');
   assert.deepEqual(loadScore(safeStorage(() => real)), { you: 2, ai: 5 });
+});
+
+test('settings saved before feel pass 1 start with "Roll for me" off, once', () => {
+  assert.equal(SETTINGS_VERSION, 2);
+  // An old save has no version: its autoRoll was only the old default, never a choice.
+  const old = { human: 2, level: 6, autoRoll: true, sound: false, show: { pips: false } };
+  const read = migrateSettings(old);
+  assert.equal(read.autoRoll, false);
+  assert.equal(read.v, 2);
+  assert.deepEqual({ ...read, autoRoll: true, v: undefined }, { ...old, v: undefined }, 'nothing else changes');
+  assert.equal(old.autoRoll, true, 'the saved object itself is left alone');
+  assert.equal(migrateSettings({ level: 1 }).autoRoll, false, 'an old save without the key, too');
+  // Saved with the version: a tick made since is the player's own and is kept.
+  assert.equal(migrateSettings({ v: 2, autoRoll: true }).autoRoll, true);
+  assert.equal(migrateSettings({ v: 2, autoRoll: false }).autoRoll, false);
+  assert.equal(migrateSettings(migrateSettings(old)).autoRoll, false);
+  assert.equal(migrateSettings({ ...migrateSettings(old), autoRoll: true }).autoRoll, true, 'ticked after the migration: kept');
+  // A version from the future, or nonsense, is left for the reader to check.
+  assert.equal(migrateSettings({ v: 3, autoRoll: true }).autoRoll, true);
+  assert.equal(migrateSettings({ v: 'x', autoRoll: true }).autoRoll, false, 'not a version: an old save');
+  assert.equal(migrateSettings(null), null);
+  assert.equal(migrateSettings('no'), 'no');
 });

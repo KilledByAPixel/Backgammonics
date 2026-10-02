@@ -22,6 +22,21 @@ export function safeStorage(get = () => globalThis.localStorage) {
 }
 const count = n => Number.isInteger(n) && n >= 0;
 
+// The version saved settings carry. 2 (feel pass 1): "Roll for me" is off
+// unless the player ticked it.
+export const SETTINGS_VERSION = 2;
+
+// Saved settings as they should be read now. Settings saved without a version
+// are from before feel pass 1, when "Roll for me" was on by default and saved
+// as on without anyone choosing it: they are read with it off, this once.
+// The page saves the version from then on, so a later tick is kept.
+// Anything that is not an object is handed back for the reader to refuse.
+export function migrateSettings(d) {
+  if (!d || typeof d !== 'object') return d;
+  if (Number.isInteger(d.v) && d.v >= SETTINGS_VERSION) return d;
+  return { ...d, autoRoll: false, v: SETTINGS_VERSION };
+}
+
 // Anything that isn't a pair of whole non-negative numbers reads as 0 to 0.
 export function loadScore(storage) {
   try {
