@@ -7,13 +7,13 @@ import { ZZFX, ZZFXSound } from './zzfx.js';
 
 export const SOUNDS = {
   // A checker put down on a point: short click.
-  disc:    new ZZFXSound([,.2,,,,.03,4,1.4,,,,,,,,,,,,,3e3]),
+  checker: new ZZFXSound([,.2,,,,.03,4,1.4,,,,,,,,,,,,,3e3]),
   // Illegal move: short dull buzz.
   illegal: new ZZFXSound([.8,.3,340,.01,,.02,,.8,-10,,,,,1,,,,.5,.02]),
   // Take back: quick falling blip.
   undo:    new ZZFXSound([.5,,660,,,,1,,20]),
   // A checker hit and sent to the bar: a bright ping.
-  corner:  new ZZFXSound([.5,,29,.03,,.08,,,27,73,,,,,1.5]),
+  hit:     new ZZFXSound([.5,,29,.03,,.08,,,27,73,,,,,1.5]),
   // The dice thrown: a short rattle.
   dice:    new ZZFXSound([.6,.3,900,,.02,.05,4,2.2,,,,,.03,1.6,,,,.5,.03]),
   // Game over, you won: rising chime.
@@ -45,9 +45,9 @@ export function playSound(name, pitch = 1) {
   try { sound.play(1, pitch); } catch { /* audio unavailable */ }
 }
 
-// A checker lands: Reversiology's disc click, or its corner ping when it hits a blot.
+// A checker lands: a click, or a ping when it hits a blot.
 export function checkerSound(hit = false, opponent = false) {
-  playSound(hit ? 'corner' : 'disc', opponent ? OPPONENT_PITCH : 1);
+  playSound(hit ? 'hit' : 'checker', opponent ? OPPONENT_PITCH : 1);
 }
 
 export { ZZFXSound };

@@ -3,18 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Backgammon · Learn Backgammon</title>
-<meta name="description" content="Learn Backgammon by playing. An opponent from beginner to superhuman, with a coach that grades and explains every move.">
+<title>Backgammon · Learn backgammon</title>
+<meta name="description" content="Learn backgammon by playing. Nine levels of opponent, and a coach that grades every move and explains why.">
 <meta name="theme-color" content="#1f7a4d">
 
-<!-- Social sharing (Open Graph is used by Facebook, Slack, LinkedIn…; Twitter reads its own tags first) -->
+<!-- Social sharing (Open Graph is used by Facebook, Slack, LinkedIn…; Twitter reads its own tags first).
+     No image or address yet: the game is not published. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Backgammon">
-<meta property="og:title" content="Backgammon · Learn Backgammon with a coach that explains every move">
-<meta property="og:description" content="Free, in your browser. Play an opponent that scales from beginner to superhuman, with hints, move grades and plain-language explanations.">
+<meta property="og:title" content="Learn backgammon with a coach that explains every move">
+<meta property="og:description" content="Play nine levels of opponent while a coach grades every move, and says why in plain words.">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Backgammon · Learn Backgammon with a coach that explains every move">
-<meta name="twitter:description" content="Free, in your browser. Play an opponent that scales from beginner to superhuman, with hints, move grades and plain-language explanations.">
+<meta name="twitter:title" content="Learn backgammon with a coach that explains every move">
+<meta name="twitter:description" content="Play nine levels of opponent while a coach grades every move, and says why in plain words.">
 
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -30,10 +31,10 @@
       <div class="brand"><img class="logo" src="icon-192.png" alt="" width="28" height="28">Backgammon</div>
       <div class="players">
         <div class="player" id="p1" title="Pip count, and checkers borne off">
-          <span class="chk-icon light"></span><span class="pname">Light</span><span class="count">167</span><span class="mob">0 off</span>
+          <span class="chk-icon light"></span><span class="pname">Light</span><span class="count">167</span><span class="off">0 off</span>
         </div>
         <div class="player" id="p2" title="Pip count, and checkers borne off">
-          <span class="chk-icon dark"></span><span class="pname">Dark</span><span class="count">167</span><span class="mob">0 off</span>
+          <span class="chk-icon dark"></span><span class="pname">Dark</span><span class="count">167</span><span class="off">0 off</span>
         </div>
         <div class="player session" id="score" title="Points won in the games against the AI" hidden></div>
       </div>
@@ -136,10 +137,70 @@
       </div>
     </section>
 
-    <section class="card learn"><h2>Learn</h2></section>
+        <section class="card learn">
+      <h2>Learn</h2>
+      <details open>
+        <summary>The rules in one minute</summary>
+        <p>Each side has <b>15 checkers</b> and the board has 24 points. You move your checkers around towards your <b>home board</b>, the six points at the bottom right, and then take them off. The first side to bear off all 15 wins.</p>
+        <p>Each turn you roll two dice. Each die is a separate move: with a 5 and a 3 you can move one checker 5 and another 3, or one checker 8 in two steps. <b>Doubles</b> are played four times: 4-4 gives four moves of 4.</p>
+        <p>A checker may land on an empty point, on a point where you already have checkers, or on a point where the other side has a single checker. It may not land on a point where the other side has two or more: that point is closed to you.</p>
+        <p>You must play both dice if you can. If only one can be played, you must play the higher one when either could be.</p>
+        <p>Turn on <b>Destinations</b> to see where the checker you picked up can land. Click or tap a checker, then the point it goes to.</p>
+      </details>
+      <details>
+        <summary>Hitting and coming in from the bar</summary>
+        <p>A single checker on a point is a <b>blot</b>. If the other side lands on it, it is <b>hit</b> and goes to the bar in the middle of the board.</p>
+        <p>A checker on the bar must come in before anything else moves. It enters in the other side's home board, on the point that matches a die: a 6 enters on their 6-point, a 3 on their 3-point. If that point is closed, that die cannot be used. If neither die can, you lose the turn.</p>
+        <p>Being hit costs you the distance the checker had travelled, and the turn spent coming back in. Hitting is often right, but a hit that leaves your own blot in reach can cost more than it wins.</p>
+        <p>Turn on <b>Shots</b> to see each blot that can be hit, and how many of the 36 rolls hit it.</p>
+      </details>
+      <details>
+        <summary>Making points and walls</summary>
+        <p>Two or more checkers on a point <b>make</b> it. The other side cannot land there, and the checkers on it cannot be hit.</p>
+        <p>Points in your home board make it harder for a hit checker to come in. Points next to each other make a <b>wall</b> that the other side's checkers have to get around. Six in a row, a full <b>prime</b>, cannot be passed at all.</p>
+        <p>Both safe play and bold play have a price. Spreading your checkers to make points leaves blots on the way. Playing safe can leave you with no points to build on.</p>
+        <p>Turn on <b>Points to make</b> while you choose a play to see which points this roll lets you make.</p>
+      </details>
+      <details>
+        <summary>The race and the pip count</summary>
+        <p>Once the two sides' checkers have passed each other, nothing can be hit any more and the game is a <b>race</b>.</p>
+        <p>The <b>pip count</b> is how far a side has to go: each checker counts as the number of its point, and a checker on the bar counts 25. At the start each side has 167. A roll averages a little over 8 pips, counting doubles.</p>
+        <p>In a race the side with the lower count is ahead, and the lead matters more the shorter the race gets. The coach says so when a play changes who is ahead.</p>
+        <p>Turn on <b>Pip counts</b> to see both counts beside the board.</p>
+      </details>
+      <details>
+        <summary>Bearing off</summary>
+        <p>Once all 15 of your checkers are in your home board you can bear them off. A die takes off a checker from the point of that number: a 4 takes one off your 4-point.</p>
+        <p>If there is no checker on that point, you move a checker from a higher point down by that number. If there is none higher either, you take off a checker from your highest point instead.</p>
+        <p>A checker of yours that is hit while you bear off goes to the bar, and you must bring it all the way round again before you can bear off more. A blot left in your home board while the other side still has a checker back there can cost you the game.</p>
+      </details>
+      <details>
+        <summary>Gammons and backgammons</summary>
+        <p>A normal win is worth the stake on the cube. It is worth more when the loser has not got far enough.</p>
+        <p>A <b>gammon</b> is a win before the loser has borne off any checker. It counts <b>double</b>.</p>
+        <p>A <b>backgammon</b> is a gammon where the loser still has a checker on the bar or in the winner's home board. It counts <b>triple</b>.</p>
+        <p>This is why the coach also shows what a position is worth in points: it can be worth more than its win chance suggests if gammons are likely. The coach tells you when a play gave up or won gammon chances.</p>
+      </details>
+      <details>
+        <summary>The doubling cube</summary>
+        <p>The cube starts in the middle at 1. Before you roll, you may <b>double</b>: the game is now worth twice as much. The other side must <b>take</b> and play on for the higher stake, or <b>pass</b> and lose the game at the stake it was.</p>
+        <p>After a take the cube belongs to the side that took it, and only that side may double again. While the cube is in the middle, either side may double. In this version the cube stops at 64, there is no match length, and the running score against the AI is kept between visits. You can turn the cube off in the new game window.</p>
+        <p>When to take: passing costs 1 point and taking risks 2, so taking pays if you win about <b>one game in four</b> or more. As a rule of thumb, that is a take. It is only a rule of thumb: gammons against you make a take worse, and owning the cube afterwards makes it better.</p>
+        <p>When to double: if you wait until you are sure to win, the other side passes and you win only the old stake. A good double comes while the other side still has a real choice to make. <b>Hint</b> says what the coach would do with the cube before you roll, and the coach grades doubles, takes and passes as it grades checker plays.</p>
+      </details>
+      <details>
+        <summary>Keyboard</summary>
+        <p><kbd>Tab</kbd> to the board, then <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> move around it and <kbd>Enter</kbd> picks a checker up and puts it down. The board says what is on each point when you reach it.</p>
+        <p><kbd>Space</kbd> roll · <kbd>Enter</kbd> done · <kbd>Backspace</kbd> put a checker back · <kbd>D</kbd> double · <kbd>T</kbd> take and <kbd>P</kbd> pass when a double is offered · <kbd>U</kbd> take back · <kbd>H</kbd> hint · <kbd>O</kbd> their idea · <kbd>Esc</kbd> put away a hint or a preview<br>
+        <kbd>←</kbd> <kbd>→</kbd>, <kbd>Home</kbd> <kbd>End</kbd> and <kbd>PgUp</kbd> <kbd>PgDn</kbd> step through the game when the board does not have the focus.</p>
+        <p>These switch what is shown on the board: <kbd>P</kbd> pip counts · <kbd>X</kbd> shots · <kbd>M</kbd> points to make · <kbd>V</kbd> destinations · <kbd>L</kbd> last play · <kbd>B</kbd> best play · <kbd>G</kbd> grades · <kbd>N</kbd> point numbers.</p>
+        <p><kbd>R</kbd> repeats the last announcement and <kbd>S</kbd> turns spoken announcements on or off.</p>
+      </details>
+    </section>
 
     <footer class="credits">
-      © 2026 Frank Force
+      © 2026 Frank Force · free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GPL-3.0</a><br>
+      The AI and the coach use the neural network of <a href="https://www.gnu.org/software/gnubg/" target="_blank" rel="noopener">GNU Backgammon</a>.
     </footer>
   </div>
 </div>

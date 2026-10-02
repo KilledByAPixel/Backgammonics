@@ -417,3 +417,11 @@ where the time of the 2-ply rankings goes (evaluations counted; the parts of one
 - Keys: a focused `select` keeps all its keys (typeahead); `event.repeat` ignored for every key, board arrows included; Esc with a pick-up says "Selection cleared."; spoken position uses "Turn N" like the move label.
 - Browser check (`?fast`): U mid-turn "All checkers put back."; Esc "Selection cleared."; held Right (repeat) nothing, then one step; D with the level select focused: no double, silent; U after a play: "Taken back. Turn 1. The AI rolled 1 and 2 and played 24 to 22, 8 to 7. You to roll. Press Space to roll, or D to double."
 - Tests: full suite and build pass.
+
+## Task 24: Learn, README and page text
+
+- `index.html`: the Learn section (eight `<details>`: rules, hitting and the bar, points and walls, race and pip count, bearing off, gammons, the cube, keyboard), the credits footer (GNU Backgammon and GPL-3.0 links), share tags back (title and description only; no image, no canonical address), `<title>` case matches `src/app.js` (`Backgammon · Learn backgammon`).
+- README rewritten in Reversiology's shape; the measured ladder steps are in, the top two rows are marked `<!-- LADDER-TOP: filled in by Task 25 -->`. THIRD_PARTY_NOTICES: the fixtures and ZzFX added.
+- Clean-ups: dead Reversi CSS removed (`.disc*`, flip keyframes, `.warnings`, `.coords`, puzzle rules, `.region-num`, `.hint-*`); the `.mob` class is `.off` (CSS, HTML, `src/app.js`); sounds `disc`/`corner` are `checker`/`hit` (`src/sound.js`, the only user is `checkerSound`).
+- `test/page.test.js`: 9 tests. Full suite 275 pass; `npm run build` passes. Page checked in the preview: 8 details, 1 open, no console errors.
+- Pages workflow left as is (triggers on `main`; nothing is published); the README says so.

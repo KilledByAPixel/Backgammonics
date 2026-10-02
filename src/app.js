@@ -1188,7 +1188,7 @@ function renderPlayers() {
     const el = $('#p' + c);
     el.querySelector('.pname').textContent = !settings.human ? SIDE_NAME[c] : c === settings.human ? 'You' : aiLabel();
     el.querySelector('.count').textContent = pos.pips(c);
-    el.querySelector('.mob').textContent = `${pos.off(c)} off`;
+    el.querySelector('.off').textContent = `${pos.off(c)} off`;
     el.classList.toggle('turn', !over && node.phase !== 'opening' && actor(node) === c);
     el.classList.toggle('thinking', !!aiNode && aiNode.pos.turn === c);
   }

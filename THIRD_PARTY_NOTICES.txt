@@ -16,3 +16,11 @@ credits.sh; contributors are listed there too).
 Licence: GNU General Public License version 3 (GPL-3.0). Full text:
 https://www.gnu.org/licenses/gpl-3.0.html
 Source: https://www.gnu.org/software/gnubg/
+
+The reference positions in test/fixtures/gnubg.json were produced by running
+GNU Backgammon 1.08.003; they are used only by the tests.
+
+ZzFX
+----
+src/zzfx.js is ZzFX (Zuper Zmall Zound Zynth) by Frank Force, the author of
+this project, under the MIT licence. https://github.com/KilledByAPixel/ZzFX
