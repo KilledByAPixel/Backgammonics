@@ -5,35 +5,21 @@ import { ROLLS } from '../src/dice.js';
 import { Engine } from '../src/engine/engine.js';
 import { FILTERS, MoveList } from '../src/engine/search.js';
 import { loadNets, loadBearoff } from '../tools/engine-io.js';
-import { FIX } from './fixtures.test.js';
+import { FIX, job } from './helpers.js';
 
 const engine = new Engine({ nets: loadNets(), bearoff: loadBearoff() });
-export const job = (pos, dice = null) => ({ pts1: [...pos.pts[1]], pts2: [...pos.pts[2]], turn: pos.turn, cube: { ...pos.cube }, dice });
 
 // SEARCH_FULL=1 runs the 2-ply tests over every fixture instead of a sample.
 const FULL = !!process.env.SEARCH_FULL;
 const sample = step => FIX.positions.filter((_, i) => FULL || i % step === 0);
 
-// The play gnubg lists, among ours. parsePlay matches a play by where the checkers end
-// up and takes no notice of hits, so "13/12*/9" could come back as the 13/10/9 that hits
-// nothing. Here a play is its checkers' net movement and the points it hits on, which
-// between them fix the position it leads to.
-const point = x => x === 'bar' ? 24 : x === 'off' ? -1 : +x - 1;
-const signature = (moves, hits) => {
-  const d = new Map();
-  for (const [from, to] of moves) { d.set(from, (d.get(from) || 0) - 1); d.set(to, (d.get(to) || 0) + 1); }
-  return [...d].filter(([, v]) => v).sort((a, b) => a[0] - b[0]).join(';') + '|' + [...new Set(hits)].sort((a, b) => a - b).join(',');
-};
-const ours = (r, g) => {
-  if (g.play === 'no play') return r.plays[0];
-  const moves = [], hits = [];
-  for (const t of g.play.split(' ')) {
-    const m = /^(.*?)(?:\((\d)\))?$/.exec(t), pts = m[1].split('/');
-    for (const x of pts) if (x.endsWith('*')) hits.push(point(x.slice(0, -1)));
-    for (let n = +(m[2] || 1); n > 0; n--) moves.push([point(pts[0].replace('*', '')), point(pts[pts.length - 1].replace('*', ''))]);
-  }
-  const want = signature(moves, hits);
-  const found = r.plays.filter(p => signature(p.steps.map(s => [s.from, s.to]), p.steps.filter(s => s.hit).map(s => s.to)) === want);
+// The play gnubg lists, among ours: parsePlay reads gnubg's text (the points it hits on
+// included, so "13/12*/9" is not the 13/10/9 that hits nothing), and exactly one of the
+// ranked plays must lead to the position it gives.
+const ours = (pos, r, g) => {
+  const play = parsePlay(g.play, pos, r.dice);
+  assert.ok(play, `${g.play}: not a legal play of ${r.dice}`);
+  const key = play.pos.key(), found = r.plays.filter(p => p.key === key);
   assert.equal(found.length, 1, `${g.play}: ${found.length} of our plays match`);
   return found[0];
 };
@@ -77,14 +63,14 @@ test('0-ply ranks every play as gnubg does', () => {
     const r = engine.run(job(pos, f.dice), { plies: 0 });
     assert.equal(r.plays.length, f.plays0.length, f.id);
     const mine = r.plays[0];
-    const theirs = ours(r, f.plays0[0]);
+    const theirs = ours(pos, r, f.plays0[0]);
     const lim = limit[f.class];
     assert.ok(mine.equity - theirs.equity <= 2e-4, `${f.id} ${f.dice}: ours ${mine.text} ${mine.equity}, gnubg ${f.plays0[0].play}`);
     for (const g of f.plays0) {
-      const d = Math.abs(ours(r, g).equity - g.equity);
+      const d = Math.abs(ours(pos, r, g).equity - g.equity);
       worst[f.class] = Math.max(worst[f.class] || 0, d);
       if (f.class === 'contact' && d > lim && d <= 3e-3) breaks++;
-      else assert.ok(d <= lim, `${f.id} ${g.play}: equity ${ours(r, g).equity} vs ${g.equity}`);
+      else assert.ok(d <= lim, `${f.id} ${g.play}: equity ${ours(pos, r, g).equity} vs ${g.equity}`);
     }
   }
   assert.ok(breaks <= 10, `${breaks} contact plays over 5e-4`);
@@ -120,14 +106,14 @@ test('2-ply play equities match gnubg to 2e-3, and the filter reads the plays gn
     // (1) every play gnubg read at 2-ply and we read at 2-ply has gnubg's equity
     const deep = f.plays2.filter(g => g.ply === undefined || g.ply === 2);
     for (const g of deep) {
-      const p = ours(r, g);
+      const p = ours(pos, r, g);
       if (p.plies !== 2) continue;
       read++;
       worst = Math.max(worst, Math.abs(p.equity - g.equity));
       assert.ok(Math.abs(p.equity - g.equity) <= 2e-3, `${f.id} ${f.dice} ${g.play}: ${p.equity} vs ${g.equity}`);
     }
     // (2) the filter leaves us reading the plays gnubg read
-    const theirSet = deep.map(g => ours(r, g).key).sort();
+    const theirSet = deep.map(g => ours(pos, r, g).key).sort();
     const ourSet = r.plays.filter(p => p.plies === 2).map(p => p.key).sort();
     assert.deepEqual(ourSet, theirSet, `${f.id} ${f.dice}: plays read at 2-ply`);
     sameSet++;
@@ -136,7 +122,7 @@ test('2-ply play equities match gnubg to 2e-3, and the filter reads the plays gn
       const a = r.plays[i - 1], b = r.plays[i];
       assert.ok(a.plies > b.plies || (a.plies === b.plies && Math.fround(a.equity) >= Math.fround(b.equity)), `${f.id}: order at ${i}`);
     }
-    const theirs = ours(r, f.plays2[0]);
+    const theirs = ours(pos, r, f.plays2[0]);
     n++;
     if (r.plays[0].key === theirs.key) agree++;
     assert.ok(r.plays[0].equity - theirs.equity <= 0.005, `${f.id} ${f.dice}: ours ${r.plays[0].text}, gnubg ${f.plays2[0].play}`);

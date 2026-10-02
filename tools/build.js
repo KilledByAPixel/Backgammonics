@@ -3,10 +3,10 @@
 //
 // No dependencies. The ES modules in src/ are inlined into classic scripts
 // (app.js for the page, engine-worker.js for the search workers), so the
-// result does not rely on module workers. The network weights are copied
-// alongside, and every file is addressed with a stamp of its contents (see
-// "build" below). dist/backgammon.zip is the same thing for hosts that take
-// an upload, such as itch.io.
+// result does not rely on module workers. The engine's data files (the nets
+// and the bearoff table) are copied alongside, and every file is addressed
+// with a stamp of its contents (see "build" below). dist/backgammon.zip is the
+// same thing for hosts that take an upload, such as itch.io.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -158,12 +158,14 @@ fs.mkdirSync(dist, { recursive: true });
 
 const files = new Map(); // dist name -> Buffer
 const v = name => `${name}?v=${stamp(files.get(name))}`;
-// Task 11 adds weights/nets.bin.gz and weights/bearoff.bin.gz here.
+for (const f of ['weights/nets.bin.gz', 'weights/bearoff.bin.gz']) files.set(f, fs.readFileSync(path.join(root, f)));
 files.set('engine-worker.js', Buffer.from(bundle(path.join(src, 'engine-worker.js'))));
 // The worker is created by URL; in the bundle it is a plain sibling script.
 files.set('app.js', Buffer.from(bundle(path.join(src, 'app.js'), {
   'engine-client.js': {
     "new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' })": `new Worker('${v('engine-worker.js')}')`,
+    "new URL('../weights/nets.bin.gz', import.meta.url)": `new URL('${v('weights/nets.bin.gz')}', document.baseURI)`,
+    "new URL('../weights/bearoff.bin.gz', import.meta.url)": `new URL('${v('weights/bearoff.bin.gz')}', document.baseURI)`,
   },
 })));
 files.set('style.css', fs.readFileSync(path.join(root, 'style.css')));

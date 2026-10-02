@@ -1,0 +1,80 @@
+// Main-thread handle to an engine worker. search() returns a promise for the
+// final results and streams progress; starting a new search cancels the old one.
+
+// The engine's data (the neural nets and the bearoff table), downloaded once
+// and handed to every worker. If either can't be had, the workers are told
+// why and play by pip count.
+let data = null;
+const download = (url, what) => fetch(url)
+  .then(res => { if (!res.ok) throw new Error(`couldn't load ${what} (${res.status})`); return res.arrayBuffer(); });
+const loadData = () => data ||= Promise.all([
+  download(new URL('../weights/nets.bin.gz', import.meta.url), 'the evaluation'),
+  download(new URL('../weights/bearoff.bin.gz', import.meta.url), 'the bearoff table'),
+]).then(([nets, bearoff]) => ({ nets, bearoff }), e => ({ error: e.message || String(e) }));
+
+export class Engine {
+  constructor(name) {
+    this.name = name;
+    this.worker = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' });
+    loadData().then(d => {
+      // Each worker gets its own copy (transferred, so it isn't copied twice).
+      const nets = d.nets && d.nets.slice(0), bearoff = d.bearoff && d.bearoff.slice(0);
+      this.worker.postMessage({ type: 'data', nets, bearoff, error: d.error }, [nets, bearoff].filter(Boolean));
+    });
+    this.nextId = 1;
+    this.pending = null;
+    this.worker.onmessage = e => this.onMessage(e.data);
+    this.worker.onerror = e => {
+      console.error(`${name} worker error`, e.message);
+      // Fail the running search instead of leaving the caller waiting forever.
+      const job = this.pending;
+      this.pending = null;
+      if (job) job.resolve(null);
+      if (Engine.onError) Engine.onError(name, e.message || 'failed to load');
+    };
+  }
+
+  // job: { pts1, pts2, turn, cube, dice }, the position as plain data (dice
+  // null: before the roll). opts: engine options (plies, maxTime, wide,
+  // cubeful), plus onProgress(results, done) and reportMs.
+  search(job, { onProgress = null, reportMs = 250, ...opts } = {}) {
+    this.cancel();
+    const id = this.nextId++;
+    return new Promise(resolve => {
+      this.pending = { id, resolve, onProgress };
+      const { pts1, pts2, turn, cube, dice = null } = job;
+      this.worker.postMessage({ type: 'search', id, job: { pts1: Array.from(pts1), pts2: Array.from(pts2), turn, cube: cube && { ...cube }, dice }, opts, reportMs });
+    });
+  }
+
+  cancel() {
+    if (!this.pending) return;
+    this.worker.postMessage({ type: 'stop' });
+    this.pending.resolve(null);
+    this.pending = null;
+  }
+
+  get busy() { return !!this.pending; }
+
+  onMessage(msg) {
+    if (msg.type === 'warning') { if (Engine.onWarning) Engine.onWarning(this.name, msg.message); return; }
+    const job = this.pending;
+    if (!job || msg.id !== job.id) return;
+    if (msg.type === 'progress') { if (job.onProgress) job.onProgress(msg.results, false); return; }
+    if (msg.type === 'done') {
+      this.pending = null;
+      if (job.onProgress) job.onProgress(msg.results, true);
+      job.resolve(msg.results);
+    }
+  }
+}
+
+// Several engines, each given its own job (pool.engines[i]); search() uses the first.
+export class EnginePool {
+  constructor(name, size) {
+    this.engines = Array.from({ length: size }, (_, i) => new Engine(`${name}${i}`));
+  }
+  search(job, opts) { this.cancel(); return this.engines[0].search(job, opts); }
+  cancel() { for (const e of this.engines) e.cancel(); }
+  get busy() { return this.engines.some(e => e.busy); }
+}

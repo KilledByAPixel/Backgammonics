@@ -20,7 +20,11 @@ test('build: the page and its code are stamped with their contents', () => {
   const html = text('index.html');
   assert.ok(html.includes(`app.js?v=${stamp('app.js')}`), 'app.js');
   assert.ok(html.includes(`style.css?v=${stamp('style.css')}`), 'style.css');
-  // The engine worker's stamp is checked again when Task 11 restores engine-client.js.
+  const app = text('app.js');
+  assert.ok(app.includes(`engine-worker.js?v=${stamp('engine-worker.js')}`), 'engine worker');
+  assert.ok(app.includes(`weights/nets.bin.gz?v=${stamp('weights/nets.bin.gz')}`), 'the nets');
+  assert.ok(app.includes(`weights/bearoff.bin.gz?v=${stamp('weights/bearoff.bin.gz')}`), 'the bearoff table');
+  assert.ok(!app.includes('import.meta'), 'no module-only syntax left in the page script');
 });
 
 test('build: the page knows its version and checks for a newer one', () => {
@@ -33,8 +37,11 @@ test('build: the page knows its version and checks for a newer one', () => {
 });
 
 test('build: everything the page needs is there, and no zip when asked not to', () => {
-  for (const f of ['icon-32.png', 'icon-192.png', 'apple-touch-icon.png', 'LICENSE']) assert.ok(existsSync(join(out, f)), f);
+  for (const f of ['icon-32.png', 'icon-192.png', 'apple-touch-icon.png', 'LICENSE', 'weights/nets.bin.gz', 'weights/bearoff.bin.gz']) assert.ok(existsSync(join(out, f)), f);
   assert.ok(!existsSync(join(out, 'backgammon.zip')));
+  // the speed bench is a development page
+  assert.ok(!existsSync(join(out, 'bench.html')), 'bench.html is not published');
+  assert.ok(existsSync('bench.html'), 'bench.html is at the repo root, where the dev server serves it');
 });
 
 // The built page's start-up script, run with a fake network, clock and page.

@@ -150,3 +150,39 @@
 - `cube.test.js` imports `job` from `search.test.js` as the brief has it, which runs the search tests a second time: the suite went from about 90 s to about 230 s and counts them twice (109 reported, 94 distinct). Defining `job` in a shared helper would undo that.
 - Not done: the cubeless evaluator still reads two-sided bearoffs from the one-sided table (Task 8's 7.6e-3 on the win); `TwoSidedBearoff` has the exact cubeless equity too.
 - Tests: 109 of 109 pass in the full suite.
+
+## Task 11: Workers, fallback, bench (2026-10-01)
+
+- `src/engine-worker.js` and `src/engine-client.js` (restored from Reversiology and adapted), `src/engine/fallback.js` (`PipEngine`), `tools/bench.js`, `bench.html` (repo root, served by the dev server, not published), `test/helpers.js`, `test/fallback.test.js` (5 tests), `test/worker.test.js` (5 tests). Steps 1 to 6 of the brief; the browser gate (Step 7) is the controller's and its numbers are not here yet.
+- **Protocol.** Page to worker: `{ type: 'data', nets, bearoff, error }` once (the two gzipped files as ArrayBuffers, a copy transferred to each worker), `{ type: 'search', id, job: { pts1, pts2, turn, cube, dice }, opts, reportMs }`, `{ type: 'stop' }`. Worker to page: `progress` and `done` with `{ id, results }` as the engine returns them, and `warning` with `{ message }`. A search that arrives before the data waits for it.
+- **A search that never yields** (0-ply, the position before the roll, every fallback answer) goes straight to `done`; progress is only sent for a yielded value.
+- **Fallback.** Either file missing, cut short or not what it should be: the worker posts one `warning` and answers every job with `PipEngine`, results marked `fallback: true` with the engine's shapes (plays: `steps, text, key, out, equity, cubeless, plies: 0`; before the roll: `out, cubeless, equity, rolls, spread, cube, done`). Plays are ranked by the brief's count; a play that bears the last checker off is put first whatever the count says (a hit could otherwise outrank winning). The cube verdict is gnubg's formula (`cubeDecision`, 0-ply efficiency) on the pip-count win chance. It is all or nothing: a damaged bearoff table alone also means pip count, though the nets could play without it.
+- **Download size:** `nets.bin.gz` 381,820 + `bearoff.bin.gz` 845,957 = **1,227,777 bytes** (limit 5 MB).
+- **Build:** the two data files are copied and stamped; `app.js` now imports `engine-client.js` (and sets `window.gammon = { Engine, EnginePool }`) so the worker and the data are addressed from the page script. `bench.html` is not copied (tested).
+- **Node bench** (`node tools/bench.js`, node 22.13.1, this machine, 30 fixture positions: the first 16 contact, 6 crashed, 8 race with more than one legal play; one engine per row, so the cache carries from job to job as in a game). Times in ms:
+
+```
+decision                             median     worst     total
+rank plays, 0-ply                    0.99      4.32      39.9
+rank plays, 0-ply, cubeful           1.16      8.93      50.4
+rank plays, 1-ply                    13.2       225      1116
+rank plays, 1-ply, cubeful           14.2       164      1006
+rank plays, 2-ply                     619      2925     25778
+rank plays, 2-ply, cubeful            584      2900     22714
+before the roll, 2-ply, cubeful       132       525      4810
+before the roll, 2-ply, cubeless      127       561      4919
+
+0-ply evaluation: 33,466 per second (29.9 us each, over 50,216 positions of the 2-ply rankings; 0.0% of them need no net)
+a 2-ply ranking: 26,781 evaluations on average, 859 ms
+where the time of the 2-ply rankings goes (evaluations counted; the parts of one timed apart, the forward pass by subtraction):
+  the net's inputs       17%   5.6 us an evaluation (with classing the position)
+  the forward pass       75%   24.1 us
+  the sanity check        1%   0.2 us
+  the search              7%   (move generation, the cache, sorting)
+```
+
+  The machine was shared while this ran and the figures move a lot between runs: three runs gave a 2-ply median of 1226, 736 and 619 ms (worst 4502, 3551, 2925), cubeful 2020, 591 and 584 (worst 18271, 2976, 2900), and 21,900 to 36,200 evaluations a second. The "search" share is what is left after the evaluations, so it takes the noise (7 % to 24 %). The forward pass is the bulk in every run.
+- **`bench.html`** exposes `window.bench.run({ plies = 2, jobs = 30, workers = 3, cubeful = false })` and writes the result into `<pre id="out">`: `medianMs, worstMs, perJobMs, wallMs` (one worker), `pool: { workers, wallMs, medianMs, worstMs, perJobMs }`, `preroll: { ... }` (cubeful, at `plies`), `coldMs` (creating a worker to its first answer, the download included on the page's first run), `bearoff2ColdMs` and `bearoff2WarmMs` (six checkers on each six point, with the cube), `zeroPly` (the same rolls at 0-ply: the cost of the round trip), `fallback`, `warnings`. No `evalsPerSec`: through a worker the 0-ply figure measures messages, not evaluations; the node bench has it. Run in node with `worker_threads` standing in for Web Workers (a throwaway harness, with the real client and worker modules): it completes, and `bearoff2ColdMs` was 2.6 s.
+- **Not interruptible within a step:** `stop` takes effect between the generator's steps. One step is one play read at one depth (a few hundred ms at 2-ply), but a position before the roll is a single step however deep (up to about 0.5 s cubeful at 2-ply here) and so is the first two-sided bearoff solve (2.6 s). The page's promise resolves `null` at once on cancel; the worker is busy until the step ends.
+- **Test helpers.** `setup`, `FIX` and `job` moved to `test/helpers.js`; no test file imports another. Distinct tests before 71 (the runner reported 109, because imported files ran again; the "94 distinct" in the Task 10 note was a miscount), after 81 (the same 71 by name plus 10 new). Suite: 160 s before on this machine today (233 s when the controller measured), 78 s after. `test/search.test.js` finds gnubg's plays with `parsePlay` and still asserts exactly one of ours matches; its figures are unchanged.
+- Tests: 81 of 81 pass in the full suite.

@@ -1,9 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { fromPositionId, positionId, legalPlays, parsePlay } from '../src/board.js';
-
-export const FIX = JSON.parse(fs.readFileSync(new URL('./fixtures/gnubg.json', import.meta.url), 'utf8'));
+import { FIX } from './helpers.js';
 
 test('the fixture set covers every kind of position', () => {
   assert.ok(FIX.positions.length >= 280);

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engine bench</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; max-width: 900px; }
+  pre { background: #f3f3f0; padding: 12px; overflow: auto; }
+</style>
+</head>
+<body>
+<!-- A development page (not published: tools/build.js leaves it out). It times the
+     engine through the real workers, as the page will use them. Nothing runs on
+     load: press the button, or call window.bench.run({ plies, jobs, workers }). -->
+<h1>Engine bench</h1>
+<p><button id="run">Run (2-ply, 30 jobs, 3 workers)</button> <span id="status">idle</span></p>
+<pre id="out"></pre>
+<script type="module">
+import { fromPositionId, Position } from './src/board.js';
+import { Engine, EnginePool } from './src/engine-client.js';
+
+// The 30 jobs of tools/bench.js (node tools/bench.js --list): from
+// test/fixtures/positions.json, 16 contact, 6 crashed, 8 race.
+const JOBS = [{"id":"O1xgYQLB2TCBDQ","dice":[6,1]},{"id":"PK5BwDC6zwkCAg","dice":[3,1]},{"id":"fKxHACKG9wgAOg","dice":[1,1]},{"id":"wodygDGGbyOhAA","dice":[5,4]},{"id":"wmfiATDgc/ABMA","dice":[2,2]},{"id":"K2bwGCBiz8SFAA","dice":[4,1]},{"id":"lE/wASHg1+ABMA","dice":[3,2]},{"id":"Nk7wBgJeE3BAOA","dice":[6,4]},{"id":"dtkNABETJ+MAOA","dice":[3,1]},{"id":"4DnxgDDgO/AREA","dice":[4,2]},{"id":"oik8gFnCn4kBJA","dice":[6,2]},{"id":"hW/gBDCMJ/gCRA","dice":[6,2]},{"id":"NT7BIArfIZKDAA","dice":[6,2]},{"id":"lg74gANmMvgAWA","dice":[6,3]},{"id":"heeSERDE58EBDA","dice":[4,4]},{"id":"cA/4AQPVnMQBJA","dice":[1,5]},{"id":"9ycBAQyPzwSADA","dice":[6,1]},{"id":"fgYAAK4piAB8AA","dice":[3,2]},{"id":"fh0AADjTAAPwAQ","dice":[6,2]},{"id":"cxA6hAf3lwkABA","dice":[4,2]},{"id":"fwcBIRjPOwBACw","dice":[4,3]},{"id":"+5cJAEBzAbqABw","dice":[3,4]},{"id":"dwAAgK81DAIEAA","dice":[6,3]},{"id":"/50IBAD/twQAAA","dice":[4,3]},{"id":"DwAA4HsKCyAAAA","dice":[4,6]},{"id":"BQAAePuIABIAAA","dice":[4,6]},{"id":"/z8AAIC/BYBMCA","dice":[2,2]},{"id":"fx8AAgXv7wEAAA","dice":[1,1]},{"id":"f38CAAALCD8ZAw","dice":[3,1]},{"id":"7/cAAIA/IcCIAw","dice":[3,3]}];
+
+const jobOf = (pos, dice = null) => ({ pts1: Array.from(pos.pts[1]), pts2: Array.from(pos.pts[2]), turn: pos.turn, cube: { ...pos.cube }, dice });
+const round = x => Math.round(x * 10) / 10;
+const median = a => { const s = a.slice().sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+const summary = times => ({ medianMs: round(median(times)), worstMs: round(Math.max(...times)), perJobMs: times.map(round) });
+const status = text => { document.getElementById('status').textContent = text; };
+
+let running = null;
+
+// plies: the depth; jobs: how many of the 30 (from the front); workers: the
+// size of the pool for the split run; cubeful: rank the plays with the cube.
+async function run({ plies = 2, jobs = JOBS.length, workers = 3, cubeful = false } = {}) {
+  if (running) return running;
+  const list = JOBS.slice(0, jobs).map(j => jobOf(fromPositionId(j.id), j.dice));
+  const warnings = [], made = [];
+  let fallback = false;
+  Engine.onWarning = (name, message) => warnings.push(`${name}: ${message}`);
+  Engine.onError = (name, message) => warnings.push(`${name} failed: ${message}`);
+  const make = name => { const e = new Engine(name); made.push(e); return e; };
+  // One search, timed. The time is from asking to having the answer, as the page sees it.
+  const time = async (engine, job, opts) => {
+    const t = performance.now();
+    const r = await engine.search(job, { reportMs: 0, ...opts });
+    if (!r) throw new Error(`${engine.name} gave no answer`);
+    if (r.fallback) fallback = true;
+    return { ms: performance.now() - t, r };
+  };
+
+  running = (async () => {
+    // (4) The cold start: from creating a worker to its first answer (the first
+    // worker of the page also waits for the data files to download), then the
+    // first six-checker bearoff with the cube, which sets off bearoff2's solve:
+    // six checkers on each side's six point, the slowest case. Again for the warm figure.
+    status('cold start');
+    const t0 = performance.now();
+    const cold = make('cold');
+    await time(cold, jobOf(Position.start(), [3, 1]), { plies: 0 });
+    const coldMs = performance.now() - t0;
+    const six = new Position();
+    six.pts[1][5] = 6; six.pts[2][5] = 6;
+    const bearoff2ColdMs = (await time(cold, jobOf(six), { plies: 0, cubeful: true })).ms;
+    const bearoff2WarmMs = (await time(cold, jobOf(six), { plies: 0, cubeful: true })).ms;
+
+    // What the round trip to a worker costs: the same rolls ranked at 0-ply.
+    const zero = [];
+    for (const job of list) zero.push((await time(cold, job, { plies: 0 })).ms);
+
+    // (1) Rank the plays of each roll on one worker, one after the other.
+    // (Each worker answers something first, so that its start-up is not in the first job's time.)
+    const warm = e => time(e, jobOf(Position.start(), [3, 1]), { plies: 0 });
+    const single = make('single'), one = [];
+    await warm(single);
+    const startOne = performance.now();
+    for (const [i, job] of list.entries()) {
+      status(`one worker: job ${i + 1} of ${list.length}`);
+      one.push((await time(single, job, { plies, cubeful })).ms);
+    }
+    const oneWallMs = performance.now() - startOne;
+
+    // (2) The same jobs over a pool, each worker taking the next job when it is free.
+    status(`${workers} workers`);
+    const pool = new EnginePool('coach', workers), split = new Array(list.length);
+    made.push(...pool.engines);
+    await Promise.all(pool.engines.map(warm));
+    let next = 0;
+    const startPool = performance.now();
+    await Promise.all(pool.engines.map(async e => {
+      while (next < list.length) { const i = next++; split[i] = (await time(e, list[i], { plies, cubeful })).ms; }
+    }));
+    const poolWallMs = performance.now() - startPool;
+
+    // (3) The position before the roll, with the cube, on one fresh worker.
+    const pre = make('preroll'), before = [];
+    await warm(pre);
+    for (const [i, job] of list.entries()) {
+      status(`before the roll: job ${i + 1} of ${list.length}`);
+      before.push((await time(pre, { ...job, dice: null }, { plies, cubeful: true })).ms);
+    }
+
+    return {
+      plies, jobs: list.length, cubeful,
+      ...summary(one), wallMs: round(oneWallMs),
+      pool: { workers, wallMs: round(poolWallMs), ...summary(split) },
+      preroll: summary(before),
+      coldMs: round(coldMs), bearoff2ColdMs: round(bearoff2ColdMs), bearoff2WarmMs: round(bearoff2WarmMs),
+      zeroPly: summary(zero),
+      fallback, warnings,
+      userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency,
+    };
+  })().catch(e => ({ error: e.message || String(e), fallback, warnings }));
+
+  const result = await running;
+  for (const e of made) e.worker.terminate();
+  running = null;
+  window.bench.last = result;
+  document.getElementById('out').textContent = JSON.stringify(result, null, 1);
+  status(result.error ? 'failed' : 'done');
+  return result;
+}
+
+window.bench = { run, last: null, JOBS };
+document.getElementById('run').onclick = () => run();
+</script>
+</body>
+</html>

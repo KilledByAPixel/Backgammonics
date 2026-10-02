@@ -5,8 +5,7 @@ import { cubefulMoney, cubeDecision, efficiency } from '../src/engine/cube.js';
 import { CLASS } from '../src/engine/classify.js';
 import { Engine } from '../src/engine/engine.js';
 import { loadNets, loadBearoff } from '../tools/engine-io.js';
-import { FIX } from './fixtures.test.js';
-import { job } from './search.test.js';
+import { FIX, job } from './helpers.js';
 
 const engine = new Engine({ nets: loadNets(), bearoff: loadBearoff() });
 

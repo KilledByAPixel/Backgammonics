@@ -1,15 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Position, BAR, outcome, positionId, fromPositionId } from '../src/board.js';
-
-// Builds a position from { point: count } maps in each side's own numbering (1-24, 'bar').
-export function setup(mine, theirs, turn = 1) {
-  const p = new Position();
-  p.turn = turn;
-  const fill = (side, map) => { for (const [k, n] of Object.entries(map)) p.pts[side][k === 'bar' ? BAR : +k - 1] = n; };
-  fill(turn, mine); fill(3 - turn, theirs);
-  return p;
-}
+import { Position, outcome, positionId, fromPositionId } from '../src/board.js';
+import { setup } from './helpers.js';
 
 test('the start position', () => {
   const p = Position.start();

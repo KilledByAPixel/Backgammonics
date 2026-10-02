@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Position, BAR, OFF, legalPlays, sequences, applySteps } from '../src/board.js';
 import { ROLLS } from '../src/dice.js';
-import { setup } from './board.test.js';
+import { setup } from './helpers.js';
 
 const lists = (pos, dice) => legalPlays(pos, dice).map(p => p.steps.map(s => `${s.from === BAR ? 'bar' : s.from + 1}/${s.to === OFF ? 'off' : s.to + 1}${s.hit ? '*' : ''}`).join(' '));
 

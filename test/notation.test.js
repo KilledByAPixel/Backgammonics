@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Position, BAR, OFF, outcome, legalPlays, stepsFrom, destinations, formatPlay, parsePlay } from '../src/board.js';
-import { setup } from './board.test.js';
+import { setup } from './helpers.js';
 import { rng, rollDice } from '../src/dice.js';
 
 test('formats plays in standard notation', () => {

@@ -4,7 +4,7 @@ import { fromPositionId, opp } from '../src/board.js';
 import { Bearoff, bearoffIndex } from '../src/engine/bearoff.js';
 import { Evaluator } from '../src/engine/eval.js';
 import { loadNets, loadBearoff } from '../tools/engine-io.js';
-import { FIX } from './fixtures.test.js';
+import { FIX } from './helpers.js';
 
 const table = new Bearoff(loadBearoff());
 const sum = d => d.reduce((a, b) => a + b, 0);

@@ -5,7 +5,7 @@ import { Evaluator, equity, invert } from '../src/engine/eval.js';
 import { classify, className } from '../src/engine/classify.js';
 import { Bearoff } from '../src/engine/bearoff.js';
 import { loadNets, loadBearoff } from '../tools/engine-io.js';
-import { FIX } from './fixtures.test.js';
+import { FIX } from './helpers.js';
 
 const ev = new Evaluator({ nets: loadNets(), bearoff: new Bearoff(loadBearoff()) });
 const read = id => { const p = fromPositionId(id), out = new Float32Array(5); ev.evaluate(p.pts[p.turn], p.pts[opp(p.turn)], out); return out; };
