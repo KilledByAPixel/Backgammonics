@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GRADES, classify, annotate, gradePlay, luckOf, luckLabel, hintList, stakeLine, keyMoments, totals, gradesNode, gradeOf, stakeOf } from '../src/coach.js';
+import { GRADES, classify, annotate, gradePlay, needsKey, luckOf, luckLabel, hintList, stakeLine, keyMoments, totals, gradesNode, gradeOf, stakeOf } from '../src/coach.js';
 
 // A play's `out` is the five outputs for the mover after the play, so its first number is the mover's win chance.
 const play = (key, equity, win, plies = 2) => ({ key, steps: [{ from: 7, to: 4, die: 3 }], text: key, equity, cubeless: equity, out: [win, 0, 0, 0, 0], plies });
@@ -39,12 +39,63 @@ test('annotate gives the mover\'s win chance and side 1\'s', () => {
 test('forced plays and unread plays are not graded', () => {
   const one = annotate({ kind: 'plays', turn: 1, dice: [6, 6], plies: 2, plays: [play('only', -0.4, 0.3)] });
   assert.equal(gradePlay(one, 'only'), null);
-  const b = before();
-  b.plays[4].plies = 0;                       // filtered out before the deep read
-  assert.equal(gradePlay(b, 'e').grade, 'blunder', 'a play too poor to read deeply is still graded, by its shallow equity');
   const fb = before();
   fb.fallback = true;
   assert.equal(gradePlay(fb, 'a'), null, 'the pip-count fallback is never graded');
+});
+
+test('a play is graded only from a read that has it as deep as the best play', () => {
+  // 'e' was filtered out before the deep read: its 0-ply equity says nothing beside a 2-ply best.
+  const b = before();
+  b.plays[4].plies = 0;
+  assert.equal(needsKey(b, 'e'), true);
+  assert.equal(gradePlay(b, 'e'), null, 'no grade from a shallow equity against a deep one');
+  assert.equal(needsKey(b, 'a'), false);
+  assert.equal(needsKey(b, 'd'), false);
+  assert.equal(needsKey(b, 'zzz'), false);
+  assert.equal(gradePlay(b, 'd').shallow, false);
+  assert.deepEqual([gradePlay(b, 'd').played.plies, gradePlay(b, 'd').best.plies, gradePlay(b, 'd').plies], [2, 2, 2]);
+
+  // The read made again with the play as a key play: read at 2-ply it was the best.
+  const again = annotate({ kind: 'plays', turn: 1, dice: [3, 1], plies: 2, keys: ['e'], plays: [play('e', 0.21, 0.61), ...before().plays.filter(p => p.key !== 'e')] });
+  assert.equal(needsKey(again, 'e'), false);
+  const g = gradePlay(again, 'e');
+  assert.equal(g.grade, 'best');
+  assert.equal(g.loss, 0);
+  assert.equal(g.best.text, 'e', 'no better play is offered');
+  assert.equal(g.shallow, false);
+
+  // A read asked for the play that still has it shallow (it ran out of time) is final: graded, and marked.
+  const late = before();
+  late.plays[4].plies = 0;
+  late.keys = ['e'];
+  assert.equal(needsKey(late, 'e'), false);
+  assert.equal(gradePlay(late, 'e').grade, 'blunder');
+  assert.equal(gradePlay(late, 'e').shallow, true);
+  assert.equal(gradePlay(late, 'e').played.plies, 0);
+  assert.equal(gradePlay(late, 'a').shallow, false);
+
+  // The first play of a list is the best of its read whatever its ply (one candidate: nothing is read deeper).
+  const one = annotate({ kind: 'plays', turn: 1, dice: [3, 1], plies: 2, plays: [play('a', 0.4, 0.7, 0), play('b', 0.1, 0.5, 0)] });
+  assert.equal(needsKey(one, 'a'), false);
+  assert.equal(gradePlay(one, 'a').grade, 'best');
+  assert.equal(needsKey(one, 'b'), true, 'the other play is read again, with the best, to the full depth');
+  // At 0-ply (Quick) every play is at the top ply.
+  const quick = annotate({ kind: 'plays', turn: 1, dice: [3, 1], plies: 0, plays: [play('a', 0.4, 0.7, 0), play('b', 0.1, 0.5, 0)] });
+  assert.equal(needsKey(quick, 'b'), false);
+  assert.equal(gradePlay(quick, 'b').grade, 'blunder');
+  const fb = before();
+  fb.plays[4].plies = 0;
+  fb.fallback = true;
+  assert.equal(needsKey(fb, 'e'), false, 'nothing is read again for the pip-count fallback');
+});
+
+test('hints and alternatives leave out plays that were not read as deep as the best', () => {
+  const b = before();
+  b.plays[2].plies = 0;                       // 'c', within 0.12 of the best but left at 0-ply
+  assert.deepEqual(hintList(b).map(h => h.text), ['a', 'b', 'd']);
+  assert.deepEqual(gradePlay(b, 'b').alternatives.map(p => p.key), ['a', 'd']);
+  assert.deepEqual(hintList(before()).map(h => h.text), ['a', 'b', 'c', 'd']);
 });
 
 test('luck is the roll against the average roll', () => {

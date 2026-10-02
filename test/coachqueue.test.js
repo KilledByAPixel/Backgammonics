@@ -382,3 +382,149 @@ test('a cube decision whose read could not be made is left ungraded, not waited 
   assert.equal(dbl.cubeGrade, undefined);
   assert.equal(take.cubeGrade, undefined);
 });
+
+// ---------------------------------------------------------------- the played play is read as deep as the best
+
+// A roll's read as the engine's filters leave it: the first three plays at
+// 2-ply, the others at 0-ply, where each looks 0.3 worse than it is. A key
+// play (opts.keys) is read at 2-ply too, and takes its place by its equity:
+// `deep` gives a key play's 2-ply equity (by default 0.01 under the best).
+function filtered(job, game, keys = [], deep = () => 0.19) {
+  const res = answerFor(job, game);
+  res.plays.forEach((p, i) => {
+    if (i < 3) return;
+    if (keys.includes(p.key)) { p.equity = p.cubeless = deep(p); p.out = [0.59, 0, 0, 0, 0]; }
+    else { p.plies = 0; p.equity = p.cubeless = p.equity - 0.3; }
+  });
+  res.plays.sort((a, b) => b.plies - a.plies || b.equity - a.equity);
+  if (keys.length) res.keys = [...keys];
+  return res;
+}
+
+// 3-1 rolled and waiting to be played.
+function rolled() {
+  const game = new Game({ cube: false });
+  const roll = game.roll([3, 1]);
+  const plays = legalPlays(roll.pos, roll.dice);
+  return { game, roll, worst: plays[plays.length - 1] };
+}
+
+test('a roll read after its play was made carries the play as a key play', async () => {
+  const { game, roll, play } = started();
+  const s = rig(1, game);
+  s.q.schedule();
+  await s.answer();   // 4-4
+  await s.answer();   // the position before it
+  const e = s.engines[0];
+  assert.deepEqual(e.job.dice, [3, 1]);
+  assert.deepEqual(e.opts.keys, [play.pos.key()]);
+  await s.answer(0, filtered(e.job, game, e.opts.keys));
+  assert.equal(roll.analysisDone, true);
+  assert.equal(play.grade.grade, 'good');
+  assert.deepEqual([play.grade.played.plies, play.grade.best.plies, play.grade.shallow], [2, 2, false]);
+  await s.drain();
+  assert.equal(e.searches, 4, 'one read of each position: the roll was not read twice');
+});
+
+test('a play the filters left at a lower ply is read again as a key play before it is graded', async () => {
+  const { game, roll, worst } = rolled();
+  const s = rig(3, game);
+  s.q.schedule();
+  const e = s.engines[0];
+  assert.deepEqual(e.job.dice, [3, 1]);
+  assert.equal(e.opts.keys, undefined, 'no play has been made yet');
+  assert.equal(s.engines[2].busy, false, 'two positions so far, and an engine to spare');
+  const play = game.play(worst.steps);
+  await s.answer(0, filtered(e.job, game));
+  // The first read has the play at 0-ply, looking like a blunder: nothing is graded from it.
+  const first = roll.analysis;
+  assert.equal(first.plays.find(p => p.key === play.pos.key()).plies, 0);
+  assert.equal(play.grade, undefined);
+  assert.ok(!play.noGrade, 'it is not mistaken for a forced play');
+  assert.deepEqual(s.graded, []);
+  assert.equal(roll.analysisDone, false, 'the roll is to be read again');
+  assert.equal(s.q.busy, true);
+  // The same engine reads it again (its cache holds the first read), with the play as a key play;
+  // the position on the board goes to the engine that was free.
+  assert.deepEqual(e.job.dice, [3, 1]);
+  assert.deepEqual(e.opts.keys, [play.pos.key()]);
+  assert.equal(s.engines[2].job.dice, null);
+  assert.equal(s.engines[2].job.turn, 2);
+  // What the second read shows on its way is not put in place of the first.
+  e.opts.onProgress(answerFor(e.job, game), false);
+  assert.equal(roll.analysis, first);
+  await s.answer(0, filtered(e.job, game, e.opts.keys));
+  assert.equal(roll.analysisDone, true);
+  assert.deepEqual(roll.analysis.keys, [play.pos.key()]);
+  assert.deepEqual(s.graded, [play]);
+  assert.equal(play.grade.grade, 'good', 'graded from the deep entry: 0.01 behind the best, not the 0.3 and more it looked');
+  assert.ok(Math.abs(play.grade.loss - 0.01) < 1e-9);
+  assert.deepEqual([play.grade.played.plies, play.grade.best.plies, play.grade.shallow], [2, 2, false]);
+  await s.drain();
+  assert.equal(s.engines.reduce((a, x) => a + x.searches, 0), 4, 'the root, the roll twice, the position after the play');
+  assert.equal(s.q.busy, false);
+});
+
+test('a play that the second read shows to be the best is graded best, with no better play to offer', async () => {
+  const { game, roll, worst } = rolled();
+  const s = rig(1, game);
+  s.q.schedule();
+  const e = s.engines[0], play = game.play(worst.steps);
+  await s.answer(0, filtered(e.job, game));
+  await s.answer();   // the position on the board comes first
+  await s.answer(0, filtered(e.job, game, e.opts.keys, () => 0.25));
+  assert.equal(roll.analysis.plays[0].key, play.pos.key());
+  assert.equal(play.grade.grade, 'best');
+  assert.equal(play.grade.loss, 0);
+  assert.deepEqual(play.grade.best.steps, play.steps);
+});
+
+test('a second read that still has the play shallow, or fails, is final: the grade is marked shallow', async () => {
+  for (const second of ['shallow', 'failed']) {
+    const { game, roll, worst } = rolled();
+    const s = rig(1, game);
+    s.q.schedule();
+    const e = s.engines[0], play = game.play(worst.steps);
+    await s.answer(0, filtered(e.job, game));
+    await s.answer();
+    assert.deepEqual(e.opts.keys, [play.pos.key()]);
+    // Out of time before the key play was reached: the keys asked for, the play still at 0-ply. Or no answer at all.
+    await s.answer(0, second === 'failed' ? null : { ...filtered(e.job, game), keys: e.opts.keys });
+    assert.equal(roll.analysisDone, true, second);
+    assert.equal(play.grade.grade, 'blunder', second);
+    assert.equal(play.grade.shallow, true, second);
+    assert.equal(play.grade.played.plies, 0, second);
+    await s.drain();
+    assert.equal(e.searches, 4, `${second}: the root, the roll twice and no more, the position after the play`);
+    assert.equal(s.q.busy, false);
+  }
+});
+
+test('another play from the same roll: both are key plays, and the first is graded again from the new read', async () => {
+  const { game, roll, worst } = rolled();
+  const s = rig(1, game);
+  s.q.schedule();
+  const e = s.engines[0], mine = game.play(worst.steps);
+  await s.answer(0, filtered(e.job, game));
+  await s.answer();
+  await s.answer(0, filtered(e.job, game, e.opts.keys));
+  assert.equal(mine.grade.grade, 'good');
+  await s.drain();
+  // Back to the roll, and another play the filters left out: at 2-ply it is the best of all.
+  const plays = legalPlays(roll.pos, roll.dice);
+  game.goTo(roll);
+  const other = game.play(plays[plays.length - 2].steps);
+  s.q.schedule();
+  await s.answer();
+  assert.deepEqual(e.job.dice, [3, 1]);
+  assert.deepEqual(e.opts.keys.slice().sort(), [mine.pos.key(), other.pos.key()].sort());
+  await s.answer(0, filtered(e.job, game, e.opts.keys, p => p.key === other.pos.key() ? 0.3 : 0.19));
+  assert.equal(other.grade.grade, 'best');
+  await s.drain();
+  // The first play, looked at again, is measured against the new best.
+  game.goTo(mine);
+  s.q.schedule();
+  assert.equal(mine.grade.grade, 'blunder');
+  assert.ok(Math.abs(mine.grade.loss - 0.11) < 1e-9);
+  assert.deepEqual(mine.grade.best.steps, other.steps);
+});

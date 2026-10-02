@@ -69,6 +69,20 @@ test('worker: the data and then a search give the ranked plays', async () => {
 });
 
 // At 0-ply, and before the roll, the engine's generator returns without ever yielding.
+test('worker: key plays are passed on to the engine', async () => {
+  const w = boot();
+  w.send(data());
+  w.send(search(1, job(Position.start(), [2, 1]), { plies: 1 }, 0));
+  const plain = (await w.done(1)).results;
+  const left = plain.plays.at(-1);
+  assert.equal(left.plies, 0);
+  w.send(search(2, job(Position.start(), [2, 1]), { plies: 1, keys: [left.key] }, 0));
+  const keyed = (await w.done(2)).results;
+  assert.deepEqual([...keyed.keys], [left.key]);   // (an array of the worker's own realm)
+  assert.equal(keyed.plays.find(p => p.key === left.key).plies, 1, 'the key play is read as deep as the best');
+  assert.equal(keyed.plays.filter(p => p.plies === 1).length, 9);
+});
+
 test('worker: a search that has no progress to report still finishes, also when it came before the data', async () => {
   const w = boot();
   w.send(search(1, job(Position.start(), [6, 5]), { plies: 0 }));
@@ -143,7 +157,9 @@ test('worker: a data file cut short gives the same: one warning, then pip-count 
 test('worker: a search that was stopped never reports done', async () => {
   const w = boot();
   w.send(data());
-  w.send(search(1, job(Position.start(), [3, 1]), { plies: 2 }, 1));
+  // 2-1, not 3-1: the opening 3-1 has one candidate (8/5 6/5 leads by more than 0.16), so its
+  // 2-ply read is over after the 0-ply ranking, sometimes before any progress is reported.
+  w.send(search(1, job(Position.start(), [2, 1]), { plies: 2 }, 1));
   await w.until(m => m.type === 'progress' && m.id === 1);      // it is under way
   w.send({ type: 'stop' });
   const before = w.posted.length;

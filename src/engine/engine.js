@@ -10,6 +10,9 @@ import { ROLLS } from '../dice.js';
 
 const NO_FILTER = { accept: -1, extra: 0, threshold: 0 };   // eval.c: NullFilter
 const CUBE_MAX = 64;            // the cube stops here: no double is offered beyond it
+// gnubg.c: arSkillLevel[SKILL_DOUBTFUL], the rThr analysis.c hands FindnSaveBestMoves:
+// a key play further than this from the best is an error worth reading to the full depth.
+const KEY_THRESHOLD = 0.03;
 
 // Where the cube is, as `side` sees it.
 const viewOf = (cube, side) => !cube.owner ? CENTRE : cube.owner === side ? MINE : THEIRS;
@@ -128,9 +131,13 @@ export class Engine {
   // `rolls` being the best-play equity of each roll at 0-ply and `cube` the cube
   // decision { nd, dt, dp, best, double, take, mayDouble } when opts.cubeful (else null).
   // opts: plies (0), maxTime in ms (15000), wide (false: gnubg's filters; true: twice as many plays read deeper),
-  // cubeful (false; true: equities take the cube, job.cube, into account).
+  // cubeful (false; true: equities take the cube, job.cube, into account),
+  // keys (none): the position keys of plays that must be read as deep as the
+  // best play whatever the filters say (gnubg's keyMove: the play that was
+  // made, so that it can be graded). The result then names them (`keys`);
+  // without them nothing about the result changes.
   *analyze(job, opts = {}) {
-    const { plies = 0, maxTime = 15000, wide = false, cubeful = false } = opts;
+    const { plies = 0, maxTime = 15000, wide = false, cubeful = false, keys = null } = opts;
     const started = Date.now();
     const pos = positionOf(job), turn = pos.turn, dice = job.dice;
     trimCache(this.ev);
@@ -144,6 +151,7 @@ export class Engine {
     const result = (done, list = plays) => ({
       kind: 'plays', turn, dice, plies, done,
       plays: list.map(p => ({ steps: p.steps, text: p.text, key: p.key, out: p.out, equity: p.equity, cubeless: p.cubeless, plies: p.plies })),
+      ...(keys && keys.length ? { keys: [...keys] } : null),
     });
     const sorted = () => plays.slice().sort(byDepthThenEquity);
     if (plays.length === 1 && !plays[0].steps.length) {
@@ -159,6 +167,7 @@ export class Engine {
     // stay as they were scored.
     const filters = FILTERS[plies > 0 && plies <= FILTERS.length ? plies - 1 : FILTERS.length - 1];
     let count = plays.length;       // the plays still in the running: the first `count`
+    let reached = 0;                // the deepest ply the plays in the running were read at (gnubg's nMaxPly)
     for (let ply = 0; ply <= plies; ply++) {
       if (ply < plies) {
         const f = ply < filters.length ? filters[ply] : NO_FILTER;
@@ -171,6 +180,7 @@ export class Engine {
         if (ply > 0) yield result(false, sorted());
       }
       plays.sort(byScore);
+      reached = ply;
       if (ply === plies) break;
       if (ply === 0) yield result(false, sorted());
 
@@ -181,6 +191,27 @@ export class Engine {
       while (count < limit && !(Math.fround(plays[count].equity) < least)) count++;
       // if there is only one move to evaluate there is no need to continue
       if (count === 1 && f.accept !== 1) break;
+    }
+
+    // eval.c: FindnSaveBestMoves, "Make sure that keyMove and top move are both evaluated at the deepest ply"
+    // A key play the filters left behind is read as deep as the plays that
+    // went through. Where the filters stopped early (one candidate, so nothing
+    // was read past `reached`) and the key play is further than gnubg's
+    // threshold from the best, it is an error to be measured: the best play
+    // and the key play are both read to the full depth. The final ordering
+    // then puts them where they belong. Not cut short by maxTime: it is one
+    // play, and the reason for the read.
+    if (keys && keys.length) {
+      const best = plays[0], bestWas = best.equity;
+      for (const key of keys) {
+        const p = plays.find(q => q.key === key);
+        if (!p) continue;
+        if (p.plies < reached) this.score(p, reached, cube, plies);
+        if (reached < plies && p !== best && Math.abs(p.equity - bestWas) > KEY_THRESHOLD) {
+          if (best.plies < plies) this.score(best, plies, cube, plies);
+          this.score(p, plies, cube, plies);
+        }
+      }
     }
     return result(true, sorted());
   }

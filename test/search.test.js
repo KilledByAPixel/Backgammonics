@@ -6,6 +6,7 @@ import { Engine } from '../src/engine/engine.js';
 import { FILTERS, MoveList } from '../src/engine/search.js';
 import { loadNets, loadBearoff } from '../tools/engine-io.js';
 import { FIX, job } from './helpers.js';
+import { gradePlay } from '../src/coach.js';
 
 const engine = new Engine({ nets: loadNets(), bearoff: loadBearoff() });
 
@@ -173,4 +174,119 @@ test('a roll with no play gives one empty play', () => {
   const r = engine.run(job(p, [6, 5]), { plies: 0 });
   assert.equal(r.plays.length, 1);
   assert.equal(r.plays[0].text, 'no play');
+});
+
+// ---------------------------------------------------------------- key plays (opts.keys)
+
+// The three plays the whole-branch review named, read as the page reads at
+// Normal depth with the cube on (2-ply, cubeful, centred cube). The first two
+// are outside the move filter, so without `keys` they stay at 0-ply beside a
+// best play read at 2-ply, and were graded Blunder for it. The third is another
+// case: it is the best play of its roll by more than 0.16 at 0-ply, so the
+// filter leaves one candidate and (as in gnubg) nothing is read deeper. The
+// review called it "truly Inaccuracy (0.036)" by setting its 0-ply equity
+// against its own 2-ply equity; with every play of the roll at 2-ply it is
+// still the best by 0.2 (docs/progress.md, Final fix wave). Its grade is Best.
+const KEYED = [
+  { id: '3wPBEgSJBzyjBA', dice: [5, 6], play: '13/7 6/1', grade: 'best', loss: 0 },
+  { id: 'PK5BwDC6zwkCAg', dice: [3, 1], play: '13/10 3/2', grade: 'inaccuracy', loss: 0.036 },
+  { id: 'ZN/AAShMr4MBMA', dice: [3, 2], play: '24/22* 8/5', grade: 'best', loss: 0, top: true },
+];
+const keyedRead = k => {
+  const pos = fromPositionId(k.id, 1);
+  const key = parsePlay(k.play, pos, k.dice).pos.key();
+  const opts = { plies: 2, cubeful: true };
+  return { key, plain: engine.run(job(pos, k.dice), opts), keyed: engine.run(job(pos, k.dice), { ...opts, keys: [key] }) };
+};
+
+test('keys carry a play the filter left out to the top ply, and change nothing else', () => {
+  for (const k of KEYED.filter(k => !k.top)) {
+    const { key, plain, keyed } = keyedRead(k);
+    const before = plain.plays.find(p => p.key === key), after = keyed.plays.find(p => p.key === key);
+    assert.equal(before.text, k.play);
+    assert.equal(before.plies, 0, `${k.id}: the filter leaves ${k.play} at 0-ply`);
+    assert.equal(after.plies, 2, `${k.id}: the key play is read at 2-ply`);
+    assert.deepEqual(keyed.keys, [key]);
+    assert.equal(plain.keys, undefined);
+    // every other play is what it was, and in the same order
+    assert.deepEqual(keyed.plays.filter(p => p.key !== key), plain.plays.filter(p => p.key !== key), k.id);
+    // the list is in the final order: deeper first, then the higher equity
+    for (let i = 1; i < keyed.plays.length; i++) {
+      const a = keyed.plays[i - 1], b = keyed.plays[i];
+      assert.ok(a.plies > b.plies || (a.plies === b.plies && Math.fround(a.equity) >= Math.fround(b.equity)), `${k.id}: order at ${i}`);
+    }
+    assert.equal(keyed.plays.filter(p => p.plies === 2).length, plain.plays.filter(p => p.plies === 2).length + 1);
+  }
+});
+
+test('keys of plays that are not there, or already read deep, change nothing', () => {
+  const k = KEYED[1], pos = fromPositionId(k.id, 1), opts = { plies: 2, cubeful: true };
+  const plain = engine.run(job(pos, k.dice), opts);
+  const same = engine.run(job(pos, k.dice), { ...opts, keys: ['no such play', plain.plays[0].key, plain.plays[1].key] });
+  assert.deepEqual(same.plays, plain.plays);
+  assert.deepEqual(engine.run(job(pos, k.dice), { ...opts, keys: [] }), plain);
+  // at 0-ply every play is at the top ply already
+  const quick = engine.run(job(pos, k.dice), { plies: 0, cubeful: true });
+  assert.deepEqual(engine.run(job(pos, k.dice), { plies: 0, cubeful: true, keys: [plain.plays.at(-1).key] }).plays, quick.plays);
+});
+
+test('the three mis-graded plays of the review get their 2-ply grades', () => {
+  for (const k of KEYED) {
+    const { key, plain, keyed } = keyedRead(k);
+    if (k.top) assert.deepEqual(keyed.plays, plain.plays, `${k.id}: the best play of the roll needs no deeper read`);
+    else assert.equal(gradePlay(plain, key), null, `${k.id}: no grade from a read that left the play at 0-ply`);
+    const g = gradePlay(keyed, key);
+    assert.equal(g.grade, k.grade, `${k.id} ${k.play}: ${g.grade} (${g.loss})`);
+    assert.ok(Math.abs(g.loss - k.loss) <= 0.002, `${k.id} ${k.play}: loss ${g.loss}`);
+    assert.equal(g.played.plies, g.best.plies, 'the play and the best play are read to the same depth');
+    assert.equal(g.played.plies, k.top ? 0 : 2);
+    assert.equal(g.shallow, false);
+    if (k.grade === 'best') assert.equal(g.best.text, k.play, 'the play is the best one: no better play is offered');
+  }
+});
+
+test('when the filter leaves one candidate, a key play and the best are both read to the full depth', () => {
+  // eval.c FindnSaveBestMoves: "this is an error/blunder: re-analyse at top-ply"
+  let seen = 0;
+  for (const f of FIX.positions) {
+    if (seen >= 2) break;
+    const pos = fromPositionId(f.id), quick = engine.run(job(pos, f.dice), { plies: 0 });
+    if (quick.plays.length < 2 || quick.plays[0].equity - quick.plays[1].equity <= 0.16) continue;
+    seen++;
+    const plain = engine.run(job(pos, f.dice), { plies: 2 });
+    assert.ok(plain.plays.every(p => p.plies === 0), `${f.id}: one candidate, nothing read deeper`);
+    const key = plain.plays[1].key, keyed = engine.run(job(pos, f.dice), { plies: 2, keys: [key] });
+    assert.deepEqual(keyed.plays.map(p => p.plies).slice(0, 3), [2, 2, ...(keyed.plays.length > 2 ? [0] : [])], f.id);
+    assert.ok(keyed.plays.slice(0, 2).some(p => p.key === key) && keyed.plays.slice(0, 2).some(p => p.key === plain.plays[0].key), f.id);
+    // the best play of the roll itself needs no deeper read
+    assert.deepEqual(engine.run(job(pos, f.dice), { plies: 2, keys: [plain.plays[0].key] }).plays, plain.plays);
+    // a second play there, read against the best at 2-ply, is the blunder it looked
+    assert.equal(gradePlay(plain, key), null);
+    assert.equal(gradePlay(keyed, key).grade, 'blunder');
+  }
+  // the review's third example, with every play of the roll as a key play: still the best
+  const k = KEYED[2], { key, plain } = keyedRead(k);
+  const all = engine.run(job(fromPositionId(k.id, 1), k.dice), { plies: 2, cubeful: true, keys: plain.plays.map(p => p.key) });
+  assert.ok(all.plays.every(p => p.plies === 2));
+  assert.equal(all.plays[0].key, key);
+  assert.ok(all.plays[0].equity - all.plays[1].equity > 0.16);
+  assert.equal(seen, 2, 'two fixtures with a single candidate');
+});
+
+test('out of time before a key play is reached: the result says what was asked and what was read', () => {
+  // the opening 2-1 has 14 candidates; with no time, none of them is read past 0-ply
+  const quick = engine.run(job(Position.start(), [2, 1]), { plies: 0 });
+  const key = quick.plays.at(-1).key;
+  const r = engine.run(job(Position.start(), [2, 1]), { plies: 2, maxTime: 0, keys: [key] });
+  assert.equal(r.done, true);
+  assert.deepEqual(r.keys, [key]);
+  assert.ok(r.plays.every(p => p.plies === 0));
+  // such a read is final for the play: it is graded from what there is
+  const g = gradePlay(r, key);
+  assert.equal(g.played.plies, 0);
+  assert.equal(g.best.plies, 0);
+  // with time, the same read has the play at 2-ply beside the candidates
+  const full = engine.run(job(Position.start(), [2, 1]), { plies: 2, keys: [key] });
+  assert.equal(full.plays.find(p => p.key === key).plies, 2);
+  assert.equal(full.plays.filter(p => p.plies === 2).length, 9);
 });

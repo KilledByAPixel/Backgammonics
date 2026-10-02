@@ -34,23 +34,47 @@ export function annotate(an) {
   return an;
 }
 
+// Whether the read `before` (the plays result for a roll) must be made again
+// with `key` among its key plays before the play with that key can be graded:
+// the engine's filters left the play at a lower ply than the read was asked
+// for, and the read was not asked to carry it (engine.js opts.keys). A play
+// set beside a best play that was read deeper is not measured by the same
+// yardstick: the difference can be several grades either way. Never for the
+// first play of the list (it is the best of its read, whatever its ply), for
+// a read at 0-ply, or for a read that was asked for the play: that one is
+// final, also when it ran out of time before reaching it.
+export function needsKey(before, key) {
+  if (!before || before.kind !== 'plays' || before.fallback || !before.plays || before.plays.length < 2) return false;
+  const played = before.plays.find(p => p.key === key);
+  if (!played || played === before.plays[0]) return false;
+  return (played.plies ?? 0) < (before.plies ?? 0) && !(before.keys && before.keys.includes(key));
+}
+
 // Grades the play with position key `key` against the best play of `before`
 // (the plays result for the roll). Null when the key isn't in the list, when
 // the roll had one play or none, or when the numbers came from the fallback
-// engine. A play the engine left at a lower ply is graded by the equity it has.
+// engine.
+// The contract: a play is graded only from a read that has it as deep as the
+// best play. Null too, then, while needsKey(before, key) holds: the caller
+// reads the roll again with the play as a key play and grades from that read.
+// From a read that was asked for the play and still has it at a lower ply than
+// the best (the engine ran out of time), the grade is made from what there is
+// and marked `shallow: true`.
+// -> { grade, loss, wrLoss, mover, best, played, alternatives, plies, shallow, forced }:
+// best and played with the ply each was read at; plies is the depth asked for.
 export function gradePlay(before, key) {
   if (!before || before.kind !== 'plays' || before.fallback || !before.plays || before.plays.length < 2) return null;
   const best = before.plays[0], played = before.plays.find(p => p.key === key);
-  if (!played) return null;
+  if (!played || needsKey(before, key)) return null;
   const win = p => p.win ?? p.out[0];
   const loss = Math.max(0, best.equity - played.equity);
   const wrLoss = Math.max(0, win(best) - win(played));
-  const brief = p => ({ steps: p.steps, text: p.text, equity: p.equity });
+  const brief = p => ({ steps: p.steps, text: p.text, equity: p.equity, plies: p.plies ?? 0 });
   return {
     grade: classify(loss, wrLoss), loss, wrLoss, mover: before.turn,
     best: brief(best), played: brief(played),
-    alternatives: before.plays.filter(p => p !== played && p.equity >= best.equity - 0.12).slice(0, 3),
-    plies: before.plies, forced: false,
+    alternatives: before.plays.filter(p => p !== played && (p.plies ?? 0) === (best.plies ?? 0) && p.equity >= best.equity - 0.12).slice(0, 3),
+    plies: before.plies, shallow: (played.plies ?? 0) < (best.plies ?? 0), forced: false,
   };
 }
 
@@ -116,11 +140,13 @@ export function luckLabel(luck) {
 }
 
 // Hints for the board: the plays within 0.12 of the best, coloured by loss.
+// Only plays read as deep as the best: one the engine's filters left at a
+// lower ply has no loss that can be set beside the others'.
 export function hintList(an, max = 5) {
   const plays = (an && an.plays) || [];
   if (!plays.length) return [];
   const top = plays[0];
-  return plays.slice(0, max).filter(p => p.equity >= top.equity - 0.12 - EPS).map((p, rank) => {
+  return plays.slice(0, max).filter(p => (p.plies ?? 0) === (top.plies ?? 0) && p.equity >= top.equity - 0.12 - EPS).map((p, rank) => {
     const loss = Math.max(0, top.equity - p.equity);
     const win = p.win ?? p.out[0];
     return {

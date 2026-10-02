@@ -1,5 +1,6 @@
 // Shows the coach at work: plays a seeded game between two levels in node,
-// grades every play with a 2-ply cubeless read and prints the verdict and the
+// grades every play with a 2-ply cubeless read (the play made is a key play
+// of the read, so it is read as deep as the best: coach.js gradePlay) and prints the verdict and the
 // reasons as a beginner and as a strong player are told them. For reading the
 // sentences against the positions they are about.
 //   node tools/explain-demo.js [seed=1] [level1=2] [level2=5]
@@ -44,8 +45,10 @@ for (let turn = 1; turn <= 1000 && !outcome(pos); turn++) {
   const next = applySteps(pos, steps);
   next.turn = opp(me);
 
-  const read = annotate(engine.run(job, { plies: 2 }));
+  // The play made is read as deep as the best play, as the page's coach does (coach-queue.js).
+  const read = annotate(engine.run(job, { plies: 2, keys: [next.key()] }));
   const g = gradePlay(read, next.key());
+  if (g && (g.shallow || g.played.plies !== g.best.plies)) throw new Error(`turn ${turn}: the play was graded from a read at ${g.played.plies}-ply against a best play at ${g.best.plies}-ply`);
   const head = `${String(turn).padStart(3)}. ${NAMES[me]} ${roll[0]}-${roll[1]}: `;
   if (!g) console.log(`${head}${formatPlay(steps)} (forced)`);
   else {
