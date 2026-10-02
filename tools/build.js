@@ -1,4 +1,5 @@
 // Builds the published game into dist/:  node tools/build.js [--out dir] [--no-zip]
+// --out: an empty or new directory, or one an earlier build made (build-guard.js).
 // GitHub Pages runs this on every push (.github/workflows/pages.yml).
 //
 // No dependencies. The ES modules in src/ are inlined into classic scripts
@@ -12,6 +13,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { outputRefusal, MARKER } from './build-guard.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const src = path.join(root, 'src');
@@ -19,6 +21,14 @@ const src = path.join(root, 'src');
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const dist = path.resolve(arg('--out') || path.join(root, 'dist'));
 const noZip = process.argv.includes('--no-zip');
+
+// The output directory is cleared before it is written: only a directory that
+// is the build's to clear will do (build-guard.js). Asked before anything else.
+const refusal = outputRefusal(root, dist);
+if (refusal) {
+  console.error(`Not building into ${dist}: ${refusal}.`);
+  process.exit(1);
+}
 
 // ------------------------------------------------------------------ module inliner
 
@@ -153,9 +163,9 @@ function zip(entries) {
 // the page covers app.js.
 const stamp = buf => createHash('sha256').update(buf).digest('hex').slice(0, 10);
 
-fs.rmSync(dist, { recursive: true, force: true });
-fs.mkdirSync(dist, { recursive: true });
-
+// Everything is read, bundled and checked first (anything wrong throws here),
+// and only then is the output cleared and written: a build that fails leaves
+// the last one as it was.
 const files = new Map(); // dist name -> Buffer
 const v = name => `${name}?v=${stamp(files.get(name))}`;
 for (const f of ['weights/nets.bin.gz', 'weights/bearoff.bin.gz']) files.set(f, fs.readFileSync(path.join(root, f)));
@@ -215,14 +225,20 @@ swap('<script type="module" src="src/app.js"></script>', `<meta name="app-versio
 files.set('index.html', Buffer.from(html));
 files.set('version.json', Buffer.from(JSON.stringify({ version }) + '\n'));
 
+const archive = noZip ? null : zip([...files]);
+
+fs.rmSync(dist, { recursive: true, force: true });
+fs.mkdirSync(dist, { recursive: true });
+// The marker says the directory is this build's, to clear the next time.
+fs.writeFileSync(path.join(dist, MARKER), 'Made by tools/build.js. The build clears this directory every time it runs.\n');
 for (const [name, data] of files) {
   fs.mkdirSync(path.dirname(path.join(dist, name)), { recursive: true });
   fs.writeFileSync(path.join(dist, name), data);
 }
 const kb = n => `${(n / 1024).toFixed(1)} KB`;
 for (const [name, data] of files) console.log(`  ${name.padEnd(36)} ${kb(data.length)}`);
-if (!noZip) {
-  fs.writeFileSync(path.join(dist, 'backgammon.zip'), zip([...files]));
-  console.log(`  ${'backgammon.zip'.padEnd(36)} ${kb(fs.statSync(path.join(dist, 'backgammon.zip')).size)}`);
+if (archive) {
+  fs.writeFileSync(path.join(dist, 'backgammon.zip'), archive);
+  console.log(`  ${'backgammon.zip'.padEnd(36)} ${kb(archive.length)}`);
 }
 console.log(`Built ${path.relative(root, dist) || dist} (${files.size} files${noZip ? '' : ' + zip'}), version ${version}`);

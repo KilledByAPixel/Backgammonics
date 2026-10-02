@@ -2,11 +2,12 @@
 // stamp of its contents, and the page checks it's the latest version.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, existsSync, rmSync, cpSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve, parse } from 'node:path';
+import { outputRefusal, MARKER } from '../tools/build-guard.js';
 import vm from 'node:vm';
 
 const out = mkdtempSync(join(tmpdir(), 'backgammon-build-'));
@@ -98,4 +99,106 @@ test('build: an older page reloads once; a late answer after starting changes no
   arrive({ json: () => Promise.resolve({ version: '0123456789' }) }); await flush();
   assert.equal(late.started.length, 1, 'started once');
   assert.equal(late.reloads(), 0, 'no reload once the game is running');
+});
+
+// ------------------------------------------------------------------ the output directory
+//
+// The build clears its output directory, so it must never be pointed at
+// anything else. The refusals are tried on a copy of the repository in a
+// temporary directory (the build takes its root from where its script is):
+// a guard that failed would delete the copy, not the work.
+const ROOT_FILES = ['package.json', 'index.html', 'style.css', 'icon-32.png', 'icon-192.png', 'apple-touch-icon.png', 'LICENSE', 'THIRD_PARTY_NOTICES.txt'];
+function copyOfRepo() {
+  const base = mkdtempSync(join(tmpdir(), 'backgammon-copy-'));
+  process.on('exit', () => rmSync(base, { recursive: true, force: true }));
+  const repo = join(base, 'parent', 'repo');
+  mkdirSync(repo, { recursive: true });
+  writeFileSync(join(base, 'parent', 'keep.txt'), 'not the build\'s');
+  for (const f of [...ROOT_FILES, 'src', 'weights']) cpSync(f, join(repo, f), { recursive: true });
+  mkdirSync(join(repo, 'tools'));
+  for (const f of ['build.js', 'build-guard.js']) if (existsSync(join('tools', f))) cpSync(join('tools', f), join(repo, 'tools', f));
+  for (const d of ['test', 'docs', '.git', 'local']) { mkdirSync(join(repo, d)); writeFileSync(join(repo, d, 'keep.txt'), 'not the build\'s'); }
+  const build = (...args) => spawnSync(process.execPath, ['tools/build.js', ...args, '--no-zip'], { cwd: repo, encoding: 'utf8' });
+  return { base, repo, build };
+}
+const scratch = () => { const d = mkdtempSync(join(tmpdir(), 'backgammon-out-')); process.on('exit', () => rmSync(d, { recursive: true, force: true })); return d; };
+
+test('build: refuses to clear the repository, anything above it, or a directory it reads from', () => {
+  const { base, repo, build } = copyOfRepo();
+  const intact = what => {
+    assert.ok(existsSync(join(base, 'parent', 'keep.txt')), `${what}: the parent directory`);
+    for (const f of ROOT_FILES) assert.ok(existsSync(join(repo, f)), `${what}: ${f}`);
+    for (const f of ['src/app.js', 'src/engine/engine.js', 'tools/build.js', 'weights/nets.bin.gz', 'test/keep.txt', 'docs/keep.txt', '.git/keep.txt', 'local/keep.txt']) assert.ok(existsSync(join(repo, f)), `${what}: ${f}`);
+  };
+  for (const out of ['.', '..', join('..', '..'), 'src', join('src', 'engine'), join('src', 'new'), 'tools', 'test', 'weights', 'docs', '.git', join('.git', 'out'), 'local', parse(repo).root]) {
+    const r = build('--out', out);
+    assert.notEqual(r.status, 0, `--out ${out} was not refused`);
+    assert.match(r.stderr, /^Not building into /m, `--out ${out}: a plain message`);
+    assert.ok(!/\n\s+at /.test(r.stderr), `--out ${out}: no stack trace`);
+    intact(`--out ${out}`);
+    assert.ok(!existsSync(join(repo, out, 'version.json')), `--out ${out}: nothing was written`);
+  }
+});
+
+test('build: a directory that holds something else is refused; an empty one, or one this build made, is used', () => {
+  const { repo, build } = copyOfRepo();
+  const other = scratch();
+  writeFileSync(join(other, 'thesis.txt'), 'years of work');
+  const r = build('--out', other);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /^Not building into /m);
+  assert.deepEqual(readdirSync(other), ['thesis.txt']);
+  // a file is not a directory
+  assert.notEqual(build('--out', join(other, 'thesis.txt')).status, 0);
+  assert.equal(readFileSync(join(other, 'thesis.txt'), 'utf8'), 'years of work');
+
+  const empty = scratch();
+  assert.equal(build('--out', empty).status, 0, 'an empty directory');
+  assert.ok(existsSync(join(empty, 'index.html')));
+  assert.ok(existsSync(join(empty, MARKER)), 'the build marks its output');
+  // marked: built into again, and what an earlier build left is cleared
+  writeFileSync(join(empty, 'old-file.js'), 'from an earlier build');
+  assert.equal(build('--out', empty).status, 0, 'a directory with the marker');
+  assert.ok(!existsSync(join(empty, 'old-file.js')));
+  assert.ok(existsSync(join(empty, 'index.html')) && existsSync(join(empty, MARKER)));
+  // one that isn't there yet is made
+  const fresh = join(scratch(), 'site', 'v1');
+  assert.equal(build('--out', fresh).status, 0, 'a new directory');
+  assert.ok(existsSync(join(fresh, 'index.html')));
+  // dist/ under the repository is the build's own, marker or not
+  mkdirSync(join(repo, 'dist'));
+  writeFileSync(join(repo, 'dist', 'app.js'), 'an old build, from before the marker');
+  const d = build();
+  assert.equal(d.status, 0, d.stderr);
+  assert.notEqual(readFileSync(join(repo, 'dist', 'app.js'), 'utf8'), 'an old build, from before the marker');
+  assert.ok(existsSync(join(repo, 'dist', MARKER)));
+});
+
+test('build: a build that fails leaves the last one as it was', () => {
+  const { repo, build } = copyOfRepo();
+  const out = scratch();
+  assert.equal(build('--out', out).status, 0);
+  const before = readdirSync(out, { recursive: true }).sort();
+  const page = readFileSync(join(out, 'index.html'), 'utf8');
+  // a form of import the build does not know (in the copy's source, not the repository's)
+  writeFileSync(join(repo, 'src', 'name.js'), "import * as x from './dice.js';\n" + readFileSync(join(repo, 'src', 'name.js'), 'utf8'));
+  const r = build('--out', out);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /unsupported import form/);
+  assert.deepEqual(readdirSync(out, { recursive: true }).sort(), before);
+  assert.equal(readFileSync(join(out, 'index.html'), 'utf8'), page);
+});
+
+test('build guard: what it says about a directory', () => {
+  const root = resolve('.');
+  const refused = out => assert.equal(typeof outputRefusal(root, resolve(out)), 'string', out);
+  for (const out of ['.', '..', '../..', parse(root).root, 'src', 'src/engine', 'tools', 'test', 'test/fixtures', 'weights', 'docs', '.git', '.git/objects', 'local', 'local/out']) refused(out);
+  assert.equal(outputRefusal(root, resolve('dist')), null, 'dist/ is the build\'s own');
+  assert.equal(outputRefusal(root, join(scratch(), 'not-there-yet')), null);
+  assert.equal(outputRefusal(root, scratch()), null, 'empty');
+  const held = scratch();
+  writeFileSync(join(held, 'x'), '');
+  refused(held);
+  writeFileSync(join(held, MARKER), '');
+  assert.equal(outputRefusal(root, held), null, 'marked');
 });
