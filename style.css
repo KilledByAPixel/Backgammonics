@@ -339,3 +339,8 @@ menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 1
 .board-svg .cursor { fill: none; stroke: #74c0fc; stroke-width: 8; }
 .board-svg:focus { outline: none; }
 .board-svg:focus-visible { outline: 3px solid #74c0fc; outline-offset: 3px; }
+
+/* A point the coach's text names: pointing at it rings the point on the board. */
+.pt { border-bottom: 1px dotted currentColor; cursor: help; }
+.pt:hover { background: rgba(116, 192, 252, .25); }
+.board-svg .locate { fill: rgba(255, 224, 102, .22); stroke: #ffe066; stroke-width: 6; stroke-dasharray: 14 8; }

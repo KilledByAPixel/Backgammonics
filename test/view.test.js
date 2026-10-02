@@ -306,3 +306,61 @@ test('a note under the dice (a lucky roll), on the half the dice are on', () => 
   view.render({ ...base(p), diceNote: 'very lucky' });
   assert.equal(find(root, 'dice-note').length, 0, 'no dice, no note');
 });
+
+// ------------------------------------------------------------------ keyboard play
+
+test('Enter acts on the cursor once however long it is held; Space is left for the page', () => {
+  const acts = [];
+  const { root, view, clicks } = mount({ onActivate: s => acts.push(s) });
+  view.render(base(Position.start()));
+  const svg = root.kids[0];
+  const press = (key, repeat = false) => { let stopped = false; svg.on.keydown({ key, repeat, preventDefault() { stopped = true; }, stopPropagation() {} }); return stopped; };
+  svg.on.focus();
+  assert.ok(press('Enter')); assert.deepEqual(acts, [5]);
+  assert.ok(press('Enter', true)); assert.deepEqual(acts, [5], 'a held Enter does not act again');
+  assert.ok(!press(' '), 'Space bubbles up to roll');
+  assert.ok(!press('Backspace'), 'Backspace bubbles up to undo');
+  assert.deepEqual(clicks, [], 'with onActivate given, Enter is not also a click');
+});
+
+test('the page can put focus on the board without a readout, and ring a point the coach mentions', () => {
+  const { root, view, cursors } = mount();
+  view.render({ ...base(Position.start()), locate: 7 });
+  const svg = root.kids[0];
+  svg.focus = () => svg.on.focus();
+  view.focusBoard();
+  assert.equal(cursors.length, 0, 'no readout');
+  assert.equal(layer(root, 'cursor').kids.length, 1, 'but the cursor is drawn');
+  svg.on.keydown({ key: 'ArrowLeft', preventDefault() {}, stopPropagation() {} });
+  assert.equal(cursors.length, 1, 'moving it reads out again');
+  const ring = layer(root, 'locate').kids;
+  assert.equal(ring.length, 1);
+  assert.equal(ring[0].attrs.class, 'locate');
+  view.render(base(Position.start()));
+  assert.equal(layer(root, 'locate').kids.length, 1, 'an unset locate leaves the ring');
+  view.render({ ...base(Position.start()), locate: null });
+  assert.equal(layer(root, 'locate').kids.length, 0);
+});
+
+test('the arrows reach all 28 slots, with either side at the bottom', () => {
+  for (const bottom of [1, 2]) {
+    const { root, view, cursors } = mount();
+    view.render({ ...base(Position.start()), bottom });
+    const svg = root.kids[0], seen = new Set();
+    svg.on.focus();
+    const key = k => svg.on.keydown({ key: k, preventDefault() {}, stopPropagation() {} });
+    for (const row of ['ArrowUp', 'ArrowDown']) {
+      for (let i = 0; i < 14; i++) key('ArrowLeft');
+      for (let i = 0; i < 14; i++) { key(row); seen.add(cursors.at(-1)); key('ArrowRight'); seen.add(cursors.at(-1)); }
+    }
+    assert.equal(seen.size, 28, `bottom ${bottom}: every point, bar and tray is reachable`);
+    // Left to right along the bottom row: the outer board, the bar, the home board, the tray.
+    for (let i = 0; i < 14; i++) key('ArrowLeft');
+    key('ArrowDown');
+    const row = [cursors.at(-1)];
+    for (let i = 0; i < 13; i++) { key('ArrowRight'); row.push(cursors.at(-1)); }
+    assert.equal(row[6], 'bar' + bottom, 'the bar is the seventh stop');
+    assert.equal(row[13], 'off' + bottom, 'the tray is last');
+    assert.equal(new Set(row).size, 14);
+  }
+});

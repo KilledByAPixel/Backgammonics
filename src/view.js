@@ -105,10 +105,12 @@ const fill = side => `url(#gS${side})`;
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class BoardView {
-  constructor(el, { onPoint = () => {}, onHover = () => {}, onCursor = () => {} } = {}) {
+  constructor(el, { onPoint = () => {}, onHover = () => {}, onCursor = () => {}, onActivate = null } = {}) {
     this.onPoint = onPoint; this.onHover = onHover; this.onCursor = onCursor;
+    this.onActivate = onActivate || (slot => this.onPoint(slot));   // Enter on the cursor: a click, unless the page says more
+    this.quiet = false;               // the cursor is being set up by the page, not moved by the player: no readout
     this.bottom = 0;                  // set by the first render
-    this.cursor = null; this.focused = false; this.hoverSlot = null;
+    this.cursor = null; this.focused = false; this.hoverSlot = null; this.locate = null;
     this.state = null; this.checkerKey = null;
 
     const defs = mk('defs');
@@ -136,11 +138,11 @@ export class BoardView {
       }
     }
 
-    const names = ['numbers', 'pips', 'checkers', 'ghosts', 'arrows', 'targets', 'marks', 'dice', 'cube', 'cursor', 'hits'];
+    const names = ['numbers', 'pips', 'checkers', 'ghosts', 'arrows', 'targets', 'marks', 'dice', 'cube', 'locate', 'cursor', 'hits'];
     this.layers = {};
     for (const n of names) this.layers[n] = mk('g', { class: 'l-' + n });
     this.layers.checkers.setAttribute('filter', 'url(#fShadow)');
-    for (const n of ['numbers', 'pips', 'cursor']) this.layers[n].setAttribute('pointer-events', 'none');
+    for (const n of ['numbers', 'pips', 'locate', 'cursor']) this.layers[n].setAttribute('pointer-events', 'none');
     for (const n of ['ghosts', 'arrows', 'targets', 'marks', 'dice', 'cube']) this.layers[n].setAttribute('pointer-events', 'none');
     this.layers.hits.setAttribute('class', 'l-hits');
 
@@ -165,21 +167,37 @@ export class BoardView {
     this.svg.addEventListener('focus', () => {
       this.focused = true;
       if (this.cursor === null) this.cursor = slotOf(this.bottom || 1, 5);
-      this.moveCursor({ dx: 0, dy: 0 });
+      if (this.quiet) this.drawCursor(); else this.moveCursor({ dx: 0, dy: 0 });
     });
     this.svg.addEventListener('blur', () => { this.focused = false; this.hoverSlot = null; this.drawCursor(); this.onHover(null); });
     this.svg.addEventListener('keydown', e => {
       const d = { ArrowLeft: { dx: -1, dy: 0 }, ArrowRight: { dx: 1, dy: 0 }, ArrowUp: { dx: 0, dy: -1 }, ArrowDown: { dx: 0, dy: 1 } }[e.key];
       if (d) this.moveCursor(d);
-      else if ((e.key === 'Enter' || e.key === ' ') && this.cursor !== null) this.onPoint(this.cursor);
+      // Enter acts once however long it is held. Space is not the board's: it rolls (app.js).
+      else if (e.key === 'Enter' && this.cursor !== null) { if (!e.repeat) this.onActivate(this.cursor); }
       else return;
       e.preventDefault();
       e.stopPropagation();
     });
   }
 
-  setLabel(text) { this.svg.setAttribute('aria-label', text); }
+  setLabel(text) { if (this.svg.getAttribute('aria-label') !== text) this.svg.setAttribute('aria-label', text); }
 
+  // Puts keyboard focus on the board without saying what the cursor is on: the
+  // page has just said something else (a roll), and the player did not move.
+  focusBoard() {
+    if (!this.svg.focus) return;
+    this.quiet = true;
+    try { this.svg.focus({ preventScroll: true }); } finally { this.quiet = false; }
+  }
+
+  // The cursor moves over a grid of 14 columns by 2 rows, in screen order, the
+  // board turned so the bottom side's home board is bottom right: along the
+  // bottom row from the left, the outer board (6 points), the bar, the bottom
+  // side's home board (6 points), the tray; the top row the same from the left.
+  // Left and Right step along the row, Up and Down switch rows in the same
+  // column, and the ends stop. The bar and the tray of each side are in that
+  // side's row (bar1 and off1 in the bottom row when side 1 is at the bottom).
   // delta: a number (steps along the row) or { dx, dy }; dy -1 is the upper row, +1 the lower.
   moveCursor(delta) {
     const { dx, dy } = typeof delta === 'number' ? { dx: delta, dy: 0 } : delta;
@@ -234,6 +252,7 @@ export class BoardView {
   //   numbers, pips,             booleans: point numbers (the mover's numbering) and pip counts
   //   animate,                   { steps, side } | null: steps as board.js makes them (from, to, hit) in the mover's own numbering
   //   cursor,                    a slot to put the keyboard cursor on; null clears it, undefined leaves it
+  //   locate,                    a slot the coach's text is pointing at, ringed; null clears it, undefined leaves it
   //   diceSide,                  optional 1 or 2: draw the dice on that side's half instead of pos.turn's (the AI's dice stay up)
   //   diceNote }                optional words printed under the dice (how lucky the roll was)
   // render is idempotent: the checkers are rebuilt, and a move animated, only when the position, the
@@ -264,7 +283,17 @@ export class BoardView {
     this.drawMarks(s, bottom);
     this.drawDice(s, bottom);
     this.drawCube(s, bottom);
+    this.drawLocate(s);
     this.drawCursor();
+  }
+
+  // A point the coach's text points at (hovered or focused there): ringed like the cursor, in another colour.
+  drawLocate(s) {
+    if (s.locate !== undefined) this.locate = s.locate;
+    const l = this.layers.locate;
+    if (this.locate === null || !this.bottom) { l.replaceChildren(); return; }
+    const b = box(this.locate, this.bottom);
+    l.replaceChildren(mk('rect', { class: 'locate', x: b.x + 4, y: b.y + 4, width: b.w - 8, height: b.h - 8, rx: 12 }));
   }
 
   drawNumbers(s, bottom) {

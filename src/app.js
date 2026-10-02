@@ -1,7 +1,7 @@
 // Page controller: wires the game record, the turn in progress, the opponent
 // engine, the coach and the board view together.
 import { APP_NAME } from './name.js';
-import { Position, legalPlays, applySteps, formatPlay, parsePlay } from './board.js';
+import { Position, OFF, legalPlays, applySteps, formatPlay, parsePlay } from './board.js';
 import { Game } from './game.js';
 import { Turn } from './turn.js';
 import { loadScore, saveScore, resetScore } from './session.js';
@@ -15,11 +15,14 @@ import { playFacts, holds } from './explain.js';
 import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, lossText, verdict, describe, cubeVerdict, describeCube, luckText, hideAnswer, positionNotes } from './wording.js';
 import { rng, rollDice, openingRoll } from './dice.js';
 import { BoardView, slotOf, pointOf } from './view.js';
-import { initAnnouncer, announce, speak, hush, setSpeech, repeatLast, speechAvailable } from './announce.js';
+import { initAnnouncer, announce as say, hush, setSpeech, repeatLast, speechAvailable } from './announce.js';
+import { linkPoints, pointReadout, playPhrase, cubePhrase, resultPhrase, positionPhrase, rollPhrase, stepWords, boardLabel, forEar } from './access.js';
 import { renderGraph } from './graph.js';
 import { checkerSound, playSound, setSoundEnabled, SOUNDS, ZZFXSound } from './sound.js';
 
 const $ = s => document.querySelector(s);
+// Everything announced is said for the ear: plays and rolls in words, not notation (access.js forEar).
+const announce = (text, opts) => say(forEar(text), opts);
 const STORE = 'backgammon.v1';
 
 document.title = `${APP_NAME} · Learn backgammon`;
@@ -85,6 +88,8 @@ let armed = null;            // the graded play whose Try was tapped once: its p
 let swallowClick = false;    // a board click that only ended an armed preview
 let lastPointer = '';        // the last pointer used (mouse, touch, pen), or '' after a key
 let ending = false;          // ending a preview: the redraw's focus restore mustn't start it again
+let locatePt = null;         // a point the player is hovering in the coach's text (a slot): ringed on the board
+let prompted = null;         // the node whose "what to do now" was said
 
 const COACHES = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2));
 const opponent = new Engine('opponent');
@@ -101,7 +106,7 @@ Engine.onError = (name, msg) => {
 };
 // Every worker reports the same failed download: say it once.
 Engine.onWarning = () => coachFailed();
-const view = new BoardView($('#board'), { onPoint, onCursor });
+const view = new BoardView($('#board'), { onPoint, onCursor, onActivate: activate });
 
 // ------------------------------------------------------------------ helpers
 
@@ -115,6 +120,10 @@ const who = c => !settings.human ? SIDE_NAME[c] : c === settings.human ? 'You' :
 // A side inside a sentence ("for you", "the AI wants").
 const whoIn = c => !settings.human ? SIDE_NAME[c] : c === settings.human ? 'you' : 'the AI';
 const capital = s => s[0].toUpperCase() + s.slice(1);
+// The two sides as speech names them, from the one place that knows: "You", "The AI", "Light".
+const name = c => capital(whoIn(c));
+// A side's possessive, for the cursor's readouts: "your", "their", "Light's".
+const owns = c => !settings.human ? `${SIDE_NAME[c]}'s` : c === settings.human ? 'your' : 'their';
 const plural = (n, w) => `${n} ${n === 1 ? w : w + 's'}`;
 const diceText = d => `${d[0]}-${d[1]}`;
 
@@ -128,12 +137,12 @@ function isAITurn(node = game.current) {
   return !!ai && (node.phase === 'roll' || node.phase === 'play' || node.phase === 'answer') && actor(node) === ai && (live || !node.children.length);
 }
 
-function flash(text, kind = '') {
+function flash(text, kind = '', quiet = false) {
   flashMsg = { text, kind };
   clearTimeout(flashTimer);
   flashTimer = setTimeout(() => { flashMsg = null; renderStatus(); }, 5000);
   if (game) renderStatus();
-  speak(text);
+  if (!quiet) announce(text);
 }
 
 // What a node did, for the move label and the variation chips.
@@ -166,6 +175,7 @@ const busy = () => pending.size > 0 || !!aiNode;
 // Lets go of settle() once no AI search, AI animation, roll or pass is on its
 // way; of settle({ coach: true }) once the coach has nothing left to read either.
 function idleCheck() {
+  announceLuck();
   if (busy()) return;
   const w = waiters;
   waiters = [];
@@ -190,12 +200,13 @@ function newGame(g = new Game({ cube: settings.cube })) {
   coach.stop();
   clearCoachViews();
   game = g;
-  turn = null; turnNode = null; resumePaths = null; overShown = null; live = true;
+  turn = null; turnNode = null; resumePaths = null; overShown = null; live = true; prompted = null;
   flashMsg = null;
   afterChange();
 }
 
 function afterChange() {
+  locatePt = null;
   if (aiNode && game.current !== aiNode) cancelAI();
   syncTurn();
   save();
@@ -229,9 +240,20 @@ function proceed() {
   if (canRoll(node) && settings.human && settings.autoRoll && !game.canDouble(node)) {
     flowTimer = later(() => { flowTimer = null; if (game.current === node) roll(undefined, undefined, true); }, PACE.roll);
   } else if (turn && turnNode === node && turn.forced && !turn.steps.length) {
-    announce(`${who(node.pos.turn)} rolled ${diceText(node.dice)}. No legal move.`);
     flowTimer = later(() => { flowTimer = null; if (game.current === node && turnNode === node) commitPlay([]); }, PACE.pass);
   }
+  sayPrompt(node);
+}
+
+// What to do now, said once when it is the player's turn: a roll to make, or a single play to confirm.
+function sayPrompt(node) {
+  if (prompted === node || flowTimer || aiNode || game.isOver(node) || !humanActs(node.pos.turn)) return;
+  let text = '';
+  if (canRoll(node)) text = `${name(node.pos.turn)}${node.phase === 'opening' ? ': roll the opening dice' : ' to roll'}. Press Space to roll${canDouble(node) ? ', or D to double' : ''}.`;
+  else if (turn && turnNode === node && turn.forced && turn.steps.length) text = `Only one legal play: ${stepWords(turn.steps)}. Press Enter to make it.`;
+  if (!text) return;
+  prompted = node;
+  announce(text);
 }
 
 function canRoll(node = game.current) {
@@ -252,9 +274,7 @@ function replayDice(node) {
 const freshDice = node => replayDice(node) || (node.phase === 'opening' ? openingRoll(diceRand) : rollDice(diceRand));
 
 function sayRoll(node) {
-  const d = node.dice, c = node.side;
-  if (node.parent.phase === 'opening') announce(`Opening roll ${diceText(d)}. ${who(c)} ${c === settings.human ? 'start' : 'starts'}.`);
-  else announce(`${who(c)} rolled ${diceText(d)}.`);
+  announce(rollPhrase(name(node.side), node.dice, node.parent.phase === 'opening'));
 }
 
 // The player's roll. With two numbers the dice are set (study mode, tests).
@@ -290,7 +310,7 @@ function commitPlay(steps) {
   clearCoachViews();
   // The same play again after Try again: its grade is said again.
   if (next.grade) next.announced = false;
-  announce(steps.length ? `${who(node.pos.turn)} played ${formatPlay(steps)}.` : `${who(node.pos.turn)} could not move.`);
+  announce(playPhrase(name(node.pos.turn), steps, node.dice));
   afterChange();
   announceGrade(next);
   if (game.isOver()) gameOver();
@@ -323,25 +343,39 @@ function onPoint(slot) {
     hush();
     checkerSound(turn.steps.slice(before).some(s => s.hit));
     save();
-  } else if (r === 'none' && !turn.complete && typeof slot === 'number' && node.pos.pts[side][pointOf(side, slot)]) playSound('illegal');
+    announce(`Moved ${stepWords(turn.steps.slice(before))}.${turn.complete ? ' All dice played. Press Enter to finish your turn.' : ''}`);
+  } else if (r === 'selected') {
+    announce(`Picked up. It can go to ${orList(turn.targets().map(t => t === OFF ? 'off' : t + 1))}.`);
+  } else if (r === 'cleared') announce('Put down.');
+  else if (r === 'none' && !turn.complete && typeof slot === 'number' && node.pos.pts[side][pointOf(side, slot)]) {
+    playSound('illegal');
+    announce('That checker cannot move.');
+  } else if (r === 'none' && !turn.complete) announce('Nothing to move here.');
   render();
 }
 
 // The keyboard cursor moved: say what's there.
 function onCursor(slot) {
-  const pos = shown().pos, point = typeof slot === 'number';
-  const side = !point ? +slot.slice(-1) : BoardView.on(pos, slot, 1) ? 1 : BoardView.on(pos, slot, 2) ? 2 : 0;
-  const n = side ? BoardView.on(pos, slot, side) : 0;
-  const owner = !side ? '' : !settings.human ? SIDE_NAME[side].toLowerCase() : side === settings.human ? 'yours' : 'the AI\'s';
-  const where = point ? `Point ${pos.turn === 1 ? slot + 1 : 24 - slot}` : slot.startsWith('bar') ? 'The bar' : 'Borne off';
-  announce(`${where}: ${n ? `${plural(n, 'checker')}, ${owner}` : point ? 'empty' : `none, ${owner}`}.`, { cursor: true });
+  const { pos } = shown();
+  const mine = !aiNode && turn && turnNode === game.current ? turn : null;
+  announce(pointReadout(pos, settings.human || pos.turn, slot, mine, { whose: owns }), { cursor: true });
 }
+
+// Enter on the board: Done when the turn is complete and no checker is picked up, else a click.
+function activate(slot) {
+  if (!armed && !swallowClick && canDone() && turn.selected === null) { if (done()) focusBoard(); return; }
+  onPoint(slot);
+}
+
+// Keyboard users keep their place: the board takes focus back when a button they pressed is done with.
+const focusBoard = () => { if (lastPointer === '') view.focusBoard(); };
 
 function undoStep() {
   if (aiNode || !turn || turnNode !== game.current || turn.forced || !turn.steps.length) return false;
   turn.undo();
   playSound('undo');
   save(); render();
+  announce('Checker put back.');
   return true;
 }
 
@@ -368,7 +402,7 @@ function takeBack() {
   playSound('undo');
   game.goTo(target);
   overShown = null; live = true;
-  announce(`Back to ${nodeText(target)}.`);
+  announce(`Taken back. ${positionPhrase(target, name)}`);
   afterChange();
   return true;
 }
@@ -402,7 +436,7 @@ function offer() {
   playSound('dice');
   const v = node.pos.cube.value;
   if (next.cubeGrade) next.announced = false;
-  announce(`${who(node.pos.turn)} doubled: the stake goes from ${v} to ${v * 2}.`);
+  announce(`${cubePhrase(name(node.pos.turn), 'double', v * 2)}${humanActs(3 - node.pos.turn) ? ' Press T to take or P to pass.' : ''}`);
   afterChange();
   announceGrade(next);
   return true;
@@ -422,7 +456,7 @@ function answered(take) {
   live = true;
   clearCoachViews();
   if (next.cubeGrade) next.announced = false;
-  announce(take ? `${who(next.side)} took. The cube is on ${next.pos.cube.value}.` : `${who(next.side)} passed.`);
+  announce(cubePhrase(name(next.side), take ? 'take' : 'pass', next.pos.cube.value));
   afterChange();
   // The coach on the double (kept back while the answer was the player's to find), then on the answer.
   announceGrade(next.parent);
@@ -433,12 +467,21 @@ function answered(take) {
 
 // The take-or-pass dialog: up for as long as a double waits for the player's
 // answer, whatever else is drawn (a reload opens it again from the saved game).
+let dlgFrom = null;       // what had focus when the take-or-pass dialog came up
 function syncDoubleDlg() {
   const dlg = $('#doubleDlg'), node = game.current;
-  if (!mustAnswer(node)) { if (dlg.open) dlg.close(); return; }
+  if (!mustAnswer(node)) {
+    if (dlg.open) {
+      dlg.close();
+      // Back where the player was: the control that had focus, or the board.
+      if (dlgFrom && dlgFrom.isConnected && !dlgFrom.disabled) dlgFrom.focus(); else focusBoard();
+    }
+    return;
+  }
   const c = node.pos.turn;
   $('#doubleText').textContent = offerText(!settings.human ? SIDE_NAME[c] : 'The AI', node.pos.cube.value);
   if (dlg.open) return;
+  dlgFrom = document.activeElement;
   dlg.showModal();
   dlg.focus();   // not on Take: a Space meant for the dice must not answer
 }
@@ -511,7 +554,8 @@ async function aiMove(force = false) {
     node = aiNode = game.roll(freshDice(node));
     live = true;
     playSound('dice');
-    sayRoll(node);
+    // The AI's play, said when it is made, gives its dice: only an opening roll (who starts) is said by itself.
+    if (node.parent.phase === 'opening') sayRoll(node);
     save(); coach.schedule(); render();
   }
   const results = await opponent.search(jobOf(node), { ...levelSearch(lv), cubeful: game.cubeOn, reportMs: 0 });
@@ -531,7 +575,7 @@ async function aiMove(force = false) {
     if (token !== aiToken) return;
   }
   if (!steps.length) {
-    flash(`${who(side)} rolled ${diceText(node.dice)}: no legal move.`);
+    flash(`${who(side)} rolled ${diceText(node.dice)}: no legal move.`, '', true);
     await aiWait(PACE.pass);
     if (token !== aiToken) return;
   }
@@ -553,6 +597,7 @@ function coachFailed(why = 'The coach is off: its data could not be loaded.') {
   if (coachOff) return;
   coachOff = true;
   coachNote = why;
+  announce(why);
   coach.turnOff();
   clearCoachViews();
   if (game) render();
@@ -565,6 +610,7 @@ function clearCoachViews() { hintOn = false; threat = null; peek = null; armed =
 // A read arrived: redraw, but not once for every engine's tick.
 let coachRender = 0;
 function onRead() {
+  announceLuck();
   if (fast) { render(); return; }
   // setTimeout rather than requestAnimationFrame: rAF stalls in hidden tabs and panes.
   if (!coachRender) coachRender = setTimeout(() => { coachRender = 0; render(); }, 30);
@@ -671,6 +717,17 @@ function cubeSpeech(node) {
   return ['Coach:', ...(w.wrong ? [`${w.shown.label}.`] : []), w.sentence, ...w.lines].join(' ');
 }
 
+// How lucky or unlucky the roll just made was, said once when the coach has
+// measured it (not while stepping through an old game, where it is on show).
+function announceLuck() {
+  const n = game.current, r = n.kind === 'roll' ? n : n.kind === 'play' ? n.parent : null;
+  if (!live || coachOff || !r || r.luckSaid) return;
+  const text = luckText(luckLabel(r.luck), name(r.side));
+  if (!text) return;
+  r.luckSaid = true;
+  announce(`${diceText(r.dice)}: ${text}`);
+}
+
 // The coach's verdict on a play or a cube decision in its card, said once.
 // One the player has left behind (taken back, or stepped away from) is not
 // in the card and is not said.
@@ -754,10 +811,10 @@ function threatHtml() {
   const by = an.rolls.slice().sort((a, b) => b.equity - a.equity);
   const names = list => orList(list.map(r => `${r.d1}-${r.d2}`));
   const notes = positionNotes(n.pos, me, sideCtx(me));
-  return `<p><b>Their idea:</b> after ${n.steps.length ? `<b>${formatPlay(n.steps)}</b>` : 'the roll that could not be played'}, ` +
+  return linkPoints(`<p><b>Their idea:</b> after ${n.steps.length ? `<b>${formatPlay(n.steps)}</b>` : 'the roll that could not be played'}, ` +
     `${whoIn(them)} would most like to roll <b>${names(by.slice(0, 3))}</b>, and least <b>${names(by.slice(-3).reverse())}</b>.</p>` +
     (notes.length ? `<ul class="explain">${notes.map(t => `<li>${t}</li>`).join('')}</ul>` : '') +
-    '<p class="muted small">Press <kbd>O</kbd> again to hide.</p>';
+    '<p class="muted small">Press <kbd>O</kbd> again to hide.</p>', me);
 }
 
 // Ends a Try preview kept on by a first tap.
@@ -893,11 +950,7 @@ function gameOver() {
   $('#scorePanel').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // stacked below the board on phones
 }
 
-function resultText(r) {
-  const name = !settings.human ? `${SIDE_NAME[r.winner]} wins` : r.winner === settings.human ? 'You win' : 'The AI wins';
-  const how = r.how === 'resign' ? ' by resignation' : r.how === 'pass' ? ': the double was passed' : r.mult === 3 ? ' a backgammon' : r.mult === 2 ? ' a gammon' : '';
-  return `${name}${how}, ${plural(r.points, 'point')}.`;
-}
+const resultText = r => resultPhrase(r, name);
 
 // The finished game's result for the player: 1 won, -1 lost, null when
 // there's no finished game against the AI (still playing, study mode).
@@ -938,7 +991,8 @@ function goTo(node, { verdict: sayVerdict = true } = {}) {
   // Stepping through a game: the play, and the coach's verdict on it when there is one.
   const graded = sayVerdict && !!gradeOf(node) && isGraded(node) && settings.show.grades;
   if (graded) node.announced = true;
-  announce(node.parent ? `${nodeText(node)}.${graded ? ` ${node.grade ? gradeSpeech(node) : cubeSpeech(node)}` : ''}` : 'The start of the game.');
+  const over = game.result(node);
+  announce(`${positionPhrase(node, name)}${over ? ` ${resultPhrase(over, name)}` : ''}${graded ? ` ${node.grade ? gradeSpeech(node) : cubeSpeech(node)}` : ''}`);
   afterChange(); // back at the newest position with the AI to move, it moves
 }
 
@@ -983,8 +1037,19 @@ function render() {
   renderStatus();
   // The player's chance of winning goes up; in study mode, Light's.
   renderGraph($('#graph'), game.line(), game.current, goTo, graphMark, { side: settings.human || 1 });
+  labelGraph();
   renderReview();
   syncDoubleDlg();
+}
+
+// The graph in words: how far the game has gone, where it stands, and how many plays were flagged.
+function labelGraph() {
+  const line = game.line(), at = line.indexOf(game.current), flagged = line.filter(n => graphMark(n)).length;
+  let read = null;
+  for (let n = game.current, k = 0; n && k < 4 && !read; n = n.parent, k++) if (n.analysis && n.analysis.side1Win != null) read = n;
+  const left = settings.human || 1, p = !read ? null : Math.round((left === 1 ? read.analysis.side1Win : 1 - read.analysis.side1Win) * 100);
+  $('#graph').setAttribute('aria-label', `Win chance graph: ${plural(line.length - 1, 'position')} so far, now at position ${Math.max(at, 0)}. ` +
+    `${p === null ? 'Not read yet. ' : `Chance for ${whoIn(left)}: ${p} percent. `}${flagged ? `${plural(flagged, 'flagged decision')}.` : 'No flagged decisions.'}`);
 }
 
 // Which of the dice shown (two, or four for a double) the steps have used.
@@ -1057,17 +1122,27 @@ function boardMarks(node, pos) {
   return [...marks].map(([slot, m]) => ({ slot, ...m }));
 }
 
+// The board's name says whose turn it is and the dice.
+function labelBoard() {
+  const node = game.current, c = node.pos.turn, d = shownDice();
+  view.setLabel(boardLabel({
+    over: game.isOver(node), phase: node.phase, name: name(node.phase === 'answer' ? 3 - c : c), other: name(c),
+    dice: node.dice, left: d ? d.used.filter(u => !u).length : 0,
+  }));
+}
+
 function renderBoard() {
   const sh = settings.show;
+  labelBoard();
   if (peek) {
     const n = peek.node, by = n.pos.turn;
     view.render({ pos: n.pos, bottom: settings.human || 1, numbers: sh.numbers, pips: sh.pips, dice: n.dice, used: [], diceSide: by,
       cube: game.cubeOn ? { ...n.pos.cube, offered: false } : null,
-      ghost: ghostsOf(by, peek.steps), last: arrowsOf(by, peek.steps) });
+      ghost: ghostsOf(by, peek.steps), last: arrowsOf(by, peek.steps), locate: locatePt });
     return;
   }
   const { node, steps, pos } = shown(), side = node.pos.turn;
-  const s = { pos, bottom: settings.human || 1, numbers: sh.numbers, pips: sh.pips, dice: null };
+  const s = { pos, bottom: settings.human || 1, numbers: sh.numbers, pips: sh.pips, dice: null, locate: locatePt };
   const d = shownDice();
   if (d) {
     s.dice = d.dice; s.used = d.used; s.diceSide = d.side;
@@ -1149,6 +1224,7 @@ function renderCoach() {
   $('#winFill').style.width = `${(p * 100).toFixed(1)}%`;
   $('#winLabelL').textContent = read ? `${who(left)} ${Math.round(p * 100)}%` : who(left);
   $('#winLabelR').textContent = read ? `${100 - Math.round(p * 100)}% ${who(3 - left)}` : who(3 - left);
+  bar.setAttribute('aria-label', read ? `Chance of winning: ${whoIn(left)} ${Math.round(p * 100)} percent, ${whoIn(3 - left)} ${100 - Math.round(p * 100)} percent.` : 'Chance of winning: not read yet.');
   const stake = $('#stake');
   stake.hidden = coachOff;
   setHTML(stake, stakeHtml(read));
@@ -1216,7 +1292,7 @@ function resetCoachHeight() {
 function moveEntry(node, latest) {
   const what = node.steps.length ? `played <b>${formatPlay(node.steps)}</b>` : 'could not move';
   const head = pill => `<div class="fb-head">${pill}<span><b>${who(node.side)}</b> rolled ${diceText(node.dice)} and ${what}</span></div>`;
-  const wrap = html => `<div class="fb-entry${latest ? ' latest' : ''}">${html}</div>`;
+  const wrap = html => `<div class="fb-entry${latest ? ' latest' : ''}">${linkPoints(html, node.side)}</div>`;
   const list = lines => lines.length ? `<ul class="explain">${lines.map(t => `<li>${t}</li>`).join('')}</ul>` : '';
   if (coachOff || !settings.show.grades || !isGraded(node)) return wrap(head(''));
   const g = node.grade;
@@ -1249,7 +1325,7 @@ function cubeEntry(node, latest) {
   const did = node.kind === 'roll' ? `rolled ${diceText(node.dice)} without doubling` : CUBE_DID[node.kind];
   const head = pill => `<div class="fb-head">${pill}<span><b>${who(node.side)}</b> ${did}</span></div>`;
   const back = node.backTo ? `<div class="fb-actions"><button data-act="back" data-id="${node.id}">Back to my move (${node.backTo.text})</button></div>` : '';
-  const wrap = html => `<div class="fb-entry${latest ? ' latest' : ''}">${html}${back}</div>`;
+  const wrap = html => `<div class="fb-entry${latest ? ' latest' : ''}">${linkPoints(html, node.side)}${back}</div>`;
   if (coachOff || !settings.show.grades || !isGraded(node) || heldBack(node)) return wrap(head(''));
   const g = node.cubeGrade;
   if (!g) return wrap(head(node.cubeDone || node.kind === 'roll' ? '' : '<span class="pill pending">grading…</span>'));
@@ -1314,7 +1390,7 @@ function afterGameHtml() {
     const why = play ? hideAnswer(reasonsFor(n, { race: false }), answerTexts(n))[0] : describeCube(g.facts, { ...sideCtx(n.side), level })[0];
     const what = play ? `${diceText(n.dice)}: ${formatPlay(n.steps)}` : CUBE_DID[n.kind];
     return `<li><button class="chip" data-id="${n.id}" title="Jump to this ${play ? 'play' : 'decision'}">Turn ${turnOf(n)} · ${settings.human ? '' : `${SIDE_NAME[n.side]} `}${what}</button> ` +
-      `${level === 'beginner' ? shown.label : `${shown.label} ${lossText(g, level)}`}.${why ? ` <span class="muted">${why}</span>` : ''}</li>`;
+      `${level === 'beginner' ? shown.label : `${shown.label} ${lossText(g, level)}`}.${why ? ` <span class="muted">${linkPoints(why, n.side)}</span>` : ''}</li>`;
   };
   const picks = keyMoments(line, settings.human);
   const moments = picks.length ? `<ul>${picks.map(item).join('')}</ul>` : !waiting ? '<p>No big mistakes this game. Nicely played.</p>' : '';
@@ -1545,6 +1621,7 @@ function setupDialog() {
     diceRand = undefined; aiRand = Math.random;
     syncOptions();
     newGame();
+    focusBoard();
   });
 }
 
@@ -1563,8 +1640,8 @@ function syncOptions() {
 
 function setupControls() {
   $('#toggles').innerHTML = TOGGLES.map(([key, label, help, k]) =>
-    `<label class="toggle"><input type="checkbox" data-key="${key}"><span class="sw" aria-hidden="true"></span>` +
-    `<span class="tl">${label} <kbd>${k}</kbd></span><small>${help}</small></label>`).join('');
+    `<label class="toggle"><input type="checkbox" data-key="${key}" aria-label="${label}" aria-keyshortcuts="${k}" aria-describedby="help-${key}"><span class="sw" aria-hidden="true"></span>` +
+    `<span class="tl">${label} <kbd>${k}</kbd></span><small id="help-${key}">${help}</small></label>`).join('');
   $('#toggles').addEventListener('change', e => {
     const key = e.target.dataset.key;
     if (!key) return;
@@ -1608,6 +1685,16 @@ function setupControls() {
     disarm();
     if (e.target.closest && e.target.closest('.board-svg')) swallowClick = true;
   }, true);
+  // Hovering (or focusing) a point the coach names rings it on the board.
+  const locate = slot => { if (slot !== locatePt) { locatePt = slot; renderBoard(); } };
+  const ptOf = el => { const t = el && el.closest ? el.closest('[data-pt]') : null; return t ? slotOf(+t.dataset.side, +t.dataset.pt) : null; };
+  for (const id of ['#feedback', '#hintBox', '#threatBox', '#review', '#scorePanel']) {
+    const box = $(id);
+    box.addEventListener('pointerover', e => locate(ptOf(e.target)));
+    box.addEventListener('pointerout', e => { if (ptOf(e.relatedTarget) === null) locate(null); });
+    box.addEventListener('focusin', e => locate(ptOf(e.target)));
+    box.addEventListener('focusout', () => locate(null));
+  }
   $('#optSound').onchange = e => { settings.sound = e.target.checked; setSoundEnabled(settings.sound); save(); if (settings.sound) checkerSound(); };
   $('#optSpeak').onchange = e => { settings.speak = e.target.checked; setSpeech(settings.speak); save(); announce(settings.speak ? 'Speech on.' : 'Speech off.'); };
   if (!speechAvailable()) { $('#optSpeak').disabled = true; $('#speakNote').hidden = false; }
@@ -1618,21 +1705,30 @@ function setupControls() {
     const b = e.target.closest && e.target.closest('[data-die]');
     if (!b) return;
     picked[+b.dataset.die] = +b.dataset.v;
-    if (picked[0] && picked[1]) { const [a, c] = picked; picked = [0, 0]; if (roll(a, c)) return; }
+    if (picked[0] && picked[1]) { const [a, c] = picked; picked = [0, 0]; if (roll(a, c)) { focusBoard(); return; } }
     renderNav();
   };
 
-  $('#btnRoll').onclick = () => roll();
-  $('#btnDouble').onclick = double;
+  // A keyboard user who pressed one of these keeps their place: the button may be disabled by it.
+  const keep = fn => (...a) => { const r = fn(...a); if (r) focusBoard(); return r; };
+  $('#btnRoll').onclick = keep(() => roll());
+  $('#btnDouble').onclick = keep(double);
   $('#btnTake').onclick = () => answer(true);
   $('#btnPass').onclick = () => answer(false);
   // The offer can't be put away without an answer: Esc does nothing, and a
   // dialog the browser closes all the same comes back.
   $('#doubleDlg').addEventListener('cancel', e => e.preventDefault());
+  $('#doubleDlg').addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k !== 't' && k !== 'p') return;
+    e.preventDefault();
+    if (!e.repeat) answer(k === 't');
+  });
   $('#doubleDlg').addEventListener('close', () => syncDoubleDlg());
-  $('#btnDone').onclick = done;
-  $('#btnUndoStep').onclick = undoStep;
-  $('#btnUndo').onclick = takeBack;
+  $('#btnDone').onclick = keep(done);
+  $('#btnUndoStep').onclick = keep(undoStep);
+  $('#btnUndo').onclick = keep(takeBack);
   $('#btnHint').onclick = toggleHint;
   $('#btnThreat').onclick = toggleThreat;
   $('#btnAI').onclick = () => aiMove(true);
@@ -1659,6 +1755,8 @@ function setupControls() {
       onButton = !!e.target.closest('button, summary, a, input');
     }
     const k = e.key.toLowerCase();
+    // A held key does not act again: only the arrows repeat.
+    if (e.repeat && !e.key.startsWith('Arrow')) { if (e.key === ' ' || e.key === 'Enter') e.preventDefault(); return; }
     if (e.key === 'ArrowLeft') nav('prev');
     else if (e.key === 'ArrowRight') nav('next');
     else if (e.key === 'Home') nav('first');
@@ -1666,11 +1764,12 @@ function setupControls() {
     else if (e.key === 'PageUp') nav('prev');
     else if (e.key === 'PageDown') nav('next');
     // Space and Enter on a focused button press that button, not Roll or Done as well.
-    else if (e.key === ' ' && !onButton) roll();
-    else if (e.key === 'Enter' && !onButton) done();
+    else if (e.key === ' ' && !onButton) { if (roll()) focusBoard(); }
+    else if (e.key === 'Enter' && !onButton) { if (done()) focusBoard(); }
     else if (e.key === 'Backspace') undoStep();
     else if (k === 's') { if (!$('#optSpeak').disabled) $('#optSpeak').click(); }
     else if (k === 'r') repeatLast();
+    else if (k === 'd') { if (double()) focusBoard(); }
     else if (k === 'u') takeBack();
     else if (k === 'h') toggleHint();
     else if (k === 'o') toggleThreat();

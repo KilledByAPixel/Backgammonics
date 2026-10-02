@@ -41,29 +41,29 @@
 
     <div id="board" class="board-wrap"></div>
 
-    <div id="message" class="message" role="status" aria-live="polite"></div>
-    <div id="announcer" class="sr-only" aria-live="polite"></div>
+    <div id="message" class="message"></div>
+    <div id="announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
     <div class="controls">
-      <button id="btnRoll" class="primary" title="Roll the dice (Space)">🎲 Roll</button>
+      <button id="btnRoll" class="primary" aria-label="Roll the dice" aria-keyshortcuts="Space" title="Roll the dice (Space)">🎲 Roll</button>
       <span id="dicePick" class="dice-pick" title="Or set the dice by hand: pick one of each. At the start the first is Light's die." hidden></span>
-      <button id="btnDouble" title="Offer to double the stake before you roll: the other side takes, or passes and loses the game" hidden disabled>Double</button>
-      <button id="btnDone" class="primary" title="Finish your turn (Enter)">✓ Done</button>
-      <button id="btnUndoStep" title="Put back the last checker you moved (Backspace)">Undo move</button>
-      <button id="btnUndo" title="Go back to your last decision, with the same dice (U)">↶ Take back</button>
-      <button id="btnHint" title="Show the coach's best plays for your roll (H)">💡 Hint</button>
-      <button id="btnThreat" title="What does the other side hope to roll after your play, and what can it hit? (O)">👁 Their idea</button>
-      <button id="btnAI" title="Let the AI roll and play for the side to move">🤖 AI move</button>
+      <button id="btnDouble" aria-keyshortcuts="D" title="Offer to double the stake before you roll: the other side takes, or passes and loses the game" hidden disabled>Double</button>
+      <button id="btnDone" class="primary" aria-label="Done: finish your turn" aria-keyshortcuts="Enter" title="Finish your turn (Enter)">✓ Done</button>
+      <button id="btnUndoStep" aria-keyshortcuts="Backspace" title="Put back the last checker you moved (Backspace)">Undo move</button>
+      <button id="btnUndo" aria-label="Take back to your last decision" aria-keyshortcuts="U" title="Go back to your last decision, with the same dice (U)">↶ Take back</button>
+      <button id="btnHint" aria-label="Hint: the coach's best plays" aria-keyshortcuts="H" title="Show the coach's best plays for your roll (H)">💡 Hint</button>
+      <button id="btnThreat" aria-label="Their idea: what the other side hopes to roll" aria-keyshortcuts="O" title="What does the other side hope to roll after your play, and what can it hit? (O)">👁 Their idea</button>
+      <button id="btnAI" aria-label="AI move: let the AI play for the side to move" title="Let the AI roll and play for the side to move">🤖 AI move</button>
       <button id="btnResign">Resign</button>
       <button id="btnNew">New game</button>
     </div>
 
     <div class="nav">
-      <button data-nav="first" title="Start (Home)">⏮</button>
-      <button data-nav="prev" title="Back (←)">◀</button>
+      <button data-nav="first" aria-label="Go to the start of the game" title="Start (Home)">⏮</button>
+      <button data-nav="prev" aria-label="Back one move" title="Back (←)">◀</button>
       <span id="moveLabel" class="move-label">Start</span>
-      <button data-nav="next" title="Forward (→)">▶</button>
-      <button data-nav="last" title="Latest (End)">⏭</button>
+      <button data-nav="next" aria-label="Forward one move" title="Forward (→)">▶</button>
+      <button data-nav="last" aria-label="Go to the latest position" title="Latest (End)">⏭</button>
     </div>
     <div id="variations" class="variations"></div>
   </main>
@@ -72,7 +72,7 @@
     <section id="scorePanel" class="card score-panel" hidden></section>
     <section class="card coach">
       <h2>Coach <span id="coachStatus" class="muted small"></span></h2>
-      <div class="winbar" id="winbar" title="Chance of winning the game, according to the coach">
+      <div class="winbar" id="winbar" role="img" aria-label="Chance of winning: not read yet." title="Chance of winning the game, according to the coach">
         <div class="winbar-fill" id="winFill"></div>
         <span id="winLabelL" class="wl wl-l"></span>
         <span id="winLabelR" class="wl wl-r"></span>
@@ -87,7 +87,7 @@
 
     <section class="card">
       <h2>Game graph <span class="muted small">click to jump</span></h2>
-      <div id="graph" class="graph"></div>
+      <div id="graph" class="graph" role="img" aria-label="Win chance graph"></div>
       <div class="legend">
         <span><i class="lg-wr"></i>Win chance</span>
         <span><i class="lg-dot" style="background:#e07b2c"></i>Mistake</span>
@@ -99,7 +99,7 @@
     <section class="card">
       <h2>Show on board</h2>
       <div id="toggles" class="toggles"></div>
-      <p class="muted small keys">Keys: <kbd>Space</kbd> roll · <kbd>Enter</kbd> done · <kbd>Backspace</kbd> put a checker back · <kbd>U</kbd> take back · <kbd>H</kbd> hint · <kbd>O</kbd> their idea · <kbd>←</kbd> <kbd>→</kbd> step through the game · <kbd>R</kbd> repeat the last announcement · <kbd>S</kbd> speech on or off · <kbd>Esc</kbd> put away a hint or a preview. The letters above switch what is shown on the board.</p>
+      <p class="muted small keys">Keys: <kbd>Tab</kbd> reaches the board, then the arrows move around it and <kbd>Enter</kbd> picks a checker up and puts it down · <kbd>Space</kbd> roll · <kbd>Enter</kbd> done · <kbd>Backspace</kbd> put a checker back · <kbd>D</kbd> double · <kbd>U</kbd> take back · <kbd>H</kbd> hint · <kbd>O</kbd> their idea · <kbd>←</kbd> <kbd>→</kbd> step through the game · <kbd>R</kbd> repeat the last announcement · <kbd>S</kbd> speech on or off · <kbd>Esc</kbd> put away a hint or a preview. The letters above switch what is shown on the board.</p>
     </section>
 
   </aside>
@@ -130,7 +130,7 @@
         <div class="row">
           <button id="btnExport">Save game</button>
           <button id="btnImport">Load game</button>
-          <input type="file" id="fileInput" accept=".txt,text/plain" hidden>
+          <input type="file" id="fileInput" aria-label="Load a saved game file" accept=".txt,text/plain" hidden>
           <button id="btnResetScore" title="Set the score of your games against the AI back to 0 to 0">Reset score</button>
         </div>
       </div>
@@ -171,13 +171,14 @@
   </form>
 </dialog>
 
-<dialog id="doubleDlg" tabindex="-1" aria-labelledby="doubleTitle" aria-describedby="doubleText">
+<dialog id="doubleDlg" tabindex="-1" aria-labelledby="doubleTitle" aria-describedby="doubleText doubleKeys">
   <div class="offer">
     <h2 id="doubleTitle">Take or pass?</h2>
     <p id="doubleText"></p>
+    <p id="doubleKeys" class="muted small">Press <kbd>T</kbd> to take or <kbd>P</kbd> to pass.</p>
     <menu>
-      <button id="btnPass">Pass</button>
-      <button id="btnTake" class="primary">Take</button>
+      <button id="btnPass" aria-keyshortcuts="P">Pass</button>
+      <button id="btnTake" class="primary" aria-keyshortcuts="T">Take</button>
     </menu>
   </div>
 </dialog>
