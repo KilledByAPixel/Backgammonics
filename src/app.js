@@ -1,11 +1,11 @@
 // Page controller: wires the game record, the turn in progress, the opponent
-// engine, the coach and the board view together. The doubling cube is added
-// by a later task.
+// engine, the coach and the board view together.
 import { APP_NAME } from './name.js';
-import { legalPlays, applySteps, formatPlay, parsePlay } from './board.js';
+import { Position, legalPlays, applySteps, formatPlay, parsePlay } from './board.js';
 import { Game } from './game.js';
 import { Turn } from './turn.js';
-import { loadScore, addResult, saveScore, resetScore } from './session.js';
+import { loadScore, saveScore, resetScore } from './session.js';
+import { aiDoubles, aiTakes, doubledBefore, tookBefore, offerText, isTried, keepLine, scoreGame } from './cube-flow.js';
 import { Engine, EnginePool } from './engine-client.js';
 import { LEVELS, levelSearch, pickLevelPlay, nextLevel } from './levels.js';
 import { GRADES, gradesNode, luckLabel, hintList, stakeLine, keyMoments, totals } from './coach.js';
@@ -46,7 +46,7 @@ const MARK = { shot: '#d2413a', make: '#2f9e61' };
 const DEFAULTS = {
   human: 1,                  // 1 or 2 against the AI; 0 = study mode (you play both sides)
   level: 2,
-  cube: true,                // kept for Task 21; no game uses the cube yet (see newGame)
+  cube: true,                // the doubling cube, for the next new game (a game keeps the setting it started with)
   autoRoll: true,            // "Roll for me": your dice roll by themselves when you can't double
   ladder: true,              // after each game against the AI, move its level up for a win, down for a loss
   coachDepth: 'normal',
@@ -68,8 +68,7 @@ let turn = null, turnNode = null;   // the play being made on the board, and the
 let resumePaths = null;      // a saved, unfinished turn to put back on the board
 let live = true;             // the game is being played on (not stepped through): rolls and the AI go ahead off the end of a line too
 let diceRand, aiRand = Math.random; // seeded by newGame({ seed }) for repeatable tests
-let score = { you: 0, ai: 0 };
-let counted = false;         // this game's result is in the score
+let score = { you: 0, ai: 0 };   // a game is added once: game.root.scored (cube-flow.js scoreGame)
 let flashMsg = null, flashTimer = 0;
 let aiNode = null, aiToken = 0;     // the node the AI is acting on, from its roll to its last checker
 let aiTimer = null;          // the pause the AI is in
@@ -91,8 +90,8 @@ const COACHES = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2
 const opponent = new Engine('opponent');
 const coach = new CoachQueue(new EnginePool('coach', COACHES).engines, {
   game: () => game,
-  // Every read is cubeless until the cube is in play; then: cubeful: game.cubeOn.
-  options: () => ({ ...(COACH_DEPTHS[settings.coachDepth] || COACH_DEPTHS.normal), cubeful: false }),
+  // With the cube in the game every read takes it into account.
+  options: () => ({ ...(COACH_DEPTHS[settings.coachDepth] || COACH_DEPTHS.normal), cubeful: game.cubeOn }),
   onRead, onGrade: announceGrade, onFallback: coachFailed, onSettle: idleCheck,
 });
 // A coach engine that broke would never answer again: the coach goes off.
@@ -119,11 +118,14 @@ const capital = s => s[0].toUpperCase() + s.slice(1);
 const plural = (n, w) => `${n} ${n === 1 ? w : w + 's'}`;
 const diceText = d => `${d[0]}-${d[1]}`;
 
-// The AI acts here by itself: its roll or its play, at the end of a line or
-// while the game is being played on.
+// Whose decision a position is: the side to move, or after a double the other side, which answers it.
+const actor = node => node.phase === 'answer' ? 3 - node.pos.turn : node.pos.turn;
+
+// The AI acts here by itself: its roll (or its double), its play, or its
+// answer to a double, at the end of a line or while the game is being played on.
 function isAITurn(node = game.current) {
   const ai = aiSide();
-  return !!ai && (node.phase === 'roll' || node.phase === 'play') && node.pos.turn === ai && (live || !node.children.length);
+  return !!ai && (node.phase === 'roll' || node.phase === 'play' || node.phase === 'answer') && actor(node) === ai && (live || !node.children.length);
 }
 
 function flash(text, kind = '') {
@@ -181,15 +183,14 @@ function settle({ coach: withCoach = false } = {}) {
 
 // ------------------------------------------------------------------ game flow
 
-function newGame() {
+// g: a game made elsewhere (a position set up by a test), else a new one.
+function newGame(g = new Game({ cube: settings.cube })) {
   resetCoachHeight();
   cancelAI();
   coach.stop();
   clearCoachViews();
-  // The cube setting is kept, but until the cube task (Task 21) switches it on
-  // every game is played without it: there is no way yet to double or to answer.
-  game = new Game({ cube: false });
-  turn = null; turnNode = null; resumePaths = null; overShown = null; counted = false; live = true;
+  game = g;
+  turn = null; turnNode = null; resumePaths = null; overShown = null; live = true;
   flashMsg = null;
   afterChange();
 }
@@ -238,6 +239,9 @@ function canRoll(node = game.current) {
   return node.phase === 'opening' || (node.phase === 'roll' && humanActs(node.pos.turn));
 }
 const canDouble = (node = game.current) => !aiNode && game.canDouble(node) && humanActs(node.pos.turn);
+// A double is waiting for the player's answer (in study mode, either side's):
+// the take-or-pass dialog is up. Not while stepping through an earlier position.
+const mustAnswer = (node = game.current) => !aiNode && node.phase === 'answer' && humanActs(actor(node)) && (live || !node.children.length);
 const canDone = () => !aiNode && !!turn && turnNode === game.current && turn.complete;
 
 // Dice already rolled here are rolled again: taking back never gives new dice.
@@ -295,7 +299,7 @@ function done() {
   hush();
   flashMsg = null;
   // Playing on from a tried coach play keeps that line: no more "Back to my move".
-  for (let n = game.current, k = 0; n && k < 4; n = n.parent, k++) delete n.backTo;
+  keepLine(game.current);
   return commitPlay(turn.steps);
 }
 
@@ -377,23 +381,57 @@ function resign() {
   return true;
 }
 
-// The cube's three moves. Task 21 gives them buttons and teaches the AI to
-// use them; until then no game is made with the cube, so these act only in a
-// loaded game that has it.
+// The cube's three moves. Each acts once: a second press finds the game moved on.
+// The player's double: the other side answers (the AI by itself, see aiMove).
 function double() {
-  if (!canDouble() || !game.double()) return false;
+  if (!canDouble()) return false;
+  hush();
+  flashMsg = null;
+  keepLine(game.current);
+  return offer();
+}
+// The side to move doubles: the player's Double, or the AI's.
+function offer() {
+  const node = game.current, next = game.double();
+  if (!next) return false;
   live = true;
+  clearCoachViews();
+  playSound('dice');
+  const v = node.pos.cube.value;
+  announce(`${who(node.pos.turn)} doubled: the stake goes from ${v} to ${v * 2}.`);
   afterChange();
   return true;
 }
+// The player's answer to a double.
 function answer(take) {
-  const node = game.current;
-  if (aiNode || node.phase !== 'answer' || !humanActs(3 - node.pos.turn)) return false;
-  if (take) game.take(); else game.pass();
+  if (!mustAnswer()) return false;
+  hush();
+  flashMsg = null;
+  keepLine(game.current);
+  return answered(take);
+}
+// A double is taken or passed: by the player, or by the AI.
+function answered(take) {
+  const next = take ? game.take() : game.pass();
+  if (!next) return false;
   live = true;
+  clearCoachViews();
+  announce(take ? `${who(next.side)} took. The cube is on ${next.pos.cube.value}.` : `${who(next.side)} passed.`);
   afterChange();
   if (game.isOver()) gameOver();
   return true;
+}
+
+// The take-or-pass dialog: up for as long as a double waits for the player's
+// answer, whatever else is drawn (a reload opens it again from the saved game).
+function syncDoubleDlg() {
+  const dlg = $('#doubleDlg'), node = game.current;
+  if (!mustAnswer(node)) { if (dlg.open) dlg.close(); return; }
+  const c = node.pos.turn;
+  $('#doubleText').textContent = offerText(!settings.human ? SIDE_NAME[c] : 'The AI', node.pos.cube.value);
+  if (dlg.open) return;
+  dlg.showModal();
+  dlg.focus();   // not on Take: a Space meant for the dice must not answer
 }
 
 // ------------------------------------------------------------------ AI opponent
@@ -408,32 +446,68 @@ function cancelAI() {
 // A pause in the AI's turn. Cancelling drops it, and the turn never resumes.
 const aiWait = ms => new Promise(go => { aiTimer = later(() => { aiTimer = null; go(); }, ms); });
 
-// The AI's whole turn: its roll, its read of the position, and its checkers
+// The engine failed (Engine.onError has said so). Not afterChange: it would only try again.
+function aiStalled() { aiNode = null; syncTurn(); render(); idleCheck(); }
+
+// The AI's whole turn: its answer to a double; or its double, or its roll,
+// its read of the position, and its checkers
 // moved one at a time. Every pause and the search can be overtaken by a
 // take-back, a new game, a step through the game or a load: each one changes
 // aiToken, and whatever comes back for an older token is dropped.
 // force: play even when it isn't the AI's turn (the "AI move" button).
 async function aiMove(force = false) {
   let node = game.current;
-  if (aiNode || (node.phase !== 'roll' && node.phase !== 'play')) return;
-  if (!force && !isAITurn(node)) return;
-  const token = ++aiToken, lv = level(), side = node.pos.turn;
+  if (aiNode || (node.phase !== 'roll' && node.phase !== 'play' && node.phase !== 'answer')) return;
+  // Forced, it plays the side to move; a double is only ever answered by the AI's own side.
+  if (!isAITurn(node) && (!force || node.phase === 'answer')) return;
+  const token = ++aiToken, lv = level(), side = actor(node);
+  // The cube is the AI's to turn on its own turn only: not when it plays for the player, or in study mode.
+  const own = side === aiSide();
+  // Its cube decisions: the position before the roll, read at its level's plies.
+  const cubeRead = () => opponent.search(jobOf(node), { ...levelSearch(lv), cubeful: true, reportMs: 0 });
   aiNode = node;
   turn = null; turnNode = null;
   render();
+  if (node.phase === 'answer') {
+    await aiWait(PACE.aiRoll);
+    if (token !== aiToken) return;
+    // The double is read as its doubler saw it, before doubling (cube-flow.js aiTakes).
+    let takes = tookBefore(node);
+    if (takes === null) {
+      const read = await cubeRead();
+      if (token !== aiToken) return;
+      if (!read) { aiStalled(); return; }
+      if (read.fallback) coachFailed();
+      takes = aiTakes(read, lv, aiRand);
+    }
+    aiNode = null;
+    answered(takes);
+    return;
+  }
   if (node.phase === 'roll') {
     await aiWait(PACE.aiRoll);
     if (token !== aiToken) return;
+    if (own && game.canDouble(node)) {
+      // Here before (a take-back, and the same play again): it does what it did. A level that never doubles isn't asked.
+      let doubles = doubledBefore(node);
+      if (doubles === null && lv.doubles) {
+        const read = await cubeRead();
+        if (token !== aiToken) return;
+        if (!read) { aiStalled(); return; }
+        if (read.fallback) coachFailed();
+        doubles = aiDoubles(read, lv, aiRand);
+      }
+      if (doubles) { aiNode = null; offer(); return; }
+    }
     node = aiNode = game.roll(freshDice(node));
     live = true;
     playSound('dice');
     sayRoll(node);
     save(); coach.schedule(); render();
   }
-  const results = await opponent.search(jobOf(node), { ...levelSearch(lv), reportMs: 0 });
+  const results = await opponent.search(jobOf(node), { ...levelSearch(lv), cubeful: game.cubeOn, reportMs: 0 });
   if (token !== aiToken) return;
-  // The engine failed (Engine.onError has said so). Not afterChange: it would only try again.
-  if (!results) { aiNode = null; syncTurn(); render(); idleCheck(); return; }
+  if (!results) { aiStalled(); return; }
   if (results.fallback) coachFailed();
   let steps = pickLevelPlay(results, lv, node.pos, node.dice, aiRand);
   const legal = legalPlays(node.pos, node.dice);
@@ -700,11 +774,8 @@ function gameOver() {
   if (!r || overShown === node) return;
   overShown = node;
   // A game counts once, however it is taken back and finished again.
-  if (settings.human && !counted) {
-    counted = true;
-    score = addResult(score, r, settings.human);
-    saveScore(localStorage, score);
-  }
+  const added = scoreGame(game, node, score, settings.human);
+  if (added) { score = added; saveScore(localStorage, score); }
   announce(`Game over. ${resultText(r)} ${ladderSentence()}`.trim());
   playSound(settings.human && r.winner !== settings.human ? 'lose' : 'win');
   save(); render();
@@ -801,6 +872,7 @@ function render() {
   // The player's chance of winning goes up; in study mode, Light's.
   renderGraph($('#graph'), game.line(), game.current, goTo, graphMark, { side: settings.human || 1 });
   renderReview();
+  syncDoubleDlg();
 }
 
 // Which of the dice shown (two, or four for a double) the steps have used.
@@ -878,6 +950,7 @@ function renderBoard() {
   if (peek) {
     const n = peek.node, by = n.pos.turn;
     view.render({ pos: n.pos, bottom: settings.human || 1, numbers: sh.numbers, pips: sh.pips, dice: n.dice, used: [], diceSide: by,
+      cube: game.cubeOn ? { ...n.pos.cube, offered: false } : null,
       ghost: ghostsOf(by, peek.steps), last: arrowsOf(by, peek.steps) });
     return;
   }
@@ -889,7 +962,8 @@ function renderBoard() {
     const lucky = luckLabel(d.roll.luck);
     if (lucky) s.diceNote = lucky;
   }
-  if (game.cubeOn) s.cube = { ...node.pos.cube, offered: node.phase === 'answer' };
+  // A cube being offered shows what it would be turned to.
+  if (game.cubeOn) s.cube = node.phase === 'answer' ? { value: node.pos.cube.value * 2, owner: node.pos.cube.owner, offered: true } : { ...node.pos.cube, offered: false };
   if (anim && anim.node === node) s.animate = anim.animate;
   else if (turn && turnNode === node && !aiNode) {
     if (turn.selected !== null) s.selected = slotOf(side, turn.selected);
@@ -916,7 +990,7 @@ function renderPlayers() {
     el.querySelector('.pname').textContent = !settings.human ? SIDE_NAME[c] : c === settings.human ? 'You' : aiLabel();
     el.querySelector('.count').textContent = pos.pips(c);
     el.querySelector('.mob').textContent = `${pos.off(c)} off`;
-    el.classList.toggle('turn', !over && node.phase !== 'opening' && node.pos.turn === c);
+    el.classList.toggle('turn', !over && node.phase !== 'opening' && actor(node) === c);
     el.classList.toggle('thinking', !!aiNode && aiNode.pos.turn === c);
   }
   const sc = $('#score');
@@ -1133,7 +1207,7 @@ function renderScorePanel() {
   if (!r) { el.hidden = true; return; }
   el.hidden = false;
   setHTML(el, `<h2>Game over</h2><p class="big">${resultText(r)}${settings.human && r.winner === settings.human ? ' 🎉' : ''}</p>` +
-    (settings.human ? `<p class="muted">The score so far: You ${score.you} · AI ${score.ai}</p>` : '') +
+    (settings.human ? `<p class="muted">The score so far: You ${score.you} · AI ${score.ai}${isTried(game.line().at(-1)) ? '. A line you tried doesn\'t count' : ''}</p>` : '') +
     nextGameNote() + afterGameHtml() +
     '<div class="fb-actions"><button data-act="review">Review the game</button><button data-act="new" class="primary">New game</button></div>');
   el.onclick = e => {
@@ -1153,10 +1227,12 @@ function renderNav() {
   $('[data-nav=next]').disabled = $('[data-nav=last]').disabled = !node.children.length;
   const mine = !aiNode && !!turn && turnNode === node;
   $('#btnRoll').disabled = !canRoll(node);
+  $('#btnDouble').hidden = !game.cubeOn;
+  $('#btnDouble').disabled = !canDouble(node);
   $('#btnDone').disabled = !canDone();
   $('#btnUndoStep').disabled = !mine || turn.forced || !turn.steps.length;
   $('#btnUndo').disabled = !(mine && !turn.forced && turn.steps.length) && !takeBackTarget();
-  $('#btnAI').disabled = !!aiNode || (node.phase !== 'roll' && node.phase !== 'play');
+  $('#btnAI').disabled = !!aiNode || (node.phase !== 'roll' && node.phase !== 'play' && !(node.phase === 'answer' && actor(node) === aiSide()));
   $('#btnResign').disabled = game.isOver(node) || !settings.human || node.phase === 'opening';
   $('#btnHint').disabled = coachOff;
   $('#btnHint').classList.toggle('on', hintOn);
@@ -1200,7 +1276,7 @@ function renderStatus() {
     // Short, so the line never wraps further and moves the controls below it.
     const earlier = node.children.length ? 'Earlier position · ' : '';
     if (node.phase === 'opening') text = 'Roll to see who starts.';
-    else if (node.phase === 'roll') text = yours ? 'Your roll.' : `${name} to roll.`;
+    else if (node.phase === 'roll') text = canDouble(node) ? (yours ? 'Your roll. You may double first.' : `${name} to roll, or to double first.`) : yours ? 'Your roll.' : `${name} to roll.`;
     else if (node.phase === 'answer') text = `${who(c)} doubled. ${who(3 - c)} to take or pass.`;
     else if (!mine) text = `${name} to play ${diceText(node.dice)}.`;
     else if (turn.forced && !turn.steps.length) text = `${name} rolled ${diceText(node.dice)}: no legal move.`;
@@ -1219,11 +1295,13 @@ function renderStatus() {
 const pathOf = node => { const p = []; for (let n = node; n.parent; n = n.parent) p.unshift(n.parent.children.indexOf(n)); return p; };
 
 function save() {
+  // A position set up by a test has no start the game record could be read back from: it is not kept.
+  if (game.unsaved) return;
   let data;
   // A game that can't be written down is a defect, not a full disk: say so.
   try {
     const steps = turn && turnNode === game.current && !turn.forced ? turn.paths : [];
-    data = JSON.stringify({ settings, text: game.toText(), path: pathOf(game.current), steps, counted });
+    data = JSON.stringify({ settings, text: game.toText(), path: pathOf(game.current), steps, scored: !!game.root.scored });
   } catch (e) {
     console.warn('The game could not be saved', e);
     return;
@@ -1260,9 +1338,9 @@ function load() {
     let n = g.root;
     for (const i of Array.isArray(d.path) ? d.path : []) { if (!Number.isInteger(i) || !n.children[i]) break; n = n.children[i]; }
     g.goTo(n);
+    g.root.scored = !!(d.scored ?? d.counted);   // counted: the name in saves from before the cube
     game = g;
     resumePaths = Array.isArray(d.steps) ? d.steps : null;
-    counted = !!d.counted;
     overShown = game.isOver() ? game.current : null; // don't cheer again on reload
     live = false;
     return true;
@@ -1274,6 +1352,7 @@ function load() {
 }
 
 function exportGame() {
+  if (game.unsaved) { flash('This position was set up by hand and can\'t be saved as a game.'); return; }
   const name = c => !settings.human ? SIDE_NAME[c] : c === settings.human ? 'Human' : `${APP_NAME} ${level().name}`;
   const r = game.result(game.line().at(-1));
   const date = new Date().toISOString().slice(0, 10);
@@ -1295,7 +1374,7 @@ function importGame(text) {
     resetCoachHeight();
     game = g;
     settings.human = 0;
-    turn = null; turnNode = null; resumePaths = null; overShown = null; counted = true; live = false;
+    turn = null; turnNode = null; resumePaths = null; overShown = null; live = false;
     syncOptions();
     flash('Game loaded in study mode (you play both sides). Step through it with ◀ ▶ and watch the coach.');
     afterChange();
@@ -1407,6 +1486,13 @@ function setupControls() {
   };
 
   $('#btnRoll').onclick = () => roll();
+  $('#btnDouble').onclick = double;
+  $('#btnTake').onclick = () => answer(true);
+  $('#btnPass').onclick = () => answer(false);
+  // The offer can't be put away without an answer: Esc does nothing, and a
+  // dialog the browser closes all the same comes back.
+  $('#doubleDlg').addEventListener('cancel', e => e.preventDefault());
+  $('#doubleDlg').addEventListener('close', () => syncDoubleDlg());
   $('#btnDone').onclick = done;
   $('#btnUndoStep').onclick = undoStep;
   $('#btnUndo').onclick = takeBack;
@@ -1467,7 +1553,7 @@ initAnnouncer($('#announcer'));
 setupControls();
 setupDialog();
 score = loadScore(localStorage);
-if (!load()) game = new Game({ cube: false }); // no cube yet: see newGame
+if (!load()) game = new Game({ cube: settings.cube });
 setSoundEnabled(settings.sound);
 setSpeech(settings.speak);
 syncOptions();
@@ -1490,6 +1576,8 @@ window.gammon = {
       // The player's own turn in progress; the AI's checkers on their way are not in it.
       steps: turn && turnNode === node && turn.steps.length ? formatPlay(turn.steps) : '',
       canRoll: canRoll(node), canDouble: canDouble(node), canDone: canDone(),
+      // The cube (null without it), and whether the player has a double to take or pass.
+      cube: game.cubeOn ? { ...node.pos.cube } : null, mustAnswer: mustAnswer(node),
       aiThinking: !!aiNode,
       coachBusy: coach.busy, coachOff,
       // What the coach is showing on request: the hint, their idea, and the Try preview (kept on by a first tap: armed).
@@ -1504,6 +1592,23 @@ window.gammon = {
     aiRand = seed == null ? Math.random : rng(seed ^ 0x5bd1e995);
     syncOptions();
     newGame();
+  },
+  // For tests: a game that starts from a position, the side `turn` about to roll. pts1, pts2: each side's
+  // 25 counts in its own numbering (index 0 its 1-point, 24 the bar). cube: false (none), or { value, owner }.
+  // Such a game is not saved (the game record can only be read back from the usual start).
+  setPosition({ pts1, pts2, turn: side = 1, cube = true, human, level: lv, seed } = {}) {
+    if (human != null) settings.human = human;
+    if (lv != null) settings.level = lv;
+    diceRand = seed == null ? undefined : rng(seed);
+    aiRand = seed == null ? Math.random : rng(seed ^ 0x5bd1e995);
+    const g = new Game({ cube: cube !== false }), pos = new Position();
+    pos.pts[1].set(pts1); pos.pts[2].set(pts2);
+    pos.turn = side;
+    if (cube && typeof cube === 'object') pos.cube = { value: cube.value || 1, owner: cube.owner || 0 };
+    g.root.pos = pos; g.root.phase = 'roll';
+    g.unsaved = true;
+    syncOptions();
+    newGame(g);
   },
   roll,
   // "24/18 13/10": makes the play on the board and presses Done.

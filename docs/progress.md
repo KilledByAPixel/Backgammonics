@@ -339,3 +339,23 @@ where the time of the 2-ply rankings goes (evaluations counted; the parts of one
   - Shown grade: the inaccuracy 24/18 13/8 reads "Good move … a little better was 24/18 18/13." with no reason for a beginner, and "Inaccuracy … Leaves 36 shots; the better play leaves 22." for a strong player.
 - Not run in the browser: a coach worker that fails to load (covered in node by a fake engine that never answers).
 - Tests: 224 of 224 in the full suite (15 in `test/coachqueue.test.js`); `npm run build` passes.
+
+## Task 21: the doubling cube in play, and a running score
+- New games use the cube setting (`new Game({ cube: settings.cube })`); every engine read (the AI's plays and the coach's) is cubeful when the game has the cube. A loaded game keeps its own setting.
+- **Player:** a Double button beside Roll (hidden without the cube); "Roll for me" waits when the player may double. `double()`, `take()`, `pass()` each act once.
+- **Take-or-pass dialog** (`<dialog id="doubleDlg">`): "The AI doubles. The stake goes from 1 to 2. Passing loses 1 point." Esc does nothing, a dialog closed any other way comes back, and a reload opens it again from the saved game. Focus is on the dialog, not on Take, so a Space meant for the dice answers nothing. In study mode both sides' cube actions are the user's.
+- **AI:** before its roll one cubeful read at its level's plies and `levelDoubles`; its answer to the player's double from a read of the position before the double seen from the doubler, and `levelTakes`. Levels 1 and 2 never double and are not read for it. A position it has been through before (a take-back, and the same play again) gets the cube action it made then, as it gets the same dice. "AI move" pressed for the player's side, or in study mode, never turns the cube.
+- **Score:** counted once per game by a mark on the game's root (`scored`, saved with the autosave; `counted` in older saves is read too). A finish on a line that is only being tried (Try it instead, until the player plays on) does not count. Resigning costs the cube's value.
+- `src/cube-flow.js` holds the parts with no DOM (the AI's cube decision from a read, what was done at a node before, the offer's words, score-once), with `test/cubeflow.test.js`.
+- The offered cube is drawn with the value it would be turned to.
+- Test hook `gammon.setPosition({ pts1, pts2, turn, cube, human, level, seed })`: a game whose root is that position with `turn` about to roll. The game record cannot write a start other than the usual one, so such a game is not saved (no autosave, and Save game says so); the save format is unchanged. `gammon.state()` gains `cube` and `mustAnswer`.
+- Browser checks at `?fast`:
+  1. **Pass.** `newGame({ human: 1, level: 7, cube: true, seed: 5 })`: the AI opens 6-5, the player is in `'roll'` with `canDouble` (no automatic roll); `double()` → the AI took, cube 2 owner 2, play goes on (2-2 rolled for the player, who may no longer double). A position with the player far ahead (set by `setPosition`): `double()` → `result.how === 'pass'`, the score went up by 1 for You.
+  2. **Pass.** `double(); double();` → true, false; one double node in the tree.
+  3. **Pass.** By `setPosition` (the AI far ahead in a race, to roll, level 8): the dialog opens with the line above; a `cancel` event leaves it open and `dlg.close()` brings it back; `roll()`, `done()` and a board click do nothing; `take(); take(); pass()` → true, false, false, cube 2 owner 1. Take back → the dialog again; `pass()` → `You 0 · AI 1`.
+  4. **Pass.** Take back from the passed game and pass again: still `AI 1`; take instead and resign (2 points): still `AI 1`. A game from the start resigned at cube 2 → `AI +2`; reload → same score, `root.scored` true; take back, resign again → same score.
+  5. **Pass.** Reset score → `You 0 · AI 0`, still so after a reload.
+  6. **Pass.** `cube: false`, a whole game (seed 21, level 1): the Double button hidden and no cube drawn at every stop, `canDouble` never true, no cube nodes; the game scored 2 (a gammon).
+  7. **Pass.** Levels 1 and 2 (`level: 0`, `1`), whole seeded games with the cube: 113 and 76 positions in which the AI could have doubled, no double node.
+  - Also: the dialog reopens after a reload (a save ending in the AI's `Double`), focus on the dialog; study mode: Double enabled for Dark, the dialog reads "Dark doubles. …", Take pressed twice takes once. No console errors.
+- Tests: 230 of 230 in the full suite (6 new in `test/cubeflow.test.js`); `npm run build` passes.

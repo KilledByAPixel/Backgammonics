@@ -1,0 +1,87 @@
+// The cube on the page without the page (src/cube-flow.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { aiDoubles, aiTakes, doubledBefore, tookBefore, offerText, isTried, keepLine, scoreGame } from '../src/cube-flow.js';
+import { Game } from '../src/game.js';
+import { LEVELS } from '../src/levels.js';
+import { legalPlays } from '../src/board.js';
+
+const read = (nd, dt, mayDouble = true) => ({ kind: 'preroll', cube: { nd, dt, dp: 1, mayDouble } });
+const DRAGON = LEVELS[7], PEBBLE = LEVELS[0];
+const never = () => { throw new Error('a level without noise asks for no random number'); };
+
+// A game with the opening roll played and side 2 about to roll.
+function opened(cube = true) {
+  const game = new Game({ cube });
+  const roll = game.roll([3, 1]);
+  game.play(legalPlays(roll.pos, roll.dice)[0].steps);
+  return game;
+}
+
+test('the AI doubles from its read, by its level', () => {
+  assert.equal(aiDoubles(read(0.7, 0.92), DRAGON, never), true);
+  assert.equal(aiDoubles(read(0.3, 0.1), DRAGON, never), false, 'too early');
+  assert.equal(aiDoubles(read(1.25, 1.6), DRAGON, never), false, 'too good');
+  assert.equal(aiDoubles(read(0.7, 0.92, false), DRAGON, never), false, 'the cube is not its to turn');
+  assert.equal(aiDoubles(read(0.7, 0.92), PEBBLE, never), false, 'the lowest levels never double');
+  assert.equal(aiDoubles(null, DRAGON, never), false);
+  assert.equal(aiDoubles({ kind: 'preroll', cube: null }, DRAGON, never), false);
+});
+
+test('the AI answers a double from the doubler\'s read', () => {
+  assert.equal(aiTakes(read(0.7, 0.92), DRAGON, never), true);
+  assert.equal(aiTakes(read(0.9, 1.3), DRAGON, never), false);
+  assert.equal(aiTakes(null, DRAGON, never), true, 'no read: it plays on');
+  // Pebble takes too much (bias 0.3): with noise of nothing (the cosine of a quarter turn), 1.2 is still a take.
+  assert.equal(aiTakes(read(0.9, 1.2), PEBBLE, () => 0.25), true);
+  assert.equal(aiTakes(read(0.9, 1.4), PEBBLE, () => 0.25), false);
+});
+
+test('what was done here before is done again', () => {
+  const game = opened(), before = game.current;
+  assert.equal(doubledBefore(before), null);
+  const dbl = game.double();
+  assert.equal(doubledBefore(before), true);
+  assert.equal(tookBefore(dbl), null);
+  game.take();
+  assert.equal(tookBefore(dbl), true);
+  game.goTo(dbl);
+  game.pass();
+  assert.equal(tookBefore(dbl), false, 'the branch last gone down');
+  game.goTo(before);
+  game.roll([6, 5]);
+  assert.equal(doubledBefore(before), false);
+});
+
+test('the offer in words', () => {
+  assert.equal(offerText('The AI', 1), 'The AI doubles. The stake goes from 1 to 2. Passing loses 1 point.');
+  assert.equal(offerText('Light', 4), 'Light doubles. The stake goes from 4 to 8. Passing loses 4 points.');
+});
+
+test('a game is scored once', () => {
+  const game = opened();
+  assert.equal(scoreGame(game, game.current, { you: 0, ai: 0 }, 1), null, 'not finished');
+  game.double();
+  const over = game.pass();                        // side 1 passes side 2's double
+  assert.equal(scoreGame(game, over, { you: 3, ai: 0 }, 0), null, 'a study game');
+  assert.deepEqual(scoreGame(game, over, { you: 3, ai: 0 }, 1), { you: 3, ai: 1 });
+  assert.equal(game.root.scored, true);
+  assert.equal(scoreGame(game, over, { you: 3, ai: 1 }, 1), null, 'the same end again');
+  game.goTo(over.parent);
+  game.take();
+  const resigned = game.resign(2);
+  assert.equal(game.result(resigned).points, 2, 'resigning costs the cube');
+  assert.equal(scoreGame(game, resigned, { you: 3, ai: 1 }, 1), null, 'taken back and finished another way');
+});
+
+test('a line only being tried does not count', () => {
+  const game = opened(), dbl = game.double();
+  const over = game.pass();
+  over.backTo = { node: dbl };
+  assert.equal(isTried(over), true);
+  assert.equal(scoreGame(game, over, { you: 0, ai: 0 }, 1), null);
+  assert.equal(game.root.scored, undefined);
+  keepLine(over);
+  assert.equal(isTried(over), false);
+  assert.deepEqual(scoreGame(game, over, { you: 0, ai: 0 }, 1), { you: 0, ai: 1 });
+});
