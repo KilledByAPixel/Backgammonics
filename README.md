@@ -47,8 +47,8 @@ The rules and a short guide to strategy are in the game itself.
 
 Every level uses GNU Backgammon's network, with the weights converted from
 GNU Backgammon. Its evaluation was checked against GNU Backgammon 1.08.003 on
-300 reference positions. The outputs agree to about 1 part in 10,000, which is
-the limit of GNU Backgammon's own arithmetic. The play it reads deepest agrees
+300 reference positions. The largest difference in any output was 0.00008 on
+contact and crashed positions and 0.00018 on race positions. The play it reads deepest agrees
 with GNU Backgammon's in 299 of 300 positions, and cube decisions agree in 600
 of 600 reference cases.
 
@@ -66,17 +66,17 @@ The levels were played against each other without the cube, 400 games per pair
 | Dragon over Mountain | 56% (36 games) |
 
 The top of the ladder is not settled by these numbers. Mountain, Dragon and
-Phoenix all play the move they judge best and differ only in how far they read
-ahead, and games at that depth are slow to play out: 36 games cannot tell 56%
+Phoenix all play the move they judge best: Mountain reads one ply ahead, Dragon
+and Phoenix two, and Phoenix considers more candidate plays. Games at that
+depth are slow to play out: 36 games cannot tell 56%
 from an even match, and Phoenix against Dragon has not been measured at all.
 To measure a pair over more games (level numbers count from 0, so 7 is Dragon
 and 8 is Phoenix; a few hundred games at this depth take hours):
 
     node tools/levels.js 7 8 200
 
-The dice make the steps smaller than in Go or Reversi. A weaker player wins a
-fair share of single games, and a clear step up in play still loses often.
-Over many games the better level comes out ahead.
+As the table shows, the weaker level of each pair still wins a fair share of
+single games: about three in ten on the lower steps.
 
 ## Not in this version
 

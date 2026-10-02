@@ -9,7 +9,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 ## Commands
 
     node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
-    npm test                           = node --test test/*.test.js  (277 tests, about 75 s; a bare directory is rejected by Node 22)
+    npm test                           = node --test test/*.test.js  (301 tests, about 85 s; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
     npm run build                      dist/: classic scripts, stamped files, backgammon.zip
@@ -65,7 +65,7 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `bearoff2.js` | exact two-sided bearoff (six checkers a side or fewer), solved on demand |
 | `search.js` | n-ply look-ahead, cubeless and cubeful, move filters, cache |
 | `cube.js` | Janowski's formula, cube efficiency, the cube verdict |
-| `engine.js` | `Engine.analyze(job, opts)` (a generator) and `run`; ranked plays for a roll, or the read before a roll with the cube decision |
+| `engine.js` | `Engine.analyze(job, opts)` (a generator) and `run`; ranked plays for a roll, or the read before a roll with the cube decision; `opts.keys` (gnubg's keyMove) names plays that must be read as deep as the best |
 | `fallback.js` | `PipEngine`, the stand-in when the data cannot be loaded |
 
 `tools/`:
@@ -133,6 +133,9 @@ The preview pane pauses animation and times out screenshots while hidden. So:
 - `?noweights` gives the page without its data (coach off, pip-count AI).
 - Finish with `read_console_messages`: it should be empty.
 - Storage keys: `backgammon.v1` (game, path, settings), `backgammon.score.v1`.
+  The page reaches storage only through `storage` in `app.js`
+  (`session.js` `safeStorage`): the bare `localStorage` throws where site
+  data is blocked.
 
 ## Fixtures from GNU Backgammon
 
@@ -156,9 +159,9 @@ Settings that must hold, all applied and self-checked by the tool:
 - the evaluation cache flushed before every call, and `new game` + `set board`
   + `set dice` before every hint (gnubg caches the hint for the same dice).
 
-Tolerances in the tests are tied to gnubg's own arithmetic noise (about 1e-4
-in its fast-math build); `docs/progress.md` Tasks 7 to 10 say why each is what
-it is. Do not loosen one without reading that.
+Tolerances in the tests follow the differences measured against the installed
+gnubg (about 1e-4 at 0-ply); `docs/progress.md` Tasks 7 to 10 say why each is
+what it is. Do not loosen one without reading that.
 
 ## Conventions
 
@@ -175,6 +178,20 @@ it is. Do not loosen one without reading that.
 - **Equities** are for the side to move, at a cube of 1. A play's `out` is the
   mover's view after the play (`out[0]` is the mover's win chance). After-game
   totals are the exception: they are in points (weighted by the cube).
+- **A play is graded only from a read that has it at the top ply.** The
+  engine's filters read only the likeliest plays of a roll to the full depth
+  (each play carries `plies`); a 0-ply equity beside a 2-ply best can be
+  several grades out either way. So `Engine.analyze(job, { keys })` takes the
+  position keys of the plays made and reads them as deep as the best play
+  whatever the filters say (without `keys` nothing changes; the result echoes
+  them). `coach-queue.js` passes a roll's plays as keys, and reads the roll
+  again (`node.reread`) when a play was made after the first read and left at
+  a lower ply; `gradePlay` returns null while `needsKey(read, key)` holds.
+  A read that was asked for a play and still has it shallow (out of time, or
+  the second read failed) is final: the grade carries `shallow: true`.
+  `grade.played.plies` and `grade.best.plies` say what each was read at.
+  Anything new that compares plays of one roll (hints do) must compare plays
+  of the same `plies`.
 - **Luck** is always measured at 0-ply, whatever the coach depth.
 - **Grades**, by equity lost: 0 best, up to 0.02 good, up to 0.05 inaccuracy,
   up to 0.10 mistake, above that blunder; a loss of 0.10 or more in win chance

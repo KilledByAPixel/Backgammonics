@@ -7,7 +7,7 @@ Written 2026-10-02 at the end of the unattended build. Everything is on branch
 
     cd C:\dev\claude\backgammon
     node serve.js 8135        (launch name "gammon"), then http://localhost:8135/
-    npm test                  277 tests, about 75 seconds
+    npm test                  301 tests, about 85 seconds
     npm run build             writes dist/ (classic scripts, stamped files, a zip)
 
 A five-minute tour:
@@ -61,9 +61,10 @@ openings, online play, rollouts, other programs' file formats, a trailer hook.
 crashed, 55 race, 45 bearoff; all in the test suite as fixtures):
 
 - 0-ply outputs: worst difference contact 6.1e-5, crashed 8.0e-5, race 1.8e-4,
-  bearoff (one-sided database) 3.9e-7. The installed gnubg is a fast-math AVX
-  build with about 1e-4 of noise of its own; with its arithmetic imitated the
-  port matches to about 1e-6.
+  bearoff (one-sided database) 3.9e-7. The implementer of the evaluation task
+  found that the installed gnubg build uses an approximate reciprocal in its
+  sigmoid, and measured that with that reciprocal imitated the port matched
+  it to about 1e-6. The port as shipped divides exactly (ruling 4).
 - 2-ply: the plays our filter reads deeper are gnubg's in 300 of 300; the best
   play is gnubg's in 299 of 300 (the other within 0.000004); play equities
   worst 1.75e-3.
@@ -104,7 +105,13 @@ games cannot be told from an even match.
 failure. The cube never went past 4 in those games, so the stop at 64 is
 covered by unit tests only.
 
-**Tests:** 277 pass (`npm test`). The built page (`dist`, served locally) plays
+**Coach grades:** a play is graded only from a read that has it as deep as the
+best play (see Final review). On the first 50 reference positions, 80 plays
+the engine's shortlist left out lie within 0.25 of the best; graded the old way
+5 of them had the wrong grade (3 by two steps or more); now none, and each is
+read at 2-ply beside a best play at 2-ply.
+
+**Tests:** 301 pass (`npm test`, about 85 seconds). The built page (`dist`, served locally) plays
 a seeded game to the end and a cube game through the first double with an
 empty console; so does the dev page. At 375 x 812 the page does not scroll
 sideways.
@@ -221,6 +228,33 @@ area, with what it costs if it was wrong.
     cube play with cube coaching. Cost: a defect in the first of a pair was
     found one review later than it might have been.
 
+**After the reviews** (rulings made once these notes were first written)
+
+29. *The README states the agreement with GNU Backgammon as measured numbers
+    only* (largest difference in any output 0.00008 on contact and crashed
+    positions, 0.00018 on race positions), with no claim about why. Cost if
+    wrong: none.
+30. *The README says of the ladder only what its table shows*: the weaker
+    level still wins a fair share of single games. The comparison with Go and
+    Reversi went. Cost if wrong: none.
+31. *A cube in the middle keeps showing 64*, as real cubes do; the Learn text,
+    the cube's accessible name and its tooltip say the game is worth 1 until
+    someone doubles. Cost if wrong: a beginner misreads the stake; one line in
+    `src/view.js` (`drawCube`) prints 1 instead.
+32. *Tests of the page itself (`src/app.js`) are not in the suite yet.* They
+    are the first thing to do before splitting `app.js` (gap 13). Cost if
+    wrong: a regression in the page's flow, such as cancelling the AI on a
+    take-back, would pass the suite.
+33. *Lines tried with "Try it instead" are not saved as tried across a
+    reload* (gap 14). Cost: a rare confusing panel.
+34. *Of the three plays the whole-branch review named as mis-graded, the third
+    is pinned as Best move, not Inaccuracy.* It is the best play of its roll at
+    0-ply by more than 0.16, so (as in GNU Backgammon) nothing is read deeper;
+    the review had set its 0-ply equity against its own 2-ply equity. With
+    every play of that roll read at 2-ply it is still the best by 0.2. Made by
+    the implementer of the fix; `test/search.test.js` holds the measurement.
+    Cost if wrong: one expected grade in one test.
+
 ## 5. Known gaps and parked items
 
 Most important first.
@@ -290,6 +324,23 @@ Most important first.
       plays Sprout against River, cubeless.
     The controller's ledger had the full list per task; it is not in the repo.
     `docs/progress.md` has each task's own notes and deviations.
+13. **Nothing in the test suite exercises `src/app.js`.** Take-back during
+    the AI's work, a double pressed twice and clicks during the AI's animation
+    were checked by hand through the `window.gammon` hooks. Add a scripted
+    page test before splitting `app.js` (ruling 32).
+14. **After a reload, a line finished under "Try it instead" reads as a normal
+    finished game and stays unscored** (ruling 33).
+15. **After a take-back from a finished, already-counted game, the panel can
+    show a new result beside the old score.** A game counts once.
+16. **A play outside the engine's shortlist costs the coach a second read of
+    its roll** when the roll was read before the play was made (see Final
+    review). The second read goes to the same worker when it is free, whose
+    cache makes it short; on another worker it is a full read (the median was
+    0.6 s). Its grade shows "grading…" until then. Not measured over a
+    session.
+17. **The first dot of the graph is the coach's read of the opening position
+    with Light taken to be on roll** (a little over 50%). The win bar and the
+    stake line are neutral there; the graph was left as it is.
 
 ## 6. What could not be verified without a person
 
@@ -313,9 +364,62 @@ Most important first.
 4. Run the top ladder steps overnight and decide whether Phoenix earns its
    place or the top needs a different lever (for example 3-ply for Phoenix).
 5. Use the exact table for cubeless small bearoffs (gap 9).
-6. Split `src/app.js` before the next feature.
+6. Add a scripted test of the page (gap 13), then split `src/app.js` before
+   the next feature.
 7. Choose the name, make the icon and share image, then set up publishing.
 
 ## Final review
 
-Filled in by the controller after the whole-branch review.
+A review of the whole branch followed the 25 tasks. Its verdict: **ready with
+fixes**. The fixes were made in one pass (`docs/progress.md`, "Final fix
+wave").
+
+**The one substantive finding.** Plays outside the engine's shortlist were
+graded from a shallow read against a deep-read best play. At Normal and Deep
+depth the engine reads only the likeliest plays of a roll two plies deep (up
+to 8, or 16 at Deep, within 0.16 of the best); any other play the player chose
+kept its 0-ply number and was set beside the 2-ply best. That mislabelled
+some of those plays, a few by two grades or more: a play that was in truth
+the best was shown as a Blunder. The review measured 9 of 86 such plays
+(about one in ten) on the first 50 reference positions. Of those 9, 3 were a
+roll's own best play set against itself and 1 was measured against a best
+play that was itself at 0-ply, neither of which is this defect; with the play
+and the best both at 2-ply, 5 of 80 plays were mislabelled (about one in
+sixteen), 3 of them by two grades or more. Fixed by always reading the played move
+at full depth, as GNU Backgammon does: `Engine.analyze` takes the played
+plays as `opts.keys` and carries them to the top ply; the coach reads a roll
+again when its play was made after the first read and left out of it;
+`gradePlay` refuses to grade a play that is not as deep as the best. Hints
+list only plays read as deep as the best, for the same reason. Two of the
+review's three example positions are pinned in `test/search.test.js` to their
+2-ply grades (Best move, and Inaccuracy at 0.036); the third turned out to be
+the best play of its roll and is pinned as that (ruling 34).
+
+**Three smaller fixes.**
+
+- README claims: the agreement with GNU Backgammon is given as measured
+  numbers, the ladder paragraph says what the table shows, and the top three
+  levels are described as they are (rulings 29 and 30).
+- A game with no roll yet was saved as a header alone, which could not be read
+  back: a reload before the first roll (study mode, or "Roll for me" off)
+  said "Your saved game could not be read". It now reads as a fresh game.
+- With site data blocked, reading the browser's storage throws, and the page
+  stopped as an empty board. Everything the page keeps now goes through one
+  accessor that falls back to memory.
+
+Also: the cube says what it is worth (accessible name and tooltip); the
+take-or-pass window gives the one-in-four rule of thumb; the win bar and stake
+line are neutral before the opening roll; the after-game panel is cleared by a
+new game; the Learn text on the race, the cube and the keys matches what the
+page does; the soak counts borne-off checkers from the plays.
+
+**Deliberately left:** page-level tests of `src/app.js` (gap 13), tried lines
+across a reload (gap 14), the second result beside an already-counted score
+(gap 15), the cost of the second read (gap 16), and everything else in
+section 5.
+
+**Final numbers:** 301 tests pass, in about 85 seconds; `npm run build` and
+the build test pass. In the browser: the review's first example now grades
+Inaccuracy (0.036) and its second Best move, each with the play and the best
+play at 2-ply; a seeded game of 49 plays had 38 graded, 11 forced, none
+waiting and none graded across depths; console empty.
