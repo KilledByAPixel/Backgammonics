@@ -56,7 +56,7 @@ test('the points whose checkers can move now, with the dice still to play', () =
   assert.deepEqual(new Turn(setup({ bar: 1, 6: 14 }, { 4: 2, 3: 2 }), [4, 3]).movablePoints(), []);
 });
 
-test('a roll with one legal play is filled in and waits for Done', () => {
+test('a roll with one legal play is filled in and complete: the page makes it by itself', () => {
   const p = setup({ 24: 1, 1: 14 }, { 7: 2 });
   const t = new Turn(p, [6, 5]);
   assert.equal(t.forced, true, 'the only legal play is filled in');
@@ -136,7 +136,31 @@ test('no legal play, several turns running: each turn is an empty forced play, a
   assert.deepEqual([back.kind, back.dice, back.pos.turn], ['roll', [2, 5], 1], 'side 1\'s last roll with a choice');
 });
 
-test('Done pressed twice makes one play', () => {
+test('a turn is complete exactly when its steps make a legal play, and a put-back checker makes it unfinished again', () => {
+  // The page ends the turn by itself when `complete` turns true, and calls that off when it turns false.
+  const g = new Game({ cube: false });
+  g.roll([3, 1]);
+  const t = new Turn(g.current.pos, g.current.dice);
+  assert.equal(t.complete, false);
+  t.click(7); t.click(4);
+  assert.equal(t.complete, false, 'one die left');
+  t.click(5); t.click(4);
+  assert.equal(t.complete, true);
+  assert.deepEqual(t.movablePoints(), []);
+  t.undo();
+  assert.equal(t.complete, false, 'the last checker put back');
+  assert.equal(g.play(t.steps), null, 'an unfinished turn is not a play');
+  assert.equal(g.current.kind, 'roll');
+  t.click(23); t.click(22);
+  assert.equal(t.complete, true);
+  assert.equal(formatPlay(g.play(t.steps).steps), '24/23 8/5');
+  // Only part of a roll can be played: complete after that part.
+  const part = new Turn(setup({ 13: 1, 6: 2, 1: 12 }, { 12: 2, 7: 2, 2: 2, 1: 2 }, 1), [6, 5]);
+  if (!part.forced) { for (const i of part.movablePoints()) { part.click(i); const to = part.targets()[0]; if (to !== undefined) part.click(to); if (part.complete) break; } }
+  assert.equal(part.complete, true);
+});
+
+test('a finished play is made once', () => {
   const g = new Game({ cube: false });
   g.roll([3, 1]);
   const t = new Turn(g.current.pos, g.current.dice);

@@ -67,7 +67,8 @@ const DEFAULTS = {
 };
 
 // How long things take, in ms; all 0 with ?fast in the address (for tests).
-const PACE = { roll: 400, pass: 1200, aiRoll: 450, aiStep: 420 };
+// done: between the player's last checker and the play being made by itself; only: the same for a roll with one legal play.
+const PACE = { roll: 400, pass: 1200, aiRoll: 450, aiStep: 420, done: 350, only: 900 };
 // The dice in the air: how long, and how often the faces change (skipped with ?fast and with reduced motion).
 const ROLL = { ms: 500, tick: 60 };
 let fast = new URLSearchParams(location.search).has('fast');
@@ -83,7 +84,7 @@ let flashMsg = null, flashTimer = 0;
 let aiNode = null, aiToken = 0;     // the node the AI is acting on, from its roll to its last checker
 let aiTimer = null;          // the pause the AI is in
 let anim = null;             // { node, steps, animate }: the AI's play as far as it has been shown
-let flowTimer = null;        // the roll or pass that happens by itself
+let flowTimer = null;        // the roll, the pass or the finished play that happens by itself
 let rolling = null;          // the dice in the air: { side, faces, tick, end } (rollEffect); the roll is not on the record yet
 let picked = [0, 0];         // study mode: the dice chosen by hand so far
 let coachOff = false;        // the engine's data didn't load: it plays by pip count, and the coach says nothing
@@ -114,7 +115,7 @@ Engine.onError = (name, msg) => {
 };
 // Every worker reports the same failed download: say it once.
 Engine.onWarning = () => coachFailed();
-const view = new BoardView($('#board'), { onPoint, onCursor, onActivate: activate, onDice });
+const view = new BoardView($('#board'), { onPoint, onCursor, onDice });
 
 // ------------------------------------------------------------------ helpers
 
@@ -237,7 +238,9 @@ function syncTurn() {
 }
 
 // What happens next by itself: the AI's turn, the player's roll when there is
-// nothing to decide before it, or the pass when a roll can't be played.
+// nothing to decide before it, the pass when a roll can't be played, or the
+// play when the turn on the board is complete (a roll with one legal play, or
+// a finished turn found on the board after a reload).
 function proceed() {
   drop(flowTimer); flowTimer = null;
   const node = game.current;
@@ -249,16 +252,26 @@ function proceed() {
     flowTimer = later(() => { flowTimer = null; if (game.current === node) roll(undefined, undefined, true); }, PACE.roll);
   } else if (turn && turnNode === node && turn.forced && !turn.steps.length) {
     flowTimer = later(() => { flowTimer = null; if (game.current === node && turnNode === node) commitPlay([]); }, PACE.pass);
-  }
+  } else if (turn && turnNode === node && turn.complete) endTurnSoon(node);
   sayPrompt(node);
 }
 
-// What to do now, said once when it is the player's turn: a roll to make, or a single play to confirm.
+// The turn on the board is complete: after a pause, so the last checker is
+// seen landing (longer for a play nobody chose), it is made by itself. There
+// is no Done: Undo move during the pause calls it off, Take back afterwards
+// returns to the roll. On the tracked timer: settle() waits for it.
+function endTurnSoon(node) {
+  drop(flowTimer);
+  flowTimer = later(() => { flowTimer = null; if (game.current === node && turnNode === node) done(true); }, turn.forced ? PACE.only : PACE.done);
+}
+// The turn is no longer complete (a checker put back): the play is not made.
+function holdTurn() { drop(flowTimer); flowTimer = null; }
+
+// What to do now, said once when it is the player's turn: a roll to make.
 function sayPrompt(node) {
   if (prompted === node || flowTimer || aiNode || game.isOver(node) || !humanActs(node.pos.turn)) return;
   let text = '';
   if (canRoll(node)) text = `${name(node.pos.turn)}${node.phase === 'opening' ? ': roll the opening dice' : ' to roll'}. Press Space to roll${canDouble(node) ? ', or D to double' : ''}.`;
-  else if (turn && turnNode === node && turn.forced && turn.steps.length) text = `Only one legal play: ${stepWords(turn.steps)}. Press Enter to make it.`;
   if (!text) return;
   prompted = node;
   announce(text);
@@ -370,10 +383,11 @@ function rolled(node, dice) {
   return true;
 }
 
-// Ends a turn with the play made: the player's Done, the AI's last checker, or a pass.
+// Ends a turn with the play made: the player's finished turn, the AI's last checker, or a pass.
 // mine: the player chose it. Playing on from a tried line keeps that line: no
 // more "Back to my move" (on the node reached: a play tried before is the same node).
-function commitPlay(steps, mine = false) {
+// only: the roll had one legal play, made for the player: said as that.
+function commitPlay(steps, mine = false, only = false) {
   const node = game.current;
   const next = game.play(steps);
   if (!next) return false;
@@ -382,18 +396,20 @@ function commitPlay(steps, mine = false) {
   clearCoachViews();
   // The same play again after Try again: its grade is said again.
   if (next.grade) next.announced = false;
-  announce(playPhrase(name(node.pos.turn), steps, node.dice));
+  announce(only ? `Only one play: ${stepWords(steps)}.` : playPhrase(name(node.pos.turn), steps, node.dice));
   afterChange();
   announceGrade(next);
   if (game.isOver()) gameOver();
   return true;
 }
 
-function done() {
+// The complete turn on the board is made. The page calls it by itself
+// (auto: what is being said goes on), and it is a hook for tests.
+function done(auto = false) {
   if (!canDone()) return false;
-  hush();
+  if (!auto) hush();
   flashMsg = null;
-  return commitPlay(turn.steps, true);
+  return commitPlay(turn.steps, true, turn.forced);
 }
 
 // A click on the board: picks a checker up, puts it down, or moves it.
@@ -413,7 +429,8 @@ function onPoint(slot) {
     hush();
     checkerSound(turn.steps.slice(before).some(s => s.hit));
     save();
-    announce(`Moved ${stepWords(turn.steps.slice(before))}.${turn.complete ? ' All dice played. Press Enter to finish your turn.' : ''}`);
+    // The last checker ends the turn: the play is said whole when it is made, a moment later.
+    if (turn.complete) endTurnSoon(node); else announce(`Moved ${stepWords(turn.steps.slice(before))}.`);
   } else if (r === 'selected') {
     announce(pickupPhrase(turn.targets()));
   } else if (r === 'cleared') announce('Put down.');
@@ -431,18 +448,13 @@ function onCursor(slot) {
   announce(pointReadout(pos, settings.human || pos.turn, slot, mine, { whose: owns }), { cursor: true });
 }
 
-// Enter on the board: Done when the turn is complete and no checker is picked up, else a click.
-function activate(slot) {
-  if (!armed && !swallowClick && canDone() && turn.selected === null) { if (done()) focusBoard(); return; }
-  onPoint(slot);
-}
-
 // Keyboard users keep their place: the board takes focus back when a button they pressed is done with.
 const focusBoard = () => { if (lastPointer === '') view.focusBoard(); };
 
 function undoStep() {
   if (aiNode || !turn || turnNode !== game.current || turn.forced || !turn.steps.length) return false;
   turn.undo();
+  holdTurn();
   playSound('undo');
   save(); render();
   announce('Checker put back.');
@@ -461,6 +473,7 @@ function takeBack() {
   // In the middle of your own turn: first the checkers moved so far go back (same dice).
   if (!aiNode && turn && turnNode === game.current && !turn.forced && turn.steps.length) {
     while (turn.steps.length) turn.undo();
+    holdTurn();
     playSound('undo');
     save(); render();
     announce('All checkers put back.');
@@ -1298,7 +1311,7 @@ function renderPlayers() {
 
 function openingTip() {
   if (!settings.human) return 'Study mode: you play both sides, and you can set the dice by hand. Step through the game with ◀ ▶.';
-  return `You play the ${SIDE_NAME[settings.human].toLowerCase()} checkers, towards the bottom right. Click the dice to roll. The checkers that can move are ringed: click one to pick it up, then a ringed point to put it down. Press <b>Done</b> (<kbd>Enter</kbd>) to finish your turn, <kbd>Backspace</kbd> to put a checker back, and <kbd>U</kbd> to take a whole turn back.`;
+  return `You play the ${SIDE_NAME[settings.human].toLowerCase()} checkers, towards the bottom right. Click the dice to roll. The checkers that can move are ringed: click one to pick it up, then a ringed point to put it down. Your turn ends by itself when the dice are played. <kbd>Backspace</kbd> puts a checker back, and <b>Take back</b> (<kbd>U</kbd>) returns to your roll if you want to play it differently.`;
 }
 
 // "Expected result: You +0.42 of 1": the average result from here, in points.
@@ -1557,7 +1570,6 @@ function renderNav() {
   $('#btnRoll').disabled = !canRoll(node);
   $('#btnDouble').hidden = !game.cubeOn;
   $('#btnDouble').disabled = !canDouble(node);
-  $('#btnDone').disabled = !canDone();
   $('#btnUndoStep').disabled = !mine || turn.forced || !turn.steps.length;
   $('#btnUndo').disabled = !(mine && !turn.forced && turn.steps.length) && !takeBackTarget();
   // A double is the AI's to answer once: not again when it has (stepping back onto it).
@@ -1591,6 +1603,13 @@ function renderNav() {
   };
 }
 
+// For the first few turns of a game: the player's play was just made by itself, and Take back is how to change it.
+function takeBackHint() {
+  if (!live || game.isOver()) return '';
+  const p = recentPlays().filter(n => humanActs(n.side) && n.steps.length).at(-1);
+  return p && turnOf(p) <= 6 && takeBackTarget() ? ' Take back (U) if you want to play your move differently.' : '';
+}
+
 function renderStatus() {
   const el = $('#message');
   let text = '', kind = '';
@@ -1599,7 +1618,7 @@ function renderStatus() {
   const yours = !!settings.human && c === settings.human;
   if (peek) text = `Coach's choice: ${peek.text}.`;
   else if (flashMsg) { text = flashMsg.text; kind = flashMsg.kind; }
-  else if (aiNode) text = aiNode.pos.turn === settings.human || !settings.human ? 'The AI is choosing a play…' : `${aiLabel()} is ${aiNode.phase === 'roll' ? 'rolling' : 'thinking'}…`;
+  else if (aiNode) text = aiNode.pos.turn === settings.human || !settings.human ? 'The AI is choosing a play…' : `${aiLabel()} is ${aiNode.phase === 'roll' ? 'rolling' : 'thinking'}…${takeBackHint()}`;
   else if (game.isOver(node)) text = `Game over. ${resultText(game.result(node))}`;
   else if (rolling) text = 'Rolling…';
   else {
@@ -1607,12 +1626,12 @@ function renderStatus() {
     const earlier = node.children.length ? 'Earlier position · ' : '';
     const first = canDouble(node) ? ', or double first' : '';
     if (node.phase === 'opening') text = 'Click the dice to see who starts.';
-    else if (node.phase === 'roll') text = yours ? `Your roll: click the dice${first}.` : humanActs(c) ? `${name} to roll: click the dice${first}.` : `${name} to roll.`;
+    else if (node.phase === 'roll') text = (yours ? `Your roll: click the dice${first}.` : humanActs(c) ? `${name} to roll: click the dice${first}.` : `${name} to roll.`) + (earlier ? '' : takeBackHint());
     else if (node.phase === 'answer') text = `${who(c)} doubled. ${who(3 - c)} to take or pass.`;
     else if (!mine) text = `${name} to play ${diceText(node.dice)}.`;
     else if (turn.forced && !turn.steps.length) text = `${name} rolled ${diceText(node.dice)}: no legal move.`;
-    else if (turn.forced) text = `${name} rolled ${diceText(node.dice)}: only one legal play. Press Done.`;
-    else if (turn.complete) text = `${formatPlay(turn.steps)}. Press Done, or Undo move to change it.`;
+    else if (turn.forced) text = `Only one play: ${formatPlay(turn.steps)}.`;
+    else if (turn.complete) text = `${formatPlay(turn.steps)}.`;
     else text = `${yours ? 'Your move' : `${name} to play`}: ${diceText(node.dice)}.`;
     text = earlier + text;
   }
@@ -1845,7 +1864,6 @@ function setupControls() {
     if (!e.repeat) answer(k === 't');
   });
   $('#doubleDlg').addEventListener('close', () => syncDoubleDlg());
-  $('#btnDone').onclick = keep(done);
   $('#btnUndoStep').onclick = keep(undoStep);
   $('#btnUndo').onclick = keep(takeBack);
   $('#btnHint').onclick = toggleHint;
@@ -1882,9 +1900,8 @@ function setupControls() {
     else if (e.key === 'End') nav('last');
     else if (e.key === 'PageUp') nav('prev');
     else if (e.key === 'PageDown') nav('next');
-    // Space and Enter on a focused button press that button, not Roll or Done as well.
+    // Space on a focused button presses that button, not Roll as well.
     else if (e.key === ' ' && !onButton) { if (roll()) focusBoard(); }
-    else if (e.key === 'Enter' && !onButton) { if (done()) focusBoard(); }
     else if (e.key === 'Backspace') undoStep();
     else if (k === 's') { if (!$('#optSpeak').disabled) $('#optSpeak').click(); }
     else if (k === 'r') repeatLast();
@@ -1968,7 +1985,7 @@ window.gammon = {
     newGame(g);
   },
   roll,
-  // "24/18 13/10": makes the play on the board and presses Done.
+  // "24/18 13/10": makes the play on the board and ends the turn at once.
   play(text) {
     const node = game.current;
     if (aiNode || !turn || turnNode !== node) return false;
@@ -1978,7 +1995,8 @@ window.gammon = {
   },
   // With a slot (0-23, 'bar1', 'off2'…): one click on the board. Without: whatever is waiting on a timer happens now.
   step(slot) { if (slot === undefined) runTimers(); else onPoint(slot); },
-  undoStep, done, takeBack, double, take: () => answer(true), pass: () => answer(false), resign,
+  // done(): the complete turn on the board is made now, without the page's pause (false when it is not complete).
+  undoStep, done: () => done(), takeBack, double, take: () => answer(true), pass: () => answer(false), resign,
   // settle(): the game has nothing more to do by itself. settle({ coach: true }): and the coach has read everything.
   settle, goTo, nav, importGame, aiMove,
   get coachBusy() { return coach.busy; },
