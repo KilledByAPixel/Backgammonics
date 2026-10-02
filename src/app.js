@@ -1,6 +1,6 @@
 // Page controller: wires the game record, the turn in progress, the opponent
-// engine and the board view together. The coach (grades, hints) and the
-// doubling cube are added by later tasks.
+// engine, the coach and the board view together. The doubling cube is added
+// by a later task.
 import { APP_NAME } from './name.js';
 import { legalPlays, applySteps, formatPlay, parsePlay } from './board.js';
 import { Game } from './game.js';
@@ -8,6 +8,11 @@ import { Turn } from './turn.js';
 import { loadScore, addResult, saveScore, resetScore } from './session.js';
 import { Engine, EnginePool } from './engine-client.js';
 import { LEVELS, levelSearch, pickLevelPlay, nextLevel } from './levels.js';
+import { GRADES, gradesNode, luckLabel, hintList, stakeLine, keyMoments, totals } from './coach.js';
+import { CoachQueue } from './coach-queue.js';
+import { shots, makeable } from './concepts.js';
+import { playFacts, holds } from './explain.js';
+import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, lossText, verdict, describe, luckText, hideAnswer, positionNotes } from './wording.js';
 import { rng, rollDice, openingRoll } from './dice.js';
 import { BoardView, slotOf, pointOf } from './view.js';
 import { initAnnouncer, announce, speak, hush, setSpeech, repeatLast, speechAvailable } from './announce.js';
@@ -21,10 +26,22 @@ document.title = `${APP_NAME} · Learn backgammon`;
 
 const TOGGLES = [
   ['pips', 'Pip counts', 'How far each side still has to travel, beside the tray.', 'P'],
-  ['numbers', 'Point numbers', 'The points numbered from the side to move, as plays are written.', 'N'],
-  ['targets', 'Destinations', 'Rings where the checker you picked up can land.', 'D'],
-  ['last', 'Last play', 'Arrows along the play just made.', 'L'],
+  ['shots', 'Shots', 'A badge on every checker that stands alone and can be hit, with how many of the 36 rolls hit it.', 'S'],
+  ['make', 'Points to make', 'While you choose your play: the points this roll lets you make.', 'M'],
+  ['targets', 'Destinations', 'Rings where the checker you picked up can land.', 'V'],
+  ['last', 'Last play', 'Arrows along the play just made.', 'N'],
+  ['hints', 'Best play', 'Always show the coach\'s best play for your roll. Press H for a one-off hint instead.', 'B'],
+  ['grades', 'Grades', 'After every play the coach says how good it was and what it would have played.', 'G'],
+  ['numbers', 'Point numbers', 'The points numbered from the side to move, as plays are written.', 'T'],
 ];
+
+// Coach depth: plies read for every position of the game (engine options).
+const COACH_DEPTHS = {
+  quick: { plies: 0 },
+  normal: { plies: 2 },
+  deep: { plies: 2, wide: true },
+};
+const MARK = { shot: '#d2413a', make: '#2f9e61' };
 
 const DEFAULTS = {
   human: 1,                  // 1 or 2 against the AI; 0 = study mode (you play both sides)
@@ -32,9 +49,13 @@ const DEFAULTS = {
   cube: true,                // kept for Task 21; no game uses the cube yet (see newGame)
   autoRoll: true,            // "Roll for me": your dice roll by themselves when you can't double
   ladder: true,              // after each game against the AI, move its level up for a win, down for a loss
+  coachDepth: 'normal',
+  coachFor: 'auto',
+  gradeAI: false,
+  findYourself: false,       // after a flagged play, the coach keeps its play to itself until asked
   speak: false,
   sound: true,
-  show: { pips: true, numbers: true, targets: true, last: true },
+  show: { pips: true, shots: false, make: false, targets: true, last: true, hints: false, grades: true, numbers: true },
 };
 
 // How long things take, in ms; all 0 with ?fast in the address (for tests).
@@ -55,13 +76,29 @@ let aiTimer = null;          // the pause the AI is in
 let anim = null;             // { node, steps, animate }: the AI's play as far as it has been shown
 let flowTimer = null;        // the roll or pass that happens by itself
 let picked = [0, 0];         // study mode: the dice chosen by hand so far
-let coachOff = false;        // the engine's data didn't load: it plays by pip count
+let coachOff = false;        // the engine's data didn't load: it plays by pip count, and the coach says nothing
 let overShown = null;        // the finished position whose result was announced
+let hintOn = false;          // the one-off hint is showing
+let threat = null;           // the node Their idea was asked at
+let peek = null;             // { node, steps, text }: the coach's play previewed from a Try button (hover or focus)
+let armed = null;            // the graded play whose Try was tapped once: its preview stays, the button says Play
+let swallowClick = false;    // a board click that only ended an armed preview
+let lastPointer = '';        // the last pointer used (mouse, touch, pen), or '' after a key
+let ending = false;          // ending a preview: the redraw's focus restore mustn't start it again
 
+const COACHES = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2));
 const opponent = new Engine('opponent');
-Engine.onError = (name, msg) => flash(`The ${name} engine stopped working (${msg}). Press "AI move" to try again, or reload the page.`, 'bad');
+const coach = new CoachQueue(new EnginePool('coach', COACHES).engines, {
+  game: () => game,
+  // Every read is cubeless until the cube is in play; then: cubeful: game.cubeOn.
+  options: () => ({ ...(COACH_DEPTHS[settings.coachDepth] || COACH_DEPTHS.normal), cubeful: false }),
+  onRead, onGrade: announceGrade, onFallback: coachFailed, onSettle: idleCheck,
+});
+Engine.onError = (name, msg) => flash(name.startsWith('coach')
+  ? `The coach stopped working (${msg}). Reload the page to get it back.`
+  : `The ${name} engine stopped working (${msg}). Press "AI move" to try again, or reload the page.`, 'bad');
 // Every worker reports the same failed download: say it once.
-Engine.onWarning = () => { if (!coachOff) { coachOff = true; if (game) renderCoach(); } };
+Engine.onWarning = () => coachFailed();
 const view = new BoardView($('#board'), { onPoint, onCursor });
 
 // ------------------------------------------------------------------ helpers
@@ -73,6 +110,9 @@ const humanActs = side => !settings.human || side === settings.human;
 const level = () => LEVELS[settings.level];
 const aiLabel = () => `AI (${level().name})`;
 const who = c => !settings.human ? SIDE_NAME[c] : c === settings.human ? 'You' : 'AI';
+// A side inside a sentence ("for you", "the AI wants").
+const whoIn = c => !settings.human ? SIDE_NAME[c] : c === settings.human ? 'you' : 'the AI';
+const capital = s => s[0].toUpperCase() + s.slice(1);
 const plural = (n, w) => `${n} ${n === 1 ? w : w + 's'}`;
 const diceText = d => `${d[0]}-${d[1]}`;
 const engineJob = node => ({ pts1: [...node.pos.pts[1]], pts2: [...node.pos.pts[2]], turn: node.pos.turn, cube: { ...node.pos.cube }, dice: node.dice });
@@ -106,7 +146,7 @@ function nodeText(n, short = false) {
 // tests can wait for it (gammon.settle) or run it now (gammon.step). With ?fast
 // nothing waits on the clock: a hidden pane throttles its timers.
 const pending = new Set();
-let waiters = [];
+let waiters = [], coachWaiters = [];
 
 function later(fn, ms) {
   const t = { id: 0 };
@@ -119,19 +159,31 @@ function drop(t) { if (t && pending.delete(t)) clearTimeout(t.id); }
 function runTimers() { for (const t of [...pending]) t.run(); }
 
 const busy = () => pending.size > 0 || !!aiNode;
-// Lets go of settle() once no AI search, AI animation, roll or pass is on its way.
+// Lets go of settle() once no AI search, AI animation, roll or pass is on its
+// way; of settle({ coach: true }) once the coach has nothing left to read either.
 function idleCheck() {
-  if (busy() || !waiters.length) return;
+  if (busy()) return;
   const w = waiters;
   waiters = [];
   for (const done of w) done();
+  if (!coachWaiters.length || coach.busy) return;
+  flushCoachRender();
+  const c = coachWaiters;
+  coachWaiters = [];
+  for (const done of c) done();
 }
-function settle() { return new Promise(done => { waiters.push(done); idleCheck(); }); }
+// The game never waits for the coach: only a caller who asks for it does.
+function settle({ coach: withCoach = false } = {}) {
+  return new Promise(done => { (withCoach ? coachWaiters : waiters).push(done); idleCheck(); });
+}
 
 // ------------------------------------------------------------------ game flow
 
 function newGame() {
+  resetCoachHeight();
   cancelAI();
+  coach.stop();
+  clearCoachViews();
   // The cube setting is kept, but until the cube task (Task 21) switches it on
   // every game is played without it: there is no way yet to double or to answer.
   game = new Game({ cube: false });
@@ -144,6 +196,7 @@ function afterChange() {
   if (aiNode && game.current !== aiNode) cancelAI();
   syncTurn();
   save();
+  coach.schedule();
   render();
   proceed();
   idleCheck();
@@ -225,8 +278,12 @@ function commitPlay(steps) {
   const next = game.play(steps);
   if (!next) return false;
   live = true;
+  clearCoachViews();
+  // The same play again after Try again: its grade is said again.
+  if (next.grade) next.announced = false;
   announce(steps.length ? `${who(node.pos.turn)} played ${formatPlay(steps)}.` : `${who(node.pos.turn)} could not move.`);
   afterChange();
+  announceGrade(next);
   if (game.isOver()) gameOver();
   return true;
 }
@@ -235,11 +292,15 @@ function done() {
   if (!canDone()) return false;
   hush();
   flashMsg = null;
+  // Playing on from a tried coach play keeps that line: no more "Back to my move".
+  for (let n = game.current, k = 0; n && k < 4; n = n.parent, k++) delete n.backTo;
   return commitPlay(turn.steps);
 }
 
 // A click on the board: picks a checker up, puts it down, or moves it.
 function onPoint(slot) {
+  if (swallowClick) { swallowClick = false; return; }
+  if (armed) { disarm(); return; } // (keyboard) the board only ends the preview
   if (aiNode) return;        // the AI's turn, from its roll to its last checker: clicks do nothing
   const node = game.current;
   if (!turn || turnNode !== node) {
@@ -294,6 +355,7 @@ function takeBack() {
   const target = takeBackTarget();
   if (!target) return false;
   cancelAI();
+  clearCoachViews();
   playSound('undo');
   game.goTo(target);
   overShown = null; live = true;
@@ -364,13 +426,13 @@ async function aiMove(force = false) {
     live = true;
     playSound('dice');
     sayRoll(node);
-    save(); render();
+    save(); coach.schedule(); render();
   }
   const results = await opponent.search(engineJob(node), { ...levelSearch(lv), reportMs: 0 });
   if (token !== aiToken) return;
   // The engine failed (Engine.onError has said so). Not afterChange: it would only try again.
   if (!results) { aiNode = null; syncTurn(); render(); idleCheck(); return; }
-  if (results.fallback && !coachOff) { coachOff = true; renderCoach(); }
+  if (results.fallback) coachFailed();
   let steps = pickLevelPlay(results, lv, node.pos, node.dice, aiRand);
   const legal = legalPlays(node.pos, node.dice);
   const after = applySteps(node.pos, steps);
@@ -390,6 +452,234 @@ async function aiMove(force = false) {
   }
   anim = null; aiNode = null;
   commitPlay(steps);
+}
+
+// ------------------------------------------------------------------ coach
+
+// The reading in the background, the grades and the luck are in coach-queue.js.
+// Every play is graded (the totals after a game are for both sides); isGraded
+// says whose grades are shown and said.
+const isGraded = node => gradesNode(node, settings.human, settings.gradeAI);
+const coachLevel = () => resolveLevel(settings.coachFor, settings.level);
+
+// The engine's data could not be had: the AI plays by pip count and the coach says nothing.
+function coachFailed() {
+  if (coachOff) return;
+  coachOff = true;
+  coach.turnOff();
+  clearCoachViews();
+  if (game) render();
+  idleCheck();
+}
+
+// What the coach shows on request (a hint, their idea, a previewed play) goes with the position it was for.
+function clearCoachViews() { hintOn = false; threat = null; peek = null; armed = null; }
+
+// A read arrived: redraw, but not once for every engine's tick.
+let coachRender = 0;
+function onRead() {
+  if (fast) { render(); return; }
+  // setTimeout rather than requestAnimationFrame: rAF stalls in hidden tabs and panes.
+  if (!coachRender) coachRender = setTimeout(() => { coachRender = 0; render(); }, 30);
+}
+function flushCoachRender() {
+  if (!coachRender) return;
+  clearTimeout(coachRender);
+  coachRender = 0;
+  render();
+}
+
+// The last two plays at or before a node: the ones the coach's card is about.
+function recentPlays(node = game.current) {
+  const out = [];
+  for (let n = node; n.parent && out.length < 2; n = n.parent) if (n.kind === 'play') out.unshift(n);
+  return out;
+}
+// The latest of them with a grade on show.
+const feedbackNode = () => recentPlays().reverse().find(n => n.grade && isGraded(n)) || null;
+
+// The words for a side's own decision (wording.js).
+function sideCtx(side) {
+  const level = coachLevel();
+  if (!settings.human) return { level, who: SIDE_NAME[side], whose: `${SIDE_NAME[side]}'s` };
+  return side === settings.human ? { level, who: 'You', whose: 'your' } : { level, who: 'The AI', whose: 'its' };
+}
+
+// Why the better play was better: only what holds (explain.js), in at most two
+// sentences. race false: without where the race stands, which is no reason by
+// itself (for a place with room for one sentence).
+function reasonsFor(node, { race = true } = {}) {
+  const g = node.grade, roll = node.parent, an = roll.analysis;
+  if (!g || g.grade === 'best' || !an || !an.plays) return [];
+  if (!g.facts) {
+    const played = an.plays.find(p => p.key === node.pos.key()), best = an.plays[0];
+    g.facts = holds(playFacts({ before: roll.pos, played: { steps: node.steps, pos: node.pos }, best: { steps: g.best.steps }, mover: node.side, reads: { played, best } }), g);
+  }
+  return describe(race ? g.facts : g.facts.filter(f => f.kind !== 'race'), sideCtx(node.side));
+}
+
+// Find better moves yourself: the player's flagged play against the AI, with
+// the coach's play kept back until they ask (Show answer).
+const findIt = (node, shown) => settings.findYourself && !!settings.human && node.side === settings.human && !node.revealed && shown.flagged;
+// The coach's play, and any play just as good, as they are written: what the coach mustn't name.
+function answerTexts(node) {
+  const g = node.grade, an = node.parent.analysis;
+  const equal = an && an.plays ? an.plays.filter(p => p.equity >= g.best.equity - 1e-9) : [];
+  return [...new Set([g.best, ...equal].flatMap(p => [p.text, formatPlay(p.steps)]))].filter(Boolean);
+}
+// A Good or Best play made from a roll the player went back to with Try again,
+// without being shown the answer (Show answer, Try instead and a hint all mark
+// the roll as helped).
+const found = (node, shown) => !!(node.parent.retry && !node.parent.helped) && (shown.key === 'best' || shown.key === 'good');
+
+// What the coach says about a graded play, as plain text ("Coach: Mistake: … ").
+function gradeSpeech(node) {
+  const level = coachLevel(), g = node.grade, shown = levelGrade(g, level), lines = reasonsFor(node);
+  if (findIt(node, shown)) return ['Coach:', `${shown.label}.`, 'There was a better play here. Can you find it?', ...hideAnswer(lines, answerTexts(node))].join(' ');
+  return ['Coach:', `${found(node, shown) ? 'You found it! ' : ''}${verdict(g, level, shown)}`, ...lines].join(' ');
+}
+
+// The coach's verdict on a play in its card, said once. A play the player has
+// left behind (taken back, or stepped away from) is not in the card and is not said.
+function announceGrade(node) {
+  if (node.announced || !node.grade || !settings.show.grades || !isGraded(node) || !recentPlays().includes(node)) return;
+  node.announced = true;
+  announce(gradeSpeech(node));
+}
+
+// The coach's best plays for the roll the player is playing here (coach.js
+// hintList), or null: not the player's roll to play, nothing to choose, or not read yet.
+function hintsFor(node = game.current) {
+  if (coachOff || aiNode || !turn || turnNode !== node || turn.forced) return null;
+  const an = node.analysis;
+  return an && an.kind === 'plays' ? hintList(an) : null;
+}
+const hintsWanted = () => hintOn || settings.show.hints;
+
+// The Hint button: the best plays for this roll, until the play is made. Returns the plays shown.
+function toggleHint() {
+  const node = game.current;
+  if (coachOff) return [];
+  if (hintOn) { hintOn = false; render(); return []; }
+  if (!turn || turnNode !== node) { flash(canRoll(node) ? 'Roll first: a hint shows the best plays for your roll.' : 'A hint shows the best plays for a roll of yours.'); return []; }
+  if (turn.forced) { flash('There is nothing to choose with this roll.'); return []; }
+  hintOn = true;
+  const list = hintsFor(node);
+  if (!list) flash('The coach is still reading this roll…');
+  render();
+  return (list || []).map(h => h.text);
+}
+
+// The play Their idea looks from: the player's latest (in study mode, the
+// latest), with the other side about to roll.
+function threatPlay(node = game.current) {
+  for (let n = node; n.parent; n = n.parent) if (n.kind === 'play' && (!settings.human || n.side === settings.human)) return n.phase === 'roll' ? n : null;
+  return null;
+}
+
+// Their idea: what the other side hopes to roll after that play and what it
+// can hit, from the read the coach has already made of the position.
+function toggleThreat() {
+  if (coachOff) return false;
+  if (threat === game.current) { threat = null; render(); return false; }
+  if (!threatPlay()) { flash('Their idea shows what the other side hopes to roll after a play. Make a play first.'); return false; }
+  threat = game.current;
+  render();
+  return true;
+}
+
+const orList = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} or ${list.at(-1)}` : list.join('');
+
+function threatHtml() {
+  const n = threatPlay(), an = n && n.analysisDone ? n.analysis : null;
+  if (!n) return '';
+  if (!an || !an.rolls) return '<p class="muted">The coach is still reading that position…</p>';
+  const them = n.pos.turn, me = n.side;
+  // The rolls by what they are worth to the side about to roll, best first.
+  const by = an.rolls.slice().sort((a, b) => b.equity - a.equity);
+  const names = list => orList(list.map(r => `${r.d1}-${r.d2}`));
+  const notes = positionNotes(n.pos, me, sideCtx(me));
+  return `<p><b>Their idea:</b> after ${n.steps.length ? `<b>${formatPlay(n.steps)}</b>` : 'the roll that could not be played'}, ` +
+    `${whoIn(them)} would most like to roll <b>${names(by.slice(0, 3))}</b>, and least <b>${names(by.slice(-3).reverse())}</b>.</p>` +
+    (notes.length ? `<ul class="explain">${notes.map(t => `<li>${t}</li>`).join('')}</ul>` : '') +
+    '<p class="muted small">Press <kbd>O</kbd> again to hide.</p>';
+}
+
+// Ends a Try preview kept on by a first tap.
+function disarm() {
+  armed = null;
+  peek = null;
+  ending = true;
+  try { render(); } finally { ending = false; }
+}
+
+// Try's preview: the roll before the graded play, with the coach's play as
+// translucent checkers. Board and status line only: the game stays put.
+function peekAt(node) {
+  const g = node && node.grade;
+  if (!g || node.kind !== 'play') {
+    if (peek) { peek = null; renderBoard(); renderStatus(); }
+    return;
+  }
+  node.parent.helped = true; // seeing the coach's play: a good play here isn't "found" alone
+  peek = { node: node.parent, steps: g.best.steps, text: g.best.text || formatPlay(g.best.steps) };
+  renderBoard(); renderStatus();
+}
+
+const nodeById = id => {
+  for (const stack = [game.root]; stack.length;) {
+    const n = stack.pop();
+    if (n.id === id) return n;
+    stack.push(...n.children);
+  }
+  return null;
+};
+
+// Plays the coach's play in place of a graded one, as a new branch from the
+// same roll, and remembers where the player was. Without a node: the graded
+// play in the coach's card.
+function tryInstead(node = feedbackNode()) {
+  const g = node && node.grade;
+  if (!g || node.kind !== 'play' || !coach.inGame(node)) return false;
+  const back = game.current, roll = node.parent;
+  roll.helped = true;
+  cancelAI();
+  clearCoachViews();
+  game.goTo(roll);
+  const tried = game.play(g.best.steps);
+  if (!tried) { live = false; afterChange(); return false; }
+  if (tried !== node) tried.backTo = { node: back, text: formatPlay(node.steps) };
+  live = true; overShown = null;
+  playSound('undo');
+  announce(`Back to ${diceText(roll.dice)}. The coach's play: ${formatPlay(tried.steps)}.`);
+  afterChange();
+  if (game.isOver()) gameOver();
+  return true;
+}
+
+// From a tried coach play back to exactly where the player was. Without a
+// node: the nearest tried play at or before the position on the board.
+function backToMine(node) {
+  let n = node || game.current;
+  if (!node) while (n && !n.backTo) n = n.parent;
+  if (!n || !n.backTo || !coach.inGame(n.backTo.node)) return false;
+  goTo(n.backTo.node, { verdict: false });
+  return true;
+}
+
+// Find better moves yourself: back to the roll, with the same dice.
+function retry(node) {
+  node.parent.retry = true;
+  goTo(node.parent, { verdict: false });
+  flash('Find a better play with the same roll.');
+}
+
+function reveal(node) {
+  node.revealed = true;
+  node.parent.helped = true;
+  render();
+  const level = coachLevel();
+  announce(`Coach: ${verdict(node.grade, level, levelGrade(node.grade, level))}`);
 }
 
 // ------------------------------------------------------------------ game over
@@ -447,11 +737,15 @@ function ladderSentence() {
 
 // ------------------------------------------------------------------ navigation
 
-function goTo(node) {
+function goTo(node, { verdict: sayVerdict = true } = {}) {
   cancelAI();
+  clearCoachViews();
   game.goTo(node);
   live = false;
-  announce(node.parent ? nodeText(node) + '.' : 'The start of the game.');
+  // Stepping through a game: the play, and the coach's verdict on it when there is one.
+  const graded = sayVerdict && node.kind === 'play' && !!node.grade && isGraded(node) && settings.show.grades;
+  if (graded) node.announced = true;
+  announce(node.parent ? `${nodeText(node)}.${graded ? ` ${gradeSpeech(node)}` : ''}` : 'The start of the game.');
   afterChange(); // back at the newest position with the AI to move, it moves
 }
 
@@ -465,12 +759,25 @@ function nav(where) {
 
 // ------------------------------------------------------------------ rendering
 
-// Replaces an element's HTML only when it changed, so a redraw doesn't
-// rebuild buttons under the pointer (and take their focus).
+// Replaces an element's HTML only when it changed, so a coach tick doesn't
+// rebuild buttons under the pointer (and take their focus). A focused button
+// that is rebuilt (same id, or same data-act and data-id) keeps the focus.
 function setHTML(el, html) {
   if (el._html === html) return;
   el._html = html;
+  const f = document.activeElement;
+  const sel = f && f !== el && el.contains(f) && (f.id ? `#${CSS.escape(f.id)}`
+    : ['act', 'id'].filter(k => f.dataset && f.dataset[k]).map(k => `[data-${k}="${CSS.escape(f.dataset[k])}"]`).join(''));
   el.innerHTML = html;
+  const again = sel && el.querySelector(sel);
+  if (again) again.focus({ preventScroll: true });
+}
+
+// Graph dot for a play flagged at the coach's level.
+function graphMark(node) {
+  if (!node.grade || !isGraded(node)) return null;
+  const shown = levelGrade(node.grade, coachLevel());
+  return shown.flagged ? { color: shown.color, small: shown.key === 'inaccuracy' } : null;
 }
 
 function render() {
@@ -480,7 +787,9 @@ function render() {
   renderScorePanel();
   renderNav();
   renderStatus();
-  renderGraph($('#graph'), game.line(), game.current, goTo);
+  // The player's chance of winning goes up; in study mode, Light's.
+  renderGraph($('#graph'), game.line(), game.current, goTo, graphMark, { side: settings.human || 1 });
+  renderReview();
 }
 
 // Which of the dice shown (two, or four for a double) the steps have used.
@@ -499,19 +808,76 @@ function shown() {
 }
 
 // The dice on the board: the roll being played, or the roll just played,
-// which stays up on its own side's half until the next side rolls.
+// which stays up on its own side's half until the next side rolls. roll: its node.
 function shownDice() {
   const { node, steps } = shown();
-  if (node.phase === 'play') return { side: node.pos.turn, dice: node.dice, used: usedDice(node.dice, steps || []) };
-  if (node.kind === 'play') return { side: node.side, dice: node.dice, used: usedDice(node.dice, node.steps) };
+  if (node.phase === 'play') return { side: node.pos.turn, dice: node.dice, used: usedDice(node.dice, steps || []), roll: node };
+  if (node.kind === 'play') return { side: node.side, dice: node.dice, used: usedDice(node.dice, node.steps), roll: node.parent };
   return null;
 }
 
+// A play as the board previews it: a translucent checker where each one ends
+// up, and arrows along the way.
+function ghostsOf(side, steps) {
+  const out = [];
+  for (const st of steps) {
+    const i = out.findIndex(g => g.slot === slotOf(side, st.from));
+    if (i >= 0) out.splice(i, 1);          // the same checker moving on
+    out.push({ slot: slotOf(side, st.to), side });
+  }
+  return out;
+}
+const arrowsOf = (side, steps) => steps.map(st => ({ fromSlot: slotOf(side, st.from), toSlot: slotOf(side, st.to), side }));
+
+// The rolls that hit each of a side's blots (concepts.js), kept for the
+// positions on show: every redraw asks, and each answer plays out 21 rolls.
+const shotCache = new Map();
+function shotsOn(pos, side) {
+  const key = `${side}|${pos.pts[1].join()}|${pos.pts[2].join()}`;
+  if (!shotCache.has(key)) {
+    if (shotCache.size > 200) shotCache.clear();
+    shotCache.set(key, shots(pos, side));
+  }
+  return shotCache.get(key);
+}
+
+// The badges on the board, one to a slot: the points this roll can make,
+// the blots and how many rolls hit them, and a flagged play.
+function boardMarks(node, pos) {
+  const sh = settings.show, side = node.pos.turn, marks = new Map();
+  if (sh.make && !aiNode && turn && turnNode === node && !turn.forced) {
+    node.makeable ||= makeable(node.pos, node.dice);
+    for (const i of node.makeable) if (pos.pts[side][i] < 2) marks.set(slotOf(side, i), { color: MARK.make, label: '+' });
+  }
+  // The blots in danger: the mover's as its play stands, or before a roll
+  // those of the side that waits.
+  const risk = node.phase === 'play' ? side : node.phase === 'roll' ? 3 - side : 0;
+  if (risk && (sh.shots || (threat === node && threatPlay(node) === node))) {
+    for (const b of shotsOn(pos, risk).blots) if (b.rolls) marks.set(slotOf(risk, b.point), { color: MARK.shot, label: b.rolls });
+  }
+  if (sh.grades && node.kind === 'play' && node.steps.length && node.grade && isGraded(node)) {
+    const g = levelGrade(node.grade, coachLevel());
+    if (g.key === 'mistake' || g.key === 'blunder') marks.set(slotOf(node.side, node.steps.at(-1).to), { color: g.color, label: g.key === 'blunder' ? '??' : '?' });
+  }
+  return [...marks].map(([slot, m]) => ({ slot, ...m }));
+}
+
 function renderBoard() {
-  const { node, steps, pos } = shown(), sh = settings.show, side = node.pos.turn;
+  const sh = settings.show;
+  if (peek) {
+    const n = peek.node, by = n.pos.turn;
+    view.render({ pos: n.pos, bottom: settings.human || 1, numbers: sh.numbers, pips: sh.pips, dice: n.dice, used: [], diceSide: by,
+      ghost: ghostsOf(by, peek.steps), last: arrowsOf(by, peek.steps) });
+    return;
+  }
+  const { node, steps, pos } = shown(), side = node.pos.turn;
   const s = { pos, bottom: settings.human || 1, numbers: sh.numbers, pips: sh.pips, dice: null };
   const d = shownDice();
-  if (d) { s.dice = d.dice; s.used = d.used; s.diceSide = d.side; }
+  if (d) {
+    s.dice = d.dice; s.used = d.used; s.diceSide = d.side;
+    const lucky = luckLabel(d.roll.luck);
+    if (lucky) s.diceNote = lucky;
+  }
   if (game.cubeOn) s.cube = { ...node.pos.cube, offered: node.phase === 'answer' };
   if (anim && anim.node === node) s.animate = anim.animate;
   else if (turn && turnNode === node && !aiNode) {
@@ -519,11 +885,16 @@ function renderBoard() {
     if (sh.targets) s.targets = turn.targets().map(t => slotOf(side, t));
   }
   // The play that led here, until a checker moves.
-  const arrows = n => n.steps.map(st => ({ fromSlot: slotOf(n.side, st.from), toSlot: slotOf(n.side, st.to), side: n.side }));
   if (sh.last && !(steps && steps.length)) {
     const p = node.kind === 'play' ? node : node.kind === 'roll' && node.parent.kind === 'play' ? node.parent : null;
-    if (p) s.last = arrows(p);
-  } else if (sh.last && turn && turnNode === node && turn.forced) s.last = arrows({ steps, side });
+    if (p) s.last = arrowsOf(p.side, p.steps);
+  } else if (sh.last && turn && turnNode === node && turn.forced) s.last = arrowsOf(side, steps);
+  // The coach's best play for this roll, until a checker moves.
+  const hints = hintsWanted() ? hintsFor(node) : null;
+  if (hints) node.helped = true; // the best plays were on show here: a good play isn't "found" alone
+  if (hints && hints.length && !(steps && steps.length)) { s.ghost = ghostsOf(side, hints[0].steps); s.last = arrowsOf(side, hints[0].steps); }
+  const marks = boardMarks(node, pos);
+  if (marks.length) s.marks = marks;
   view.render(s);
 }
 
@@ -547,14 +918,199 @@ function openingTip() {
   return `You play the ${SIDE_NAME[settings.human].toLowerCase()} checkers, towards the bottom right. Click a checker to pick it up and a ringed point to put it down; a checker with only one place to go moves at once. Press <b>Done</b> (<kbd>Enter</kbd>) to finish your turn, <kbd>Backspace</kbd> to put a checker back, and <kbd>U</kbd> to take a whole turn back.`;
 }
 
-// The coach's card. Until the coach tasks fill it, a tip, and one line when
-// the engine's data could not be loaded.
+// "Expected result: You +0.42 of 1": the average result from here, in points.
+function stakeHtml(read) {
+  const an = read && read.analysis;
+  const equity = !an ? null : an.kind === 'plays' ? (an.plays[0] ? an.plays[0].equity : null) : an.kind === 'preroll' ? an.equity ?? an.cubeless : null;
+  if (equity == null) return '&nbsp;';
+  return `Expected result: <b>${stakeLine({ turn: an.turn, equity }, read.pos.cube, who)}</b>`;
+}
+
+function hintHtml(hints, node) {
+  const beginner = coachLevel() === 'beginner';
+  const item = h => `<li><i class="lg-dot" style="background:${h.color}"></i><b>${h.text || formatPlay(h.steps)}</b> ` +
+    `<span class="muted">${beginner ? `wins ${h.sub}` : `${h.label} · ${h.sub}`}</span></li>`;
+  return `<p><b>The coach's plays</b> for ${diceText(node.dice)}, the best first${hints.length ? ' (shown on the board)' : ''}:</p><ol class="hints">${hints.map(item).join('')}</ol>`;
+}
+
 function renderCoach() {
-  $('#coachStatus').textContent = coachOff ? 'off' : '';
+  const node = game.current;
+  $('#coachStatus').textContent = coachOff ? 'off' : !node.analysisDone && !game.isOver(node) ? 'reading…' : '';
   const note = $('#coachNote');
   note.hidden = !coachOff;
   note.textContent = coachOff ? 'The coach is off: its data could not be loaded.' : '';
-  setHTML($('#feedback'), `<p class="tip">${openingTip()}</p>`);
+
+  // The win bar and the stake line, from the latest read at or just before
+  // this position: the player's chance on the left (in study mode, Light's).
+  let read = null;
+  for (let n = node, k = 0; n && k < 4 && !read; n = n.parent, k++) if (n.analysis && n.analysis.side1Win != null) read = n;
+  const left = settings.human || 1, bar = $('#winbar');
+  bar.hidden = coachOff;
+  bar.classList.toggle('dark-left', left === 2);
+  const p = !read ? 0.5 : left === 1 ? read.analysis.side1Win : 1 - read.analysis.side1Win;
+  $('#winFill').style.width = `${(p * 100).toFixed(1)}%`;
+  $('#winLabelL').textContent = read ? `${who(left)} ${Math.round(p * 100)}%` : who(left);
+  $('#winLabelR').textContent = read ? `${100 - Math.round(p * 100)}% ${who(3 - left)}` : who(3 - left);
+  const stake = $('#stake');
+  stake.hidden = coachOff;
+  setHTML(stake, stakeHtml(read));
+
+  // How lucky the roll on the board was, when it was out of the ordinary.
+  const r = node.kind === 'roll' ? node : node.kind === 'play' ? node.parent : null;
+  const lucky = r ? luckText(luckLabel(r.luck), !settings.human ? SIDE_NAME[r.side] : r.side === settings.human ? 'You' : 'The AI') : '';
+  const lk = $('#luck');
+  lk.hidden = !lucky;
+  lk.textContent = lucky ? `🎲 ${diceText(r.dice)}: ${lucky}` : '';
+
+  // Feedback on the last two plays, so against the AI you see your own
+  // play's grade as well as the reply.
+  const fb = $('#feedback'), entries = recentPlays(node);
+  setHTML(fb, entries.length ? entries.map(moveEntry).join('') : `<p class="tip">${openingTip()}</p>`);
+  fb.onclick = e => {
+    const btn = e.target.closest && e.target.closest('[data-act]');
+    if (!btn) return;
+    const target = entries.find(n => n.id === +btn.dataset.id);
+    if (!target) return;
+    if (btn.dataset.act === 'back') backToMine(target);
+    if (btn.dataset.act === 'try') {
+      // A mouse has already previewed it by pointing, and a keyboard by focusing: one
+      // click plays. A tap (touch has no hover) first keeps the preview on and asks for a second.
+      const touch = (e.pointerType || lastPointer) === 'touch';
+      if (!touch || armed === target) { tryInstead(target); return; }
+      armed = target;
+      peekAt(target);
+      renderCoach();
+      announce(`Coach's choice: ${peek.text}. Press Play to play it.`);
+    }
+    if (btn.dataset.act === 'retry') retry(target);
+    if (btn.dataset.act === 'reveal') reveal(target);
+  };
+
+  const hb = $('#hintBox'), hints = hintsWanted() ? hintsFor(node) : null;
+  hb.hidden = !(hintsWanted() && !coachOff && !aiNode && turn && turnNode === node && !turn.forced);
+  if (!hb.hidden) setHTML(hb, hints ? hintHtml(hints, node) : '<p class="muted">The coach is still reading this roll…</p>');
+
+  const tb = $('#threatBox');
+  tb.hidden = coachOff || threat !== node;
+  if (!tb.hidden) setHTML(tb, threatHtml());
+  holdCoachHeight();
+}
+
+// The Coach card only grows during a game: its text changes with every play,
+// and a card that shrank and grew back would make everything below it jump.
+// A new game, or a change of window width, starts it afresh.
+let coachHeight = 0;
+function holdCoachHeight() {
+  const card = $('.coach');
+  coachHeight = Math.max(coachHeight, card.offsetHeight);
+  card.style.minHeight = `${coachHeight}px`;
+}
+addEventListener('resize', () => { if (coachHeight) { resetCoachHeight(); renderCoach(); } });
+function resetCoachHeight() {
+  coachHeight = 0;
+  $('.coach').style.minHeight = '';
+}
+
+// One play in the coach's card: who played what, its grade, the coach's
+// reasons, and the buttons to try the coach's play or to find it yourself.
+function moveEntry(node) {
+  const latest = node === recentPlays().at(-1);
+  const what = node.steps.length ? `played <b>${formatPlay(node.steps)}</b>` : 'could not move';
+  const head = pill => `<div class="fb-head">${pill}<span><b>${who(node.side)}</b> rolled ${diceText(node.dice)} and ${what}</span></div>`;
+  const wrap = html => `<div class="fb-entry${latest ? ' latest' : ''}">${html}</div>`;
+  const list = lines => lines.length ? `<ul class="explain">${lines.map(t => `<li>${t}</li>`).join('')}</ul>` : '';
+  if (coachOff || !settings.show.grades || !isGraded(node)) return wrap(head(''));
+  const g = node.grade;
+  if (!g) {
+    // Nothing to grade when there was nothing to choose.
+    if (node.noGrade) return wrap(head('') + (node.steps.length ? '<p class="muted">The only legal play.</p>' : ''));
+    return wrap(head('<span class="pill pending">grading…</span>'));
+  }
+  const level = coachLevel(), shown = levelGrade(g, level), lines = reasonsFor(node);
+  const pill = `<span class="pill" style="--pill:${shown.color}">${shown.label}</span>`;
+  if (findIt(node, shown)) {
+    return wrap(head(pill) + '<p>There was a better play here. Can you find it?</p>' +
+      `<div class="fb-actions"><button data-act="retry" data-id="${node.id}">Try again</button><button data-act="reveal" data-id="${node.id}">Show answer</button></div>` +
+      list(hideAnswer(lines, answerTexts(node))));
+  }
+  let html = head(pill) + `<p>${found(node, shown) ? '<b>You found it!</b> ' : ''}${verdict(g, level, shown)}` +
+    (g.grade === 'best' ? '' : ` <span class="muted">(${lossText(g, level)})</span>`) + '</p>';
+  if (g.grade !== 'best' && g.loss > 0) {
+    const best = g.best.text || formatPlay(g.best.steps);
+    html += `<div class="fb-actions"><button data-act="try" data-id="${node.id}">${armed === node ? `Play ${best}` : `Try ${best} instead`}</button></div>`;
+  }
+  if (node.backTo) html += `<div class="fb-actions"><button data-act="back" data-id="${node.id}">Back to my move (${node.backTo.text})</button></div>`;
+  return wrap(html + list(lines));
+}
+
+// "2 mistakes", "1 inaccuracy", "3 big mistakes".
+const countLabel = (n, label) => `${n} ${n === 1 ? label : label.endsWith('y') ? label.slice(0, -1) + 'ies' : label + 's'}`;
+
+// Under the graph: how many of each side's graded plays were flagged.
+function renderReview() {
+  const el = $('#review'), level = coachLevel(), line = game.line();
+  const row = c => {
+    const counts = {};
+    let n = 0;
+    for (const node of line) {
+      if (node.side !== c || !node.grade || !isGraded(node)) continue;
+      n++;
+      const g = levelGrade(node.grade, level);
+      if (g.flagged) counts[g.key] = (counts[g.key] || 0) + 1;
+    }
+    if (!n) return '';
+    const pills = ['blunder', 'mistake', 'inaccuracy'].filter(k => counts[k])
+      .map(k => `<span class="pill" style="--pill:${GRADES[k].color}">${countLabel(counts[k], gradeLabel(k, level).toLowerCase())}</span>`).join(' ');
+    return `<div class="rv-row"><span class="chk-icon ${c === 1 ? 'light' : 'dark'}"></span><b>${who(c)}</b>${pills || '<span class="muted">no mistakes yet</span>'}</div>`;
+  };
+  setHTML(el, coachOff ? '' : row(1) + row(2));
+}
+
+// The turn a node belongs to: the rolls up to it.
+function turnOf(node) {
+  let turns = 0;
+  for (let n = node; n.parent; n = n.parent) if (n.kind === 'roll') turns++;
+  return turns;
+}
+
+// After a game: what each side's plays cost and what the dice gave it, so the
+// result reads as skill plus luck, and the few plays most worth another look
+// (coach.js keyMoments) as links. A key moment says how big it was and why,
+// without naming the coach's play: that is on the play's own card.
+function afterGameHtml() {
+  if (coachOff) return '';
+  const line = game.line(), level = coachLevel(), waiting = coach.queue().length;
+  const signed = x => `${x < 0 ? '−' : '+'}${Math.abs(x).toFixed(2)}`;
+  const total = c => {
+    const t = totals(line, c), mine = !!settings.human && c === settings.human;
+    const whose = !settings.human ? `${SIDE_NAME[c]}'s` : mine ? 'Your' : 'The AI\'s';
+    return `<li>${whose} mistakes cost ${t.errors.toFixed(2)}; the dice gave ${!settings.human ? SIDE_NAME[c] : mine ? 'you' : 'it'} ${signed(t.luck)}.</li>`;
+  };
+  const sides = settings.human ? [settings.human, 3 - settings.human] : [1, 2];
+  const item = n => {
+    const shown = levelGrade(n.grade, level);
+    const why = hideAnswer(reasonsFor(n, { race: false }), answerTexts(n))[0];
+    return `<li><button class="chip" data-id="${n.id}" title="Jump to this play">Turn ${turnOf(n)} · ${settings.human ? '' : `${SIDE_NAME[n.side]} `}${diceText(n.dice)}: ${formatPlay(n.steps)}</button> ` +
+      `${level === 'beginner' ? shown.label : `${shown.label} ${lossText(n.grade, level)}`}.${why ? ` <span class="muted">${why}</span>` : ''}</li>`;
+  };
+  const picks = keyMoments(line, settings.human);
+  const moments = picks.length ? `<ul>${picks.map(item).join('')}</ul>` : !waiting ? '<p>No big mistakes this game. Nicely played.</p>' : '';
+  return `<ul class="totals">${sides.map(total).join('')}</ul>` +
+    '<p class="muted">In points a game: what the plays gave away against the coach\'s best, and what the dice added.</p>' +
+    `<div class="key-moments"><h3>Key moments</h3>${moments}` +
+    (waiting ? `<p class="muted">The coach is still reading ${plural(waiting, 'position')}…</p>` : '') + '</div>';
+}
+
+// Below the result: where the ladder goes next, or with the ladder off, a
+// better-matched opponent to try.
+function nextGameNote() {
+  const o = gameOutcome();
+  if (o === null) return '';
+  if (settings.ladder) return `<p class="advice">${ladderSentence()}</p>`;
+  const { level: n, step } = nextLevel(settings.level, o);
+  if (step === 'up') return `<p class="advice">Well played! Try level ${n + 1} · ${LEVELS[n].name} next (Settings → AI strength).</p>`;
+  if (step === 'down') return `<p class="advice">A tough one. Level ${n + 1} · ${LEVELS[n].name} may be more fun for learning (Settings → AI strength).</p>`;
+  return '';
 }
 
 function renderScorePanel() {
@@ -562,23 +1118,23 @@ function renderScorePanel() {
   const r = game.result(game.current);
   if (!r) { el.hidden = true; return; }
   el.hidden = false;
-  const next = ladderSentence();
   setHTML(el, `<h2>Game over</h2><p class="big">${resultText(r)}${settings.human && r.winner === settings.human ? ' 🎉' : ''}</p>` +
     (settings.human ? `<p class="muted">The score so far: You ${score.you} · AI ${score.ai}</p>` : '') +
-    (next ? `<p class="advice">${next}</p>` : '') +
+    nextGameNote() + afterGameHtml() +
     '<div class="fb-actions"><button data-act="review">Review the game</button><button data-act="new" class="primary">New game</button></div>');
   el.onclick = e => {
     const act = e.target.dataset && e.target.dataset.act;
-    if (act === 'review') { goTo(game.root); flash('Review: step through the game with ◀ ▶, or click the graph.'); }
+    const moment = !act && e.target.closest && e.target.closest('[data-id]');
+    const node = moment && game.line().find(n => n.id === +moment.dataset.id);
+    if (node) { goTo(node); return; }
+    if (act === 'review') { goTo(game.root); flash('Review: step through the game with ◀ ▶, or click the graph. Dots mark mistakes.'); }
     if (act === 'new') openNewGame();
   };
 }
 
 function renderNav() {
   const node = game.current;
-  let turns = 0;
-  for (let n = node; n.parent; n = n.parent) if (n.kind === 'roll') turns++;
-  $('#moveLabel').textContent = node.parent ? `Turn ${turns} · ${nodeText(node)}` : 'Start';
+  $('#moveLabel').textContent = node.parent ? `Turn ${turnOf(node)} · ${nodeText(node)}` : 'Start';
   $('[data-nav=first]').disabled = $('[data-nav=prev]').disabled = !node.parent;
   $('[data-nav=next]').disabled = $('[data-nav=last]').disabled = !node.children.length;
   const mine = !aiNode && !!turn && turnNode === node;
@@ -588,6 +1144,10 @@ function renderNav() {
   $('#btnUndo').disabled = !(mine && !turn.forced && turn.steps.length) && !takeBackTarget();
   $('#btnAI').disabled = !!aiNode || (node.phase !== 'roll' && node.phase !== 'play');
   $('#btnResign').disabled = game.isOver(node) || !settings.human || node.phase === 'opening';
+  $('#btnHint').disabled = coachOff;
+  $('#btnHint').classList.toggle('on', hintOn);
+  $('#btnThreat').disabled = coachOff || !threatPlay(node);
+  $('#btnThreat').classList.toggle('on', threat === node);
   // Study mode: the dice can be set by hand, one button for each face of each die.
   const pick = $('#dicePick');
   pick.hidden = !!settings.human || !canRoll(node);
@@ -618,7 +1178,8 @@ function renderStatus() {
   const node = game.current, c = node.pos.turn, mine = !!turn && turnNode === node;
   const name = !settings.human ? SIDE_NAME[c] : c === settings.human ? 'You' : 'AI';
   const yours = !!settings.human && c === settings.human;
-  if (flashMsg) { text = flashMsg.text; kind = flashMsg.kind; }
+  if (peek) text = `Coach's choice: ${peek.text}.`;
+  else if (flashMsg) { text = flashMsg.text; kind = flashMsg.kind; }
   else if (aiNode) text = aiNode.pos.turn === settings.human || !settings.human ? 'The AI is choosing a play…' : `${aiLabel()} is ${aiNode.phase === 'roll' ? 'rolling' : 'thinking'}…`;
   else if (game.isOver(node)) text = `Game over. ${resultText(game.result(node))}`;
   else {
@@ -662,7 +1223,9 @@ function readSettings(d) {
   if (!d || typeof d !== 'object') return s;
   if ([0, 1, 2].includes(d.human)) s.human = d.human;
   if (Number.isInteger(d.level)) s.level = Math.min(LEVELS.length - 1, Math.max(0, d.level));
-  for (const k of ['cube', 'autoRoll', 'ladder', 'speak', 'sound']) if (typeof d[k] === 'boolean') s[k] = d[k];
+  for (const k of ['cube', 'autoRoll', 'ladder', 'gradeAI', 'findYourself', 'speak', 'sound']) if (typeof d[k] === 'boolean') s[k] = d[k];
+  if (Object.hasOwn(COACH_DEPTHS, d.coachDepth)) s.coachDepth = d.coachDepth;
+  if (COACH_FOR.some(o => o.key === d.coachFor)) s.coachFor = d.coachFor;
   for (const k in s.show) if (d.show && typeof d.show[k] === 'boolean') s.show[k] = d.show[k];
   return s;
 }
@@ -713,11 +1276,14 @@ function importGame(text) {
   try {
     const g = Game.fromText(text);
     cancelAI();
+    coach.stop();
+    clearCoachViews();
+    resetCoachHeight();
     game = g;
     settings.human = 0;
     turn = null; turnNode = null; resumePaths = null; overShown = null; counted = true; live = false;
     syncOptions();
-    flash('Game loaded in study mode (you play both sides). Step through it with ◀ ▶.');
+    flash('Game loaded in study mode (you play both sides). Step through it with ◀ ▶ and watch the coach.');
     afterChange();
     return true;
   } catch (e) {
@@ -756,6 +1322,10 @@ function syncOptions() {
   $('#optLevel').value = String(settings.level);
   $('#optAutoRoll').checked = settings.autoRoll;
   $('#optLadder').checked = settings.ladder;
+  $('#optCoach').value = settings.coachDepth;
+  $('#optCoachFor').value = settings.coachFor;
+  $('#optGradeAI').checked = settings.gradeAI;
+  $('#optFindYourself').checked = settings.findYourself;
   $('#optSpeak').checked = settings.speak;
   $('#optSound').checked = settings.sound;
   $('#toggles').querySelectorAll('input').forEach(i => { i.checked = !!settings.show[i.dataset.key]; });
@@ -775,6 +1345,39 @@ function setupControls() {
   $('#optLevel').onchange = e => { settings.level = +e.target.value; save(); render(); };
   $('#optAutoRoll').onchange = e => { settings.autoRoll = e.target.checked; afterChange(); };
   $('#optLadder').onchange = e => { settings.ladder = e.target.checked; save(); render(); };
+  // Another depth: every position is read again.
+  $('#optCoach').onchange = e => { settings.coachDepth = e.target.value; coach.forget(); save(); coach.schedule(); render(); };
+  $('#optCoachFor').innerHTML = COACH_FOR.map(o => `<option value="${o.key}">${o.name}</option>`).join('');
+  $('#optCoachFor').onchange = e => { settings.coachFor = e.target.value; save(); render(); };
+  $('#optGradeAI').onchange = e => { settings.gradeAI = e.target.checked; save(); render(); };
+  $('#optFindYourself').onchange = e => { settings.findYourself = e.target.checked; save(); render(); };
+
+  // Pointing at (or tabbing to) a Try button previews the coach's play on the board.
+  const tryOf = el => el && el.closest ? el.closest('[data-act=try]') : null;
+  const peekFrom = btn => {
+    const node = btn ? nodeById(+btn.dataset.id) : null;
+    // A preview kept on by a first tap stays until it's ended (a tap elsewhere, a play, Esc):
+    // pointing at or focusing anything else in the card doesn't change it.
+    if (ending || (armed && node !== armed)) return;
+    peekAt(node);
+  };
+  const fbox = $('#feedback');
+  fbox.addEventListener('pointerover', e => peekFrom(tryOf(e.target)));
+  fbox.addEventListener('pointerout', e => { if (!armed && !tryOf(e.relatedTarget)) peekFrom(null); });
+  fbox.addEventListener('focusin', e => {
+    peekFrom(tryOf(e.target));
+    if (peek) announce(`Coach's choice: ${peek.text}.`);
+  });
+  fbox.addEventListener('focusout', e => { if (!armed && !tryOf(e.relatedTarget)) peekFrom(null); });
+  // A tap outside the armed Try button ends its preview; one on the board plays nothing.
+  document.addEventListener('keydown', () => { lastPointer = ''; }, true);
+  document.addEventListener('pointerdown', e => {
+    lastPointer = e.pointerType;
+    swallowClick = false;
+    if (!armed || (e.target.closest && e.target.closest('[data-act=try]'))) return;
+    disarm();
+    if (e.target.closest && e.target.closest('.board-svg')) swallowClick = true;
+  }, true);
   $('#optSound').onchange = e => { settings.sound = e.target.checked; setSoundEnabled(settings.sound); save(); if (settings.sound) checkerSound(); };
   $('#optSpeak').onchange = e => { settings.speak = e.target.checked; setSpeech(settings.speak); save(); announce(settings.speak ? 'Speech on.' : 'Speech off.'); };
   if (!speechAvailable()) { $('#optSpeak').disabled = true; $('#speakNote').hidden = false; }
@@ -793,6 +1396,8 @@ function setupControls() {
   $('#btnDone').onclick = done;
   $('#btnUndoStep').onclick = undoStep;
   $('#btnUndo').onclick = takeBack;
+  $('#btnHint').onclick = toggleHint;
+  $('#btnThreat').onclick = toggleThreat;
   $('#btnAI').onclick = () => aiMove(true);
   $('#btnResign').onclick = resign;
   $('#btnNew').onclick = openNewGame;
@@ -827,10 +1432,12 @@ function setupControls() {
     else if (e.key === ' ' && !onButton) roll();
     else if (e.key === 'Enter' && !onButton) done();
     else if (e.key === 'Backspace') undoStep();
-    else if (k === 's') { if (!$('#optSpeak').disabled) $('#optSpeak').click(); }
+    else if (k === 'a') { if (!$('#optSpeak').disabled) $('#optSpeak').click(); }
     else if (k === 'r') repeatLast();
     else if (k === 'u') takeBack();
-    else if (e.key === 'Escape') { if (turn) turn.selected = null; picked = [0, 0]; render(); }
+    else if (k === 'h') toggleHint();
+    else if (k === 'o') toggleThreat();
+    else if (e.key === 'Escape') { if (turn) turn.selected = null; picked = [0, 0]; clearCoachViews(); render(); }
     else if (toggleKey[k]) {
       const key = toggleKey[k];
       settings.show[key] = !settings.show[key];
@@ -870,7 +1477,9 @@ window.gammon = {
       steps: turn && turnNode === node && turn.steps.length ? formatPlay(turn.steps) : '',
       canRoll: canRoll(node), canDouble: canDouble(node), canDone: canDone(),
       aiThinking: !!aiNode,
-      coachBusy: false,      // no coach engines yet (Milestone 3)
+      coachBusy: coach.busy, coachOff,
+      // What the coach is showing on request: the hint, their idea, and the Try preview (kept on by a first tap: armed).
+      hint: hintOn, threat: threat === node, preview: { on: !!peek, armed: !!armed },
       over: game.isOver(node), result: game.result(node), score: { ...score },
     };
   },
@@ -894,6 +1503,13 @@ window.gammon = {
   // With a slot (0-23, 'bar1', 'off2'…): one click on the board. Without: whatever is waiting on a timer happens now.
   step(slot) { if (slot === undefined) runTimers(); else onPoint(slot); },
   undoStep, done, takeBack, double, take: () => answer(true), pass: () => answer(false), resign,
+  // settle(): the game has nothing more to do by itself. settle({ coach: true }): and the coach has read everything.
   settle, goTo, nav, importGame, aiMove,
+  get coachBusy() { return coach.busy; },
+  // The grade of the play on the board, or of the latest graded play in the coach's card (the player's last decision).
+  grade() { const n = game.current.grade ? game.current : feedbackNode(); return n ? n.grade : null; },
+  // The Hint button; returns the plays it shows. Their idea. Try it instead and Back to my move, for the play in the coach's card.
+  hint: toggleHint, theirIdea: toggleThreat,
+  tryInstead: () => tryInstead(), backToMine: () => backToMine(),
   render, sounds: SOUNDS, playSound, ZZFXSound,
 };

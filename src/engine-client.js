@@ -5,7 +5,11 @@
 // and handed to every worker. If either can't be had, the workers are told
 // why and play by pip count.
 let data = null;
-const download = (url, what) => fetch(url)
+// ?noweights in the page's address asks for files that aren't there: a test of
+// the page without its data. Nothing else reads it.
+const noWeights = typeof location !== 'undefined' && new URLSearchParams(location.search).has('noweights');
+const missing = url => { const u = new URL(url); u.pathname += '.missing'; return u; };
+const download = (url, what) => fetch(noWeights ? missing(url) : url)
   .then(res => { if (!res.ok) throw new Error(`couldn't load ${what} (${res.status})`); return res.arrayBuffer(); });
 const loadData = () => data ||= Promise.all([
   download(new URL('../weights/nets.bin.gz', import.meta.url), 'the evaluation'),

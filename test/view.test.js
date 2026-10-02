@@ -292,3 +292,17 @@ test('dice can stay on the side that rolled; the cursor can be cleared; blur for
   svg.on.pointermove({ target: find(root, 'hit')[0] });
   assert.equal(hovers.filter(h => h === 0).length, 2, 'the same slot reports again after a blur');
 });
+
+test('a note under the dice (a lucky roll), on the half the dice are on', () => {
+  const { root, view } = mount();
+  const p = Position.start(2);
+  view.render({ ...base(p), dice: [6, 6], diceSide: 1, diceNote: 'very lucky' });
+  const note = find(root, 'dice-note');
+  assert.equal(note.length, 1);
+  assert.equal(note[0].textContent, 'very lucky');
+  assert.ok(+note[0].attrs.x > 650 && +note[0].attrs.y > 540, 'under the dice, in the bottom side\'s half');
+  view.render({ ...base(p), dice: [6, 6], diceSide: 1 });
+  assert.equal(find(root, 'dice-note').length, 0);
+  view.render({ ...base(p), diceNote: 'very lucky' });
+  assert.equal(find(root, 'dice-note').length, 0, 'no dice, no note');
+});

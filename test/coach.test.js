@@ -94,3 +94,19 @@ test('key moments and totals', () => {
   const t = totals(line, 1);
   assert.ok(Math.abs(t.errors - 0.49) < 1e-9 && Math.abs(t.luck - 0.3) < 1e-9 && t.decisions === 5);
 });
+
+test('luck is 0 without a usable read before the roll', () => {
+  assert.equal(luckOf(null, [3, 1]), 0);
+  assert.equal(luckOf(undefined, [3, 1]), 0);
+  assert.equal(luckOf({ kind: 'preroll' }, [3, 1]), 0, 'no rolls in the read');
+  assert.equal(luckOf({ kind: 'plays', plays: [] }, [3, 1]), 0, 'a read of a roll, not of the position before it');
+  const rolls = [{ d1: 3, d2: 1, weight: 2, equity: 0.9 }, { d1: 6, d2: 6, weight: 1, equity: -0.9 }];
+  assert.equal(luckOf({ kind: 'preroll', rolls, fallback: true }, [3, 1]), 0, 'the pip-count fallback measures no luck');
+  assert.ok(luckOf({ kind: 'preroll', rolls }, [3, 1]) > 0);
+});
+
+test('totals survive a grade without a loss', () => {
+  const t = totals([{ kind: 'play', side: 1, grade: { grade: 'best' } }, { kind: 'play', side: 1, grade: { grade: 'mistake', loss: 0.07 } }], 1);
+  assert.ok(Math.abs(t.errors - 0.07) < 1e-9);
+  assert.equal(t.decisions, 2);
+});

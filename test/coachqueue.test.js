@@ -1,0 +1,262 @@
+// The coach's background reading (src/coach-queue.js), with engines that
+// answer when the test tells them to.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CoachQueue } from '../src/coach-queue.js';
+import { Game } from '../src/game.js';
+import { legalPlays } from '../src/board.js';
+import { ROLLS } from '../src/dice.js';
+
+// An engine that keeps its job until answer() or cancel().
+class FakeEngine {
+  constructor() { this.job = null; this.opts = null; this.done = null; this.searches = 0; }
+  search(job, opts) {
+    this.searches++;
+    this.job = job; this.opts = opts;
+    return new Promise(resolve => { this.done = resolve; });
+  }
+  finish(res) { const d = this.done; this.done = null; this.job = null; if (d) d(res); }
+  cancel() { this.finish(null); }
+  get busy() { return !!this.done; }
+}
+
+// What the real engine would send for a job: the roll's plays, best first
+// (here: in the order legalPlays gives them, each 0.08 worse than the one
+// before), or the position before the roll with every roll's worth.
+function answerFor(job, game) {
+  const node = find(game.root, n => n.pos.turn === job.turn && n.pos.pts[1].join() === job.pts1.join() && n.pos.pts[2].join() === job.pts2.join() && (n.phase === 'play') === !!job.dice && (!job.dice || n.dice.join() === job.dice.join()));
+  if (job.dice) {
+    const plays = legalPlays(node.pos, job.dice).map((p, i) => ({ steps: p.steps, text: `play${i}`, key: p.pos.key(), out: [0.6 - i * 0.03, 0, 0, 0, 0], equity: 0.2 - i * 0.08, cubeless: 0.2 - i * 0.08, plies: 2 }));
+    return { kind: 'plays', turn: job.turn, dice: job.dice, plies: 2, plays };
+  }
+  // Doubles are worth 0.72, the rest nothing: the mean is 0.12.
+  const rolls = ROLLS.map(r => ({ ...r, equity: r.d1 === r.d2 ? 0.72 : 0 }));
+  return { kind: 'preroll', turn: job.turn, plies: 2, out: [0.55, 0, 0, 0, 0], cubeless: 0.1, equity: 0.1, rolls, spread: 0.2, cube: null };
+}
+function find(node, ok) {
+  if (ok(node)) return node;
+  for (const c of node.children) { const f = find(c, ok); if (f) return f; }
+  return null;
+}
+
+// A game three decisions in: 3-1 played, then 4-4 rolled by the other side.
+function started() {
+  const game = new Game({ cube: false });
+  const roll = game.roll([3, 1]);
+  const plays = legalPlays(roll.pos, roll.dice);
+  const play = game.play(plays[plays.length - 1].steps);   // the last of the list: the worst, as answerFor ranks them
+  const roll2 = game.roll([4, 4]);
+  return { game, roll, play, roll2 };
+}
+
+function rig(n = 1, game = null) {
+  const s = { game, engines: Array.from({ length: n }, () => new FakeEngine()), read: [], graded: [], fallback: 0, settled: 0 };
+  s.q = new CoachQueue(s.engines, {
+    game: () => s.game, options: () => ({ plies: 2, cubeful: false }),
+    onRead: node => s.read.push(node), onGrade: node => s.graded.push(node), onFallback: () => s.fallback++, onSettle: () => s.settled++,
+  });
+  // Answers whatever engine i is reading and lets the queue react.
+  s.answer = async (i = 0, res) => { const e = s.engines[i]; e.finish(res === undefined ? answerFor(e.job, s.game) : res); await tick(); };
+  // Answers until nothing is left to read.
+  s.drain = async () => { for (let k = 0; k < 200 && s.engines.some(e => e.busy); k++) for (let i = 0; i < n; i++) if (s.engines[i].busy) await s.answer(i); };
+  return s;
+}
+const tick = () => new Promise(r => setImmediate(r));
+
+test('the position on the board is read first, then the one before it, then back along the line', async () => {
+  const { game, roll, play, roll2 } = started();
+  const s = rig(1, game);
+  assert.deepEqual(s.q.queue(), [roll2, play, roll, game.root]);
+  s.q.schedule();
+  assert.deepEqual(s.engines[0].job.dice, [4, 4], 'a roll waiting to be played is read with its dice');
+  assert.equal(s.engines[0].opts.plies, 2);
+  assert.equal(s.engines[0].opts.cubeful, false);
+  assert.equal(s.engines[0].searches, 1);
+  s.q.schedule();
+  assert.equal(s.engines[0].searches, 1, 'one job per engine at a time');
+  await s.answer();
+  assert.equal(roll2.analysisDone, true);
+  assert.equal(roll2.analysis.kind, 'plays');
+  assert.equal(s.engines[0].job.dice, null, 'the position after a play is read before the roll');
+  assert.equal(s.engines[0].job.turn, play.pos.turn);
+  await s.drain();
+  assert.ok([game.root, roll, play, roll2].every(n => n.analysisDone));
+  assert.equal(game.root.analysis.kind, 'preroll');
+  assert.equal(s.q.busy, false);
+  assert.equal(s.engines[0].searches, 4, 'every position once');
+});
+
+test('with engines to spare, each takes a position of its own', () => {
+  const { game, roll2, play, roll } = started();
+  const s = rig(3, game);
+  s.q.schedule();
+  assert.deepEqual(s.q.jobs, [roll2, play, roll]);
+  assert.equal(s.q.busy, true);
+});
+
+test('a play is graded from the read of its roll, a roll\'s luck from the read before it', async () => {
+  const { game, roll, play, roll2 } = started();
+  const s = rig(1, game);
+  s.q.schedule();
+  await s.answer();                              // roll2: nothing to grade yet
+  assert.equal(play.grade, undefined);
+  await s.answer();                              // play (before the 4-4): the luck of the 4-4
+  assert.ok(Math.abs(roll2.luck - 0.6) < 1e-9, 'a double, worth 0.72 against a mean of 0.12');
+  await s.answer();                              // roll (the 3-1): grades the play
+  assert.equal(play.grade.grade, 'blunder');
+  assert.equal(play.grade.best.text, 'play0');
+  assert.deepEqual(s.graded, [play]);
+  await s.drain();
+  assert.equal(roll.luck, null, 'the opening roll is nobody\'s luck');
+  assert.deepEqual(s.graded, [play], 'graded once');
+});
+
+test('the only legal play is not graded, and is not asked about again', async () => {
+  const game = new Game({ cube: false });
+  const s = rig(1, game);
+  const roll = game.roll([3, 1]);
+  const play = game.play(legalPlays(roll.pos, roll.dice)[0].steps);
+  s.q.schedule();
+  await s.answer();
+  await s.answer(0, { kind: 'plays', turn: roll.pos.turn, dice: [3, 1], plies: 2, plays: [{ steps: play.steps, text: 'only', key: play.pos.key(), out: [0.5, 0, 0, 0, 0], equity: 0, cubeless: 0, plies: 2 }] });
+  assert.equal(play.grade, undefined);
+  assert.equal(play.noGrade, true);
+  assert.deepEqual(s.graded, []);
+});
+
+test('a first, shallower result is shown but grades nothing', async () => {
+  const { game, roll, play, roll2 } = started();
+  const s = rig(3, game);
+  s.q.schedule();
+  const e = s.engines[2];
+  assert.equal(s.q.jobs[2], roll);
+  e.opts.onProgress(answerFor(e.job, game), false);
+  assert.equal(roll.analysis.kind, 'plays');
+  assert.ok(!roll.analysisDone);
+  assert.equal(play.grade, undefined);
+  assert.deepEqual(s.read, [roll]);
+  assert.ok(roll2);
+});
+
+test('a result that comes back after stop() is dropped', async () => {
+  const { game, roll, play, roll2 } = started();
+  const s = rig(1, game);
+  s.q.schedule();
+  const e = s.engines[0], job = e.job, late = e.done, progress = e.opts.onProgress;
+  s.q.stop();
+  await tick();
+  assert.equal(s.q.jobs[0], null);
+  // The engine could not be interrupted and answers anyway.
+  progress(answerFor(job, game), false);
+  late(answerFor(job, game));
+  await tick();
+  assert.equal(roll2.analysis, null);
+  assert.ok(!roll2.analysisDone);
+  assert.deepEqual(s.read, []);
+  assert.equal(e.searches, 1, 'and nothing new was started by it');
+  assert.ok(roll && play);
+});
+
+test('a new game: reads of the old one are never attached, and none of its plays is graded', async () => {
+  const old = started();
+  const s = rig(2, old.game);
+  s.q.schedule();
+  const stale = s.engines.map(e => ({ job: e.job, done: e.done }));
+  // The page starts another game and stops the coach, as newGame() does.
+  s.game = new Game({ cube: false });
+  s.q.stop();
+  s.q.schedule();
+  for (const x of stale) x.done(answerFor(x.job, old.game));
+  await tick();
+  assert.ok([old.roll, old.play, old.roll2].every(n => !n.analysis && !n.analysisDone && !n.grade));
+  assert.deepEqual(s.graded, []);
+  await s.drain();
+  assert.equal(s.game.root.analysisDone, true);
+  assert.equal(s.q.busy, false);
+});
+
+test('a read of a game that was replaced without a stop is not attached either', async () => {
+  const old = started();
+  const s = rig(1, old.game);
+  s.q.schedule();
+  const e = s.engines[0], res = answerFor(e.job, old.game);
+  s.game = new Game({ cube: false });
+  e.opts.onProgress(res, false);
+  e.finish(res);
+  await tick();
+  assert.equal(old.roll2.analysis, null);
+  assert.deepEqual(s.read, []);
+  assert.equal(e.job.dice, null, 'the engine goes on with the new game');
+});
+
+test('a play on a branch left behind is graded only when its line is looked at again', async () => {
+  const { game, roll, play } = started();
+  const s = rig(1, game);
+  // Taken back to the roll, and another play made: the first is off the line.
+  game.goTo(roll);
+  const other = game.play(legalPlays(roll.pos, roll.dice)[1].steps);
+  s.q.schedule();
+  await s.drain();
+  assert.equal(other.grade.grade, 'mistake');
+  assert.equal(play.grade, undefined, 'not on the line: no grade');
+  assert.deepEqual(s.graded, [other]);
+  game.goTo(play);
+  s.q.schedule();
+  assert.equal(play.grade.grade, 'blunder', 'looked at again: graded from the read already made');
+  await s.drain();
+});
+
+test('the pip-count fallback turns the coach off: no read, no grade, no luck', async () => {
+  const { game, roll, play, roll2 } = started();
+  const s = rig(2, game);
+  s.q.schedule();
+  const res = { ...answerFor(s.engines[0].job, game), fallback: true };
+  await s.answer(0, res);
+  assert.equal(s.fallback, 1);
+  assert.equal(s.q.off, true);
+  assert.equal(s.q.busy, false);
+  assert.deepEqual(s.q.queue(), []);
+  assert.ok(s.engines.every(e => !e.busy), 'the other engine was stopped');
+  s.q.schedule();
+  assert.ok(s.engines.every(e => !e.busy));
+  assert.ok([game.root, roll, play, roll2].every(n => !n.analysis && !n.grade && n.luck == null));
+  assert.deepEqual(s.graded, []);
+});
+
+test('an engine that fails is not asked the same thing for ever', async () => {
+  const { game, roll2 } = started();
+  const s = rig(1, game);
+  s.q.schedule();
+  await s.answer(0, null);
+  assert.ok(!roll2.analysisDone);
+  assert.ok(!s.q.queue().includes(roll2));
+  await s.drain();
+  assert.equal(s.q.busy, false);
+  assert.equal(s.engines[0].searches, 4);
+  assert.ok(s.settled >= 4, 'the page is told after every job');
+});
+
+test('a finished game needs no engine for its last position', async () => {
+  const game = new Game({ cube: false });
+  const s = rig(1, game);
+  game.roll([3, 1]);
+  const end = game.resign(1);
+  s.q.schedule();
+  assert.equal(end.analysisDone, true);
+  assert.equal(end.analysis.side1Win, 0, 'side 2 won');
+  assert.ok(!s.q.queue().includes(end));
+});
+
+test('forget() has the whole game read again', async () => {
+  const { game, roll, play, roll2 } = started();
+  const s = rig(1, game);
+  s.q.schedule();
+  await s.drain();
+  assert.ok(play.grade && roll2.luck != null);
+  s.q.forget();
+  assert.ok([game.root, roll, play, roll2].every(n => !n.analysis && !n.analysisDone && !n.grade && n.luck == null));
+  assert.equal(s.q.busy, true);
+  s.q.schedule();
+  await s.drain();
+  assert.equal(play.grade.grade, 'blunder');
+});

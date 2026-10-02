@@ -52,9 +52,8 @@
       <button id="btnDone" class="primary" title="Finish your turn (Enter)">✓ Done</button>
       <button id="btnUndoStep" title="Put back the last checker you moved (Backspace)">Undo move</button>
       <button id="btnUndo" title="Go back to your last decision, with the same dice (U)">↶ Take back</button>
-      <!-- Hint and Their idea: enabled by Task 20 (the coach's hints). -->
-      <button id="btnHint" title="Show the coach's best plays (H)" disabled>💡 Hint</button>
-      <button id="btnThreat" title="What would the opponent play if it were their turn? (O)" disabled>👁 Their idea</button>
+      <button id="btnHint" title="Show the coach's best plays for your roll (H)">💡 Hint</button>
+      <button id="btnThreat" title="What does the other side hope to roll after your play, and what can it hit? (O)">👁 Their idea</button>
       <button id="btnAI" title="Let the AI roll and play for the side to move">🤖 AI move</button>
       <button id="btnResign">Resign</button>
       <button id="btnNew">New game</button>
@@ -74,15 +73,16 @@
     <section id="scorePanel" class="card score-panel" hidden></section>
     <section class="card coach">
       <h2>Coach <span id="coachStatus" class="muted small"></span></h2>
-      <!-- The win chance bar and the coach's comments are filled in by the coach tasks (Milestone 3). -->
-      <div class="winbar" title="Chance of winning, according to the coach" hidden>
-        <div class="winbar-b" id="winB"></div>
-        <span id="winLabelB" class="wl wl-b"></span>
-        <span id="winLabelW" class="wl wl-w"></span>
+      <div class="winbar" id="winbar" title="Chance of winning the game, according to the coach">
+        <div class="winbar-fill" id="winFill"></div>
+        <span id="winLabelL" class="wl wl-l"></span>
+        <span id="winLabelR" class="wl wl-r"></span>
       </div>
+      <p id="stake" class="score-est" title="The average result from here in points: a gammon counts double, a backgammon three times."></p>
+      <p id="luck" class="luck" hidden></p>
       <p id="coachNote" class="muted" hidden></p>
       <div id="feedback" class="feedback"></div>
-      <ul id="warnings" class="warnings"></ul>
+      <div id="hintBox" class="hint-box" hidden></div>
       <div id="threatBox" class="threat-box" hidden></div>
     </section>
 
@@ -92,6 +92,7 @@
       <div class="legend">
         <span><i class="lg-wr"></i>Win chance</span>
         <span><i class="lg-dot" style="background:#e07b2c"></i>Mistake</span>
+        <span><i class="lg-luck"></i>Very lucky or unlucky roll</span>
       </div>
       <div id="review" class="review"></div>
     </section>
@@ -99,6 +100,7 @@
     <section class="card">
       <h2>Show on board</h2>
       <div id="toggles" class="toggles"></div>
+      <p class="muted small keys">Keys: <kbd>Space</kbd> roll · <kbd>Enter</kbd> done · <kbd>Backspace</kbd> put a checker back · <kbd>U</kbd> take back · <kbd>H</kbd> hint · <kbd>O</kbd> their idea · <kbd>←</kbd> <kbd>→</kbd> step through the game · <kbd>R</kbd> repeat the last announcement · <kbd>A</kbd> speech on or off · <kbd>Esc</kbd> put away a hint or a preview. The letters above switch what is shown on the board.</p>
     </section>
 
   </aside>
@@ -112,6 +114,17 @@
         <small class="muted help">Your dice roll by themselves when there is nothing to decide before the roll.</small>
         <label class="inline"><input type="checkbox" id="optLadder"> Change AI strength after each game</label>
         <small class="muted help">Win and the next game is a level up; lose and it's a level down.</small>
+        <label>Coach depth
+          <select id="optCoach">
+            <option value="quick">Quick</option>
+            <option value="normal">Normal</option>
+            <option value="deep">Deep (slower)</option>
+          </select>
+        </label>
+        <label>Coach explains for <select id="optCoachFor"></select></label>
+        <label class="inline"><input type="checkbox" id="optGradeAI"> Grade the AI's plays too</label>
+        <label class="inline"><input type="checkbox" id="optFindYourself"> Find better moves yourself</label>
+        <small class="muted help">After a mistake the coach doesn't name its play: try again, or ask to see it.</small>
         <label class="inline"><input type="checkbox" id="optSound"> Sound</label>
         <label class="inline"><input type="checkbox" id="optSpeak"> Speak announcements</label>
         <small class="muted help" id="speakNote" hidden>Speech isn't available in this browser.</small>

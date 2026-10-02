@@ -27,7 +27,7 @@
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
     color-scheme: dark;
   }
-  .g-white { opacity: .14; } /* keep the light win-rate line readable on the graph's lower band */
+  .g-bottom { opacity: .14; } /* keep the light win-chance line readable on the graph's lower band */
 }
 
 * { box-sizing: border-box; }
@@ -160,16 +160,21 @@ button.pass-btn { display: none; }
 .coach { min-height: 400px; } /* room for a typical comment from the start; it grows from there (holdCoachHeight) */
 .card h2 { font-size: 15px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 
+/* The left part is the player's chance (in study mode the light side's), in the
+   colour of that side's checkers; the rest is the other side's. */
 .winbar {
   position: relative; height: 26px; border-radius: 8px; overflow: hidden;
-  background: #f4f3ee; border: 1px solid #c9cfc3;
+  background: #1c1c1c; border: 1px solid #c9cfc3;
 }
-.winbar-b { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#3a3a3a, #111); transition: width .35s; }
-.wl { position: absolute; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 650; }
-.wl-b { left: 8px; color: #fff; mix-blend-mode: difference; }
-.wl-w { right: 8px; color: #222; }
+.winbar-fill { position: absolute; inset: 0 auto 0 0; background: #f4f3ee; transition: width .35s; }
+.winbar.dark-left { background: #f4f3ee; }
+.winbar.dark-left .winbar-fill { background: linear-gradient(#3a3a3a, #111); }
+/* White ink over a difference blend reads on either colour, wherever the split falls. */
+.wl { position: absolute; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 650; color: #fff; mix-blend-mode: difference; }
+.wl-l { left: 8px; }
+.wl-r { right: 8px; }
 .score-est { margin: 6px 0 4px; font-size: 14px; }
-.opening { margin: 0 0 8px; font-size: 14px; }
+.luck { margin: 0 0 6px; font-size: 14px; }
 
 .feedback p { margin: 6px 0; }
 .feedback .tip { color: var(--ink); background: color-mix(in srgb, var(--accent) 8%, transparent); padding: 8px 10px; border-radius: 8px; }
@@ -197,6 +202,14 @@ button.pass-btn { display: none; }
   background: color-mix(in srgb, #e03131 10%, transparent); border-left: 3px solid #e03131;
 }
 .threat-box p { margin: 4px 0; }
+.hint-box {
+  margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 14px;
+  background: color-mix(in srgb, #e2c35a 16%, transparent); border-left: 3px solid #e2c35a;
+}
+.hint-box p { margin: 4px 0; }
+.hints { margin: 4px 0 0; padding-left: 22px; }
+.hints li { padding: 2px 0; }
+.hints .lg-dot { display: inline-block; vertical-align: middle; margin-right: 6px; }
 .review { margin-top: 10px; display: grid; gap: 7px; font-size: 13px; }
 .rv-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .rv-row .pill { font-size: 11px; padding: 1px 7px; }
@@ -208,17 +221,17 @@ button.pass-btn { display: none; }
 .rv-worst { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
 .graph { height: 110px; cursor: pointer; }
 .graph-svg { width: 100%; height: 100%; display: block; border-radius: 6px; }
-/* Upper half is Black's side of 50%, lower half is White's; tinted to match. */
-.g-black { fill: #2d2a26; opacity: .12; }
-.g-white { fill: #fff; opacity: .6; }
+/* Upper half: the player (in study mode the light side) is ahead; lower half: behind. */
+.g-top { fill: #2d2a26; opacity: .12; }
+.g-bottom { fill: #fff; opacity: .6; }
 .g-mid { stroke: var(--muted); stroke-dasharray: 4 4; opacity: .5; }
 .g-cur { stroke: var(--accent); stroke-width: 2; }
 .g-wr { fill: none; stroke: var(--ink); stroke-width: 2; }
-.g-score { fill: none; stroke: #3b82c4; stroke-width: 1.5; stroke-dasharray: 5 3; }
+.g-luck { stroke: var(--chance); stroke-width: 1.5; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .legend i { display: inline-block; vertical-align: middle; margin-right: 5px; }
 .lg-wr { width: 16px; border-top: 2px solid var(--ink); }
-.lg-score { width: 16px; border-top: 2px dashed #3b82c4; }
+.lg-luck { width: 8px; height: 8px; border: 1.5px solid var(--chance); transform: rotate(45deg); margin-left: 2px; }
 .lg-dot { width: 9px; height: 9px; border-radius: 50%; }
 
 .toggles { display: grid; gap: 4px; }
@@ -255,6 +268,9 @@ button.pass-btn { display: none; }
 .score-table th:first-child, .score-table td:first-child { text-align: left; }
 .score-table .total td { font-weight: 700; border-bottom: 0; }
 .score-panel p.muted { font-size: 13px; margin: 6px 0; }
+.score-panel .totals { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; }
+.score-panel .totals li { padding: 2px 0; }
+.keys { margin: 10px 0 0; line-height: 1.9; }
 .score-panel .advice { background: color-mix(in srgb, var(--good) 14%, transparent); padding: 6px 9px; border-radius: 8px; font-size: 14px; }
 
 /* ---------------------------------------------------------------- dialog */
@@ -316,6 +332,7 @@ menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 1
 .board-svg .target.hit { fill: rgba(210, 65, 58, .2); stroke: #ff6b6b; }
 .board-svg .target.tray { fill: rgba(116, 192, 252, .18); stroke-dasharray: 14 9; stroke-width: 6; }
 .board-svg .selected { fill: none; stroke: #ffd43b; stroke-width: 9; }
+.board-svg .dice-note { fill: #f5efd9; font-size: 30px; font-weight: 650; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: rgba(4, 21, 11, .55); stroke-width: 5; }
 .board-svg .mark-label { fill: #fff; font-size: 28px; font-weight: 750; text-anchor: middle; dominant-baseline: central; }
 .board-svg .cursor { fill: none; stroke: #74c0fc; stroke-width: 8; }
 .board-svg:focus { outline: none; }

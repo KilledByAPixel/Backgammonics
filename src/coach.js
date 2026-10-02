@@ -62,8 +62,11 @@ export function gradesNode(node, human, gradeAI) {
   return !human || node.side === human || !!gradeAI;
 }
 
-// Luck of a roll: what its best play is worth against the average roll.
+// Luck of a roll: what its best play is worth against the average roll. 0
+// without a read of the position before the roll, or with one made by the
+// pip-count fallback.
 export function luckOf(preroll, dice) {
+  if (!preroll || !preroll.rolls || preroll.fallback) return 0;
   const hi = Math.max(dice[0], dice[1]), lo = Math.min(dice[0], dice[1]);
   const roll = preroll.rolls.find(r => r.d1 === hi && r.d2 === lo);
   if (!roll) return 0;
@@ -113,7 +116,7 @@ export function totals(line, side) {
   const t = { errors: 0, luck: 0, decisions: 0 };
   for (const n of line) {
     if (n.side !== side) continue;
-    if (n.grade) { t.errors += n.grade.loss; t.decisions++; }
+    if (n.grade) { t.errors += n.grade.loss || 0; t.decisions++; }
     if (n.kind === 'roll') t.luck += n.luck || 0;
   }
   return t;

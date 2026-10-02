@@ -234,7 +234,8 @@ export class BoardView {
   //   numbers, pips,             booleans: point numbers (the mover's numbering) and pip counts
   //   animate,                   { steps, side } | null: steps as board.js makes them (from, to, hit) in the mover's own numbering
   //   cursor,                    a slot to put the keyboard cursor on; null clears it, undefined leaves it
-  //   diceSide }                optional 1 or 2: draw the dice on that side's half instead of pos.turn's (the AI's dice stay up)
+  //   diceSide,                  optional 1 or 2: draw the dice on that side's half instead of pos.turn's (the AI's dice stay up)
+  //   diceNote }                optional words printed under the dice (how lucky the roll was)
   // render is idempotent: the checkers are rebuilt, and a move animated, only when the position, the
   // orientation or the animate value (compared by content, not identity) changes. So the page may build
   // a fresh equal animate object on every render; the same steps on a different position do play again.
@@ -405,13 +406,15 @@ export class BoardView {
     if (!s.dice) { l.replaceChildren(); return; }
     const [a, b] = s.dice, shown = a === b ? [a, a, a, a] : [a, b];
     const cx = HALF_X[(s.diceSide || s.pos.turn) === bottom ? 1 : 0], gap = 86;
-    l.replaceChildren(...shown.map((v, i) => {
+    const kids = shown.map((v, i) => {
       const used = !!(s.used && s.used[i]);
       const g = mk('g', { class: used ? 'die used' : 'die', 'data-value': v, transform: `translate(${cx + (i - (shown.length - 1) / 2) * gap} ${MID})` },
         mk('rect', { x: -36, y: -36, width: 72, height: 72, rx: 12 }));
       for (const [px, py] of PIPS[v]) g.appendChild(mk('circle', { class: 'pip', cx: px * 20, cy: py * 20, r: 7 }));
       return g;
-    }));
+    });
+    if (s.diceNote) kids.push(mk('text', { class: 'dice-note', x: cx, y: MID + 66 }, s.diceNote));
+    l.replaceChildren(...kids);
   }
 
   drawCube(s, bottom) {
