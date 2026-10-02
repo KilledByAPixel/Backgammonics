@@ -287,3 +287,29 @@ menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 1
 .lesson { background: color-mix(in srgb, #7b5ea7 12%, transparent); border-left: 3px solid #7b5ea7; padding: 6px 9px; border-radius: 6px; font-size: 14px; }
 .pz-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; flex-wrap: wrap; }
 .pz-foot select { padding: 4px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--btn); }
+
+/* ---------------------------------------------------------------- board */
+/* The backgammon board (src/view.js). The SVG is 1300 x 1000; the page sizes its wrapper. */
+.board-svg .pt-a { fill: #d8c9a6; }
+.board-svg .pt-b { fill: #9c4a30; }
+.board-svg .bar { fill: #3a2819; }
+.board-svg .tray { fill: #2a1d12; stroke: #5b4330; stroke-width: 3; }
+.board-svg .pt-num { fill: #d8c7a8; font-size: 26px; text-anchor: middle; dominant-baseline: central; }
+.board-svg .pipct { fill: #d8c7a8; font-size: 22px; text-anchor: middle; dominant-baseline: central; }
+.board-svg .hit { fill: transparent; }
+.board-svg .checker.ghost, .board-svg .borne.ghost { opacity: .5; }
+.board-svg .count { text-anchor: middle; dominant-baseline: central; font-size: 40px; font-weight: 700; pointer-events: none; }
+.board-svg .die rect { fill: #f7f3e8; stroke: #b9b19b; stroke-width: 3; filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, .35)); }
+.board-svg .die .pip { fill: #1c1a17; }
+.board-svg .die.used { opacity: .3; }
+.board-svg .cube rect { fill: #f2e2a0; stroke: #8a6d1f; stroke-width: 3; filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, .4)); }
+.board-svg .cube-v { fill: #3b2d05; font-weight: 800; text-anchor: middle; dominant-baseline: central; }
+.board-svg .cube.offered rect { stroke: #d2413a; stroke-width: 6; }
+.board-svg .target { fill: rgba(116, 192, 252, .22); stroke: #74c0fc; stroke-width: 8; }
+.board-svg .target.hit { fill: rgba(210, 65, 58, .2); stroke: #ff6b6b; }
+.board-svg .target.tray { fill: rgba(116, 192, 252, .18); stroke-dasharray: 14 9; stroke-width: 6; }
+.board-svg .selected { fill: none; stroke: #ffd43b; stroke-width: 9; }
+.board-svg .mark-label { fill: #fff; font-size: 28px; font-weight: 750; text-anchor: middle; dominant-baseline: central; }
+.board-svg .cursor { fill: none; stroke: #74c0fc; stroke-width: 8; }
+.board-svg:focus { outline: none; }
+.board-svg:focus-visible { outline: 3px solid #74c0fc; outline-offset: 3px; }

@@ -42,6 +42,8 @@ test('build: everything the page needs is there, and no zip when asked not to', 
   // the speed bench is a development page
   assert.ok(!existsSync(join(out, 'bench.html')), 'bench.html is not published');
   assert.ok(existsSync('bench.html'), 'bench.html is at the repo root, where the dev server serves it');
+  assert.ok(!existsSync(join(out, 'board-demo.html')), 'board-demo.html is not published');
+  assert.ok(existsSync('board-demo.html'), 'board-demo.html is at the repo root');
 });
 
 // The built page's start-up script, run with a fake network, clock and page.

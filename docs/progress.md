@@ -204,3 +204,10 @@ where the time of the 2-ply rankings goes (evaluations counted; the parts of one
 - `tools/levels.js`: `node tools/levels.js <a> <b> [games] [seed]`, cubeless, dice sequence replayed with sides swapped; prints wins, b's share, points per game for b. Progress to stderr every 10 games.
 - Tests: 109 of 109 pass in the full suite (6 new levels tests: the brief's 5 plus the empty-play and ladder test).
 - Note: with no legal move `legalPlays` returns one play with empty steps (not an empty list); `pickLevelPlay` returns `[]` either way.
+
+## Task 15: the board
+- `src/view.js`: `BoardView` (SVG, built once; layers for numbers, pips, checkers, ghosts, arrows, targets, marks, dice, cube, cursor, hit areas) plus pure `layout`, `slotOf`, `pointOf`. Slots in side 1's numbering (`0-23`, `bar1/2`, `off1/2`). Colours of the two sides sit in one table (`LOOK`; side 1 light, side 2 dark). Dice `used` is an array of booleans, one per die shown (four for doubles). `moveCursor` takes a number or `{ dx, dy }` over a 14 x 2 grid; `setLabel(text)` sets the aria-label.
+- Animation: the DOM always holds the end position; moved checkers are offset to their start and a CSS transition (180 ms per step, 240 ms stagger) carries them. Checkers are rebuilt only when the position, orientation or `animate` object changes.
+- With side 2 at the bottom the points are mirrored top to bottom (not turned round), so its home is bottom right and the tray stays on the right.
+- `test/view.test.js`: the brief's three geometry tests plus 12 more on a stub document (start, mid-turn, bar and tray, stacks, cube, animation, events and keyboard). `board-demo.html` is a dev page (not published; `test/build.test.js` checks that). Board CSS is in `style.css` under `/* board */`; `.board-wrap` is still the Reversi square, the page task should make it 13:10.
+- Checked in the preview browser: demo states render, 30 board checkers in every state, transforms resolve to the expected pixels (screenshots time out in the hidden pane).
