@@ -111,7 +111,7 @@
       <div class="settings">
         <label>AI strength <select id="optLevel"></select></label>
         <label class="inline"><input type="checkbox" id="optAutoRoll"> Roll for me</label>
-        <small class="muted help">Your dice roll by themselves when there is nothing to decide before the roll.</small>
+        <small class="muted help">Your dice roll by themselves when there is nothing to decide before the roll. Off, you click the dice.</small>
         <label class="inline"><input type="checkbox" id="optLadder"> Change AI strength after each game</label>
         <small class="muted help">Win and the next game is a level up; lose and it's a level down.</small>
         <label>Coach depth
@@ -145,7 +145,7 @@
         <p>Each turn you roll two dice. Each die is a separate move: with a 5 and a 3 you can move one checker 5 and another 3, or one checker 8 in two steps. <b>Doubles</b> are played four times: 4-4 gives four moves of 4.</p>
         <p>A checker may land on an empty point, on a point where you already have checkers, or on a point where the other side has a single checker. It may not land on a point where the other side has two or more: that point is closed to you.</p>
         <p>You must play both dice if you can. If only one can be played, you must play the higher one when either could be.</p>
-        <p>Turn on <b>Destinations</b> to see where the checker you picked up can land. Click or tap a checker, then the point it goes to.</p>
+        <p>Click or tap the dice to roll. The checkers that can move are ringed: click or tap one to pick it up, then the point it goes to. Nothing moves until you choose where. Turn on <b>Destinations</b> to see where the checker you picked up can land.</p>
       </details>
       <details>
         <summary>Hitting and coming in from the bar</summary>
@@ -190,7 +190,7 @@
       </details>
       <details>
         <summary>Keyboard</summary>
-        <p><kbd>Tab</kbd> to the board, then <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> move around it and <kbd>Enter</kbd> picks a checker up and puts it down. The board says what is on each point when you reach it.</p>
+        <p><kbd>Tab</kbd> to the board, then <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> move around it and <kbd>Enter</kbd> picks a checker up and puts it down. The board says what is on each point when you reach it. When the dice wait to be rolled, one more <kbd>Tab</kbd> reaches them, and <kbd>Enter</kbd> or <kbd>Space</kbd> rolls.</p>
         <p><kbd>Space</kbd> roll · <kbd>Enter</kbd> done · <kbd>Backspace</kbd> put a checker back · <kbd>D</kbd> double · <kbd>T</kbd> take and <kbd>P</kbd> pass when a double is offered · <kbd>U</kbd> take back · <kbd>H</kbd> hint · <kbd>O</kbd> their idea · <kbd>Esc</kbd> put away a hint or a preview<br>
         <kbd>←</kbd> <kbd>→</kbd> step through the game when the board does not have the focus (on the board they move its cursor); <kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> and <kbd>PgDn</kbd> always do.</p>
         <p>These switch what is shown on the board: <kbd>P</kbd> pip counts · <kbd>X</kbd> shots · <kbd>M</kbd> points to make · <kbd>V</kbd> destinations · <kbd>L</kbd> last play · <kbd>B</kbd> best play · <kbd>G</kbd> grades · <kbd>N</kbd> point numbers.</p>

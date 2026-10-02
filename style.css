@@ -293,9 +293,19 @@ menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 1
 .board-svg .hit, .board-svg .cube-tip { fill: transparent; }
 .board-svg .checker.ghost, .board-svg .borne.ghost { opacity: .5; }
 .board-svg .count { text-anchor: middle; dominant-baseline: central; font-size: 40px; font-weight: 700; pointer-events: none; }
-.board-svg .die rect { fill: #f7f3e8; stroke: #b9b19b; stroke-width: 3; filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, .35)); }
-.board-svg .die .pip { fill: #1c1a17; }
+.board-svg .die rect, .board-svg .roll-die rect { fill: #f7f3e8; stroke: #b9b19b; stroke-width: 3; filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, .35)); }
+.board-svg .die .pip, .board-svg .roll-die .pip { fill: #1c1a17; }
 .board-svg .die.used { opacity: .3; }
+/* The dice waiting to be rolled: faded, a button (src/view.js rollBtn). Pointing at them or focusing them lights them. */
+.board-svg .roll-dice { cursor: pointer; outline: none; }
+.board-svg .roll-die { opacity: .45; transition: opacity .12s; }
+.board-svg .roll-dice:hover .roll-die, .board-svg .roll-dice:focus-visible .roll-die { opacity: .95; }
+.board-svg .roll-hit { fill: transparent; stroke: transparent; stroke-width: 6; }
+.board-svg .roll-dice:hover .roll-hit { fill: rgba(255, 255, 255, .1); }
+.board-svg .roll-dice:focus-visible .roll-hit { stroke: #74c0fc; }
+.board-svg .roll-label { fill: #f5efd9; font-size: 30px; font-weight: 650; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: rgba(4, 21, 11, .55); stroke-width: 5; }
+/* A checker that can move with the dice left: a thin warm ring. Destinations are the blue rings below. */
+.board-svg .movable { fill: none; stroke: #ffc93c; stroke-width: 5; filter: drop-shadow(0 0 5px rgba(255, 201, 60, .85)); }
 .board-svg .cube rect { fill: #f2e2a0; stroke: #8a6d1f; stroke-width: 3; filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, .4)); }
 .board-svg .cube-v { fill: #3b2d05; font-weight: 800; text-anchor: middle; dominant-baseline: central; }
 .board-svg .cube.offered rect { stroke: #d2413a; stroke-width: 6; }
