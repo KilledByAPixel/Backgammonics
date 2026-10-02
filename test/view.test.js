@@ -364,3 +364,16 @@ test('the arrows reach all 28 slots, with either side at the bottom', () => {
     assert.equal(new Set(row).size, 14);
   }
 });
+
+test('a held arrow moves the cursor once; the slots live in a DOM-free module and view.js still exports them', async () => {
+  const { root, view, cursors } = mount();
+  view.render(base(Position.start()));
+  const svg = root.kids[0];
+  svg.on.focus();
+  const n = cursors.length;
+  svg.on.keydown({ key: 'ArrowRight', repeat: true, preventDefault() {}, stopPropagation() {} });
+  assert.equal(cursors.length, n, 'a repeat does nothing');
+  const slots = await import('../src/slots.js');
+  assert.equal(slots.slotOf, slotOf);
+  assert.equal(slots.pointOf, pointOf);
+});

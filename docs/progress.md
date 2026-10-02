@@ -410,3 +410,10 @@ where the time of the 2-ply rankings goes (evaluations counted; the parts of one
   - **Totals in points, pass:** seed 44, level 6, doubled at node 15 of 109, the AI wins 2 points at cube 2. At a cube of 1 the sums were You 0.03 lost and +0.47 luck, AI 0.19 and +1.12; the panel now reads "Your mistakes cost 0.05; the dice gave you +0.21. The AI's mistakes cost 0.27; the dice gave it +2.52." For the player: +0.21 − 2.52 + 0.27 − 0.05 = −2.09 against a result of −2.
   - Also: "AI move" disabled on the answered double; the held AI double is not marked announced by `goTo`; hints "The coach would double here." (ahead), "…: you are behind." (`nd −0.13` and `−0.08`). No console errors.
 - Tests: 265 of 265 in the full suite; `npm run build` passes.
+
+### Task 23, fix round 1
+- Take back mid-turn says "All checkers put back."; any take-back clears the prompt memory so "Press Space to roll..." is said again; U during the AI's turn stays (commented as deliberate) and announces where it went back to.
+- The board's name comes from the page (`${APP_NAME} board.` passed to `boardLabel`); view.js's default label no longer names the app. `slotOf`/`pointOf` moved to the DOM-free `src/slots.js`; `view.js` re-exports them; `access.js` imports from slots.js.
+- Keys: a focused `select` keeps all its keys (typeahead); `event.repeat` ignored for every key, board arrows included; Esc with a pick-up says "Selection cleared."; spoken position uses "Turn N" like the move label.
+- Browser check (`?fast`): U mid-turn "All checkers put back."; Esc "Selection cleared."; held Right (repeat) nothing, then one step; D with the level select focused: no double, silent; U after a play: "Taken back. Turn 1. The AI rolled 1 and 2 and played 24 to 22, 8 to 7. You to roll. Press Space to roll, or D to double."
+- Tests: full suite and build pass.

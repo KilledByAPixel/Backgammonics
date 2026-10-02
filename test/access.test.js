@@ -156,23 +156,23 @@ test('positionPhrase: stepping through the game', () => {
   const g = new Game({ cube: true });
   assert.equal(positionPhrase(g.root, who), 'The start of the game.');
   const open = g.roll([3, 1]);
-  assert.equal(positionPhrase(open, who), 'Move 1. Opening roll: 3 and 1. You start.');
+  assert.equal(positionPhrase(open, who), 'Turn 1. Opening roll: 3 and 1. You start.');
   const p = parsePlay('8/5 6/5', open.pos, open.dice);
   const play = g.play(p.steps);
-  assert.equal(positionPhrase(play, who), 'Move 1. You rolled 3 and 1 and played 8 to 5, 6 to 5.');
+  assert.equal(positionPhrase(play, who), 'Turn 1. You rolled 3 and 1 and played 8 to 5, 6 to 5.');
   const dbl = g.double();
-  assert.equal(positionPhrase(dbl, who), 'Move 2. The AI doubles to 2.');
+  assert.equal(positionPhrase(dbl, who), 'Turn 2. The AI doubles to 2.');
   const take = g.take();
-  assert.equal(positionPhrase(take, who), 'Move 2. You take. The cube is yours at 2.');
+  assert.equal(positionPhrase(take, who), 'Turn 2. You take. The cube is yours at 2.');
   const roll = g.roll([6, 5]);
-  assert.equal(positionPhrase(roll, who), 'Move 2. The AI rolled 6 and 5.');
+  assert.equal(positionPhrase(roll, who), 'Turn 2. The AI rolled 6 and 5.');
   const g2 = new Game({ cube: true });
   g2.roll([3, 1]); g2.play(parsePlay('8/5 6/5', g2.current.pos, [3, 1]).steps);
   g2.double();
-  assert.equal(positionPhrase(g2.pass(), who), 'Move 2. You pass and lose 1 point.', 'the side that gave up is the one named');
+  assert.equal(positionPhrase(g2.pass(), who), 'Turn 2. You pass and lose 1 point.', 'the side that gave up is the one named');
   const g3 = new Game({ cube: true });
   g3.roll([3, 1]);
-  assert.equal(positionPhrase(g3.resign(1), who), 'Move 1. You resign and lose 1 point.');
+  assert.equal(positionPhrase(g3.resign(1), who), 'Turn 1. You resign and lose 1 point.');
 });
 
 test('positionPhrase: a play with no move, and one that could be played only in part', () => {
@@ -181,8 +181,8 @@ test('positionPhrase: a play with no move, and one that could be played only in 
   g.root.pos = pos; g.root.phase = 'roll';
   const roll = g.roll([3, 2]);
   const play = g.play([]);
-  assert.equal(positionPhrase(roll, who), 'Move 1. You rolled 3 and 2.');
-  assert.equal(positionPhrase(play, who), 'Move 1. You rolled 3 and 2 and could not move.');
+  assert.equal(positionPhrase(roll, who), 'Turn 1. You rolled 3 and 2.');
+  assert.equal(positionPhrase(play, who), 'Turn 1. You rolled 3 and 2 and could not move.');
 });
 
 // ------------------------------------------------------------------ text
@@ -202,7 +202,7 @@ test('linkPoints: point names in the coach text carry the side and the point', (
 });
 
 test('boardLabel: whose turn it is and the dice', () => {
-  assert.equal(boardLabel({ phase: 'play', name: 'You', dice: [6, 3], left: 2 }), 'Backgammon board. You to play 6 and 3. Arrow keys move the cursor, Enter picks up or puts down.');
+  assert.equal(boardLabel({ intro: 'Backgammon board.', phase: 'play', name: 'You', dice: [6, 3], left: 2 }), 'Backgammon board. You to play 6 and 3. Arrow keys move the cursor, Enter picks up or puts down.');
   assert.match(boardLabel({ phase: 'play', name: 'The AI', dice: [4, 4], left: 2 }), /The AI to play double 4, 2 dice left\./);
   assert.match(boardLabel({ phase: 'play', name: 'You', dice: [6, 3], left: 1 }), /You to play 6 and 3, 1 die left\./);
   assert.match(boardLabel({ phase: 'roll', name: 'You' }), /You to roll\./);

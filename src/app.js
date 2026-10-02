@@ -394,6 +394,7 @@ function takeBack() {
     while (turn.steps.length) turn.undo();
     playSound('undo');
     save(); render();
+    announce('All checkers put back.');
     return true;
   }
   const target = takeBackTarget();
@@ -402,7 +403,7 @@ function takeBack() {
   clearCoachViews();
   playSound('undo');
   game.goTo(target);
-  overShown = null; live = true;
+  overShown = null; live = true; prompted = null;   // the prompt for what to do now is said again
   announce(`Taken back. ${positionPhrase(target, name)}`);
   afterChange();
   return true;
@@ -1136,6 +1137,7 @@ function boardMarks(node, pos) {
 function labelBoard() {
   const node = game.current, c = node.pos.turn, d = shownDice();
   view.setLabel(boardLabel({
+    intro: `${APP_NAME} board.`,
     over: game.isOver(node), phase: node.phase, name: name(node.phase === 'answer' ? 3 - c : c), other: name(c),
     dice: node.dice, left: d ? d.used.filter(u => !u).length : 0,
   }));
@@ -1763,12 +1765,12 @@ function setupControls() {
     if (e.target instanceof Element) {
       // Leave typing alone, but a focused toggle or select must not swallow the game shortcuts.
       if (e.target.closest('textarea, dialog, input:not([type=checkbox]):not([type=radio])')) return;
-      if (e.target.closest('select') && /^(Arrow|Home|End|Enter| )/.test(e.key)) return;
+      if (e.target.closest('select')) return;   // its own keys, and typeahead
       onButton = !!e.target.closest('button, summary, a, input');
     }
     const k = e.key.toLowerCase();
-    // A held key does not act again: only the arrows repeat.
-    if (e.repeat && !e.key.startsWith('Arrow')) { if (e.key === ' ' || e.key === 'Enter') e.preventDefault(); return; }
+    // A held key does not act again, the navigation keys included.
+    if (e.repeat) { if (e.key === ' ' || e.key === 'Enter') e.preventDefault(); return; }
     if (e.key === 'ArrowLeft') nav('prev');
     else if (e.key === 'ArrowRight') nav('next');
     else if (e.key === 'Home') nav('first');
@@ -1782,10 +1784,10 @@ function setupControls() {
     else if (k === 's') { if (!$('#optSpeak').disabled) $('#optSpeak').click(); }
     else if (k === 'r') repeatLast();
     else if (k === 'd') { if (double()) focusBoard(); }
-    else if (k === 'u') takeBack();
+    else if (k === 'u') takeBack();   // deliberate, also while the AI is thinking: it cancels the AI and says where it went back to
     else if (k === 'h') toggleHint();
     else if (k === 'o') toggleThreat();
-    else if (e.key === 'Escape') { if (turn) turn.selected = null; picked = [0, 0]; clearCoachViews(); render(); }
+    else if (e.key === 'Escape') { if (turn && turn.selected !== null) announce('Selection cleared.'); if (turn) turn.selected = null; picked = [0, 0]; clearCoachViews(); render(); }
     else if (toggleKey[k]) {
       const key = toggleKey[k];
       settings.show[key] = !settings.show[key];

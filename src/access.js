@@ -7,7 +7,7 @@
 // 'Light'; or a function from a side to one), so app.js stays the one place
 // that knows how the sides are called.
 import { BAR, OFF, stepsFrom } from './board.js';
-import { pointOf } from './view.js';
+import { pointOf } from './slots.js';
 
 const plural = (n, w) => `${n} ${n === 1 ? w : w + 's'}`;
 const cap = s => s[0].toUpperCase() + s.slice(1);
@@ -116,7 +116,7 @@ function turnNumber(node) {
   return turns;
 }
 
-// What stepping to a node in the game says: "Move 12. You rolled 6 and 3 and played 24 to 18, 13 to 10."
+// What stepping to a node in the game says: "Turn 12. You rolled 6 and 3 and played 24 to 18, 13 to 10."
 export function positionPhrase(node, who) {
   if (!node.parent) return 'The start of the game.';
   const name = who(node.side), v = node.pos.cube.value;
@@ -124,13 +124,13 @@ export function positionPhrase(node, who) {
     : node.kind === 'play' ? playPhrase(name, node.steps, node.dice)
     : node.kind === 'double' ? cubePhrase(name, 'double', v * 2)
     : cubePhrase(name, node.kind, v);
-  return `Move ${turnNumber(node)}. ${what}`;
+  return `Turn ${turnNumber(node)}. ${what}`;
 }
 
-// The board's accessible name: whose turn it is, and the dice. s: { over, phase,
+// The board's accessible name: whose turn it is, and the dice. s: { intro ("Backgammon board.", from the page), over, phase,
 // name (who acts, as a sentence starts), other (the other side), dice, left (dice not yet played) }.
 export function boardLabel(s) {
-  const intro = 'Backgammon board.';
+  const intro = s.intro;
   let state;
   if (s.over) state = 'The game is over.';
   else if (s.phase === 'opening') state = 'Waiting for the opening roll.';

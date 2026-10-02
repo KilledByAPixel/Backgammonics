@@ -9,6 +9,8 @@
 // layout, slotOf and pointOf are pure and touch no document, so they work
 // without a browser; everything that draws lives in BoardView.
 import { BAR, OFF } from './board.js';
+import { slotOf, pointOf } from './slots.js';
+export { slotOf, pointOf };
 
 const W = 1300, H = 1000;
 const PW = 90, R = 42, STEP = 84;             // point width, checker radius, stack spacing
@@ -26,18 +28,6 @@ const LOOK = {
 const ARROW = { 1: '#2f7fbf', 2: '#d9822b' };
 
 // ------------------------------------------------------------------ geometry (pure)
-
-export function slotOf(side, i) {
-  if (i === BAR) return 'bar' + side;
-  if (i === OFF) return 'off' + side;
-  return side === 1 ? i : 23 - i;
-}
-
-export function pointOf(side, slot) {
-  if (slot === 'bar' + side) return BAR;
-  if (slot === 'off' + side) return OFF;
-  return typeof slot === 'number' ? (side === 1 ? slot : 23 - slot) : null;
-}
 
 const isPoint = slot => typeof slot === 'number';
 const sideOfSlot = slot => +String(slot).slice(-1);
@@ -148,7 +138,7 @@ export class BoardView {
 
     this.svg = mk('svg', {
       class: 'board-svg', viewBox: `0 0 ${W} ${H}`, role: 'application', tabindex: 0,
-      'aria-label': 'Backgammon board. Arrow keys move the cursor, Enter selects.',
+      'aria-label': 'Game board. Arrow keys move the cursor, Enter selects.',
     }, defs, stat, ...names.map(n => this.layers[n]));
     el.textContent = '';
     el.appendChild(this.svg);
@@ -171,6 +161,7 @@ export class BoardView {
     });
     this.svg.addEventListener('blur', () => { this.focused = false; this.hoverSlot = null; this.drawCursor(); this.onHover(null); });
     this.svg.addEventListener('keydown', e => {
+      if (e.repeat && e.key.startsWith('Arrow')) { e.preventDefault(); e.stopPropagation(); return; }   // a held arrow moves once
       const d = { ArrowLeft: { dx: -1, dy: 0 }, ArrowRight: { dx: 1, dy: 0 }, ArrowUp: { dx: 0, dy: -1 }, ArrowDown: { dx: 0, dy: 1 } }[e.key];
       if (d) this.moveCursor(d);
       // Enter acts once however long it is held. Space is not the board's: it rolls (app.js).
