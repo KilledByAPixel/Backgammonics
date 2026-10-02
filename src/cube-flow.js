@@ -23,10 +23,10 @@ export function aiTakes(read, level, rand = Math.random) {
 // remembers. A take-back and the same play again gets the same dice
 // (app.js replayDice), and the same cube action from the AI.
 const went = node => node.lastChild || node.children[0] || null;
-// Before a roll: true (it doubled), false (it rolled), or null (nothing yet).
+// Before a roll: true (it doubled), false (it rolled), or null (neither yet: nothing, or a resignation).
 export function doubledBefore(node) {
   const c = went(node);
-  return c ? c.kind === 'double' : null;
+  return !c ? null : c.kind === 'double' ? true : c.kind === 'roll' ? false : null;
 }
 // After a double: true (taken), false (passed), or null.
 export function tookBefore(node) {
@@ -60,7 +60,10 @@ export function isTried(node) {
   for (let n = node; n; n = n.parent) if (n.backTo) return true;
   return false;
 }
-// The player plays on from here: the line is the game now.
+// The player has made a decision of their own that leads here: the line is
+// the game now. Called with the node the decision reached, not the one it
+// was made at: the game record reuses a node that was tried before, and that
+// node still has its mark.
 export function keepLine(node) {
   for (let n = node; n; n = n.parent) delete n.backTo;
 }

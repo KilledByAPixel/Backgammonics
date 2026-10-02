@@ -302,10 +302,13 @@ function roll(d1, d2, auto = false) {
 }
 
 // Ends a turn with the play made: the player's Done, the AI's last checker, or a pass.
-function commitPlay(steps) {
+// mine: the player chose it. Playing on from a tried line keeps that line: no
+// more "Back to my move" (on the node reached: a play tried before is the same node).
+function commitPlay(steps, mine = false) {
   const node = game.current;
   const next = game.play(steps);
   if (!next) return false;
+  if (mine) keepLine(next);
   live = true;
   clearCoachViews();
   // The same play again after Try again: its grade is said again.
@@ -321,9 +324,7 @@ function done() {
   if (!canDone()) return false;
   hush();
   flashMsg = null;
-  // Playing on from a tried coach play keeps that line: no more "Back to my move".
-  keepLine(game.current);
-  return commitPlay(turn.steps);
+  return commitPlay(turn.steps, true);
 }
 
 // A click on the board: picks a checker up, puts it down, or moves it.
@@ -411,7 +412,9 @@ function resign() {
   if (game.isOver()) return false;
   if (!settings.human) { flash('In study mode there is no opponent to resign to.'); return false; }
   cancelAI();
-  if (!game.resign(settings.human)) { afterChange(); return false; }
+  const next = game.resign(settings.human);
+  if (!next) { afterChange(); return false; }
+  keepLine(next);   // a resignation is always real, whatever line it is made on
   live = true;
   afterChange();
   gameOver();
@@ -424,13 +427,13 @@ function double() {
   if (!canDouble()) return false;
   hush();
   flashMsg = null;
-  keepLine(game.current);
-  return offer();
+  return offer(true);
 }
-// The side to move doubles: the player's Double, or the AI's.
-function offer() {
+// The side to move doubles: the player's Double (mine), or the AI's.
+function offer(mine = false) {
   const node = game.current, next = game.double();
   if (!next) return false;
+  if (mine) keepLine(next);
   live = true;
   clearCoachViews();
   playSound('dice');
@@ -446,13 +449,13 @@ function answer(take) {
   if (!mustAnswer()) return false;
   hush();
   flashMsg = null;
-  keepLine(game.current);
-  return answered(take);
+  return answered(take, true);
 }
-// A double is taken or passed: by the player, or by the AI.
-function answered(take) {
+// A double is taken or passed: by the player (mine), or by the AI.
+function answered(take, mine = false) {
   const next = take ? game.take() : game.pass();
   if (!next) return false;
+  if (mine) keepLine(next);
   live = true;
   clearCoachViews();
   if (next.cubeGrade) next.announced = false;
@@ -757,7 +760,10 @@ function cubeHint(node = game.current) {
   return c === 'take' ? 'The coach would double here.'
     : c === 'pass' ? 'The coach would double here: the other side does best to pass.'
     : c === 'toogood' ? 'The coach would roll without doubling: playing on can win a double game.'
-    : c === 'no' ? 'The coach would roll without doubling: it is too soon.' : null;
+    : c !== 'no' ? null
+    // Too soon only for a side that is ahead; one that isn't has nothing to double with.
+    : an.cube.nd > 0 ? 'The coach would roll without doubling: it is too soon.'
+    : `The coach would roll without doubling: ${settings.human ? 'you are' : `${SIDE_NAME[node.pos.turn]} is`} behind.`;
 }
 
 // The Hint button: the best plays for this roll, until the play is made; before
@@ -944,8 +950,12 @@ function gameOver() {
   // A game counts once, however it is taken back and finished again.
   const added = scoreGame(game, node, score, settings.human);
   if (added) { score = added; saveScore(localStorage, score); }
-  announce(`Game over. ${resultText(r)} ${ladderSentence()}`.trim());
-  playSound(settings.human && r.winner !== settings.human ? 'lose' : 'win');
+  // A line only being tried is not the game's result: no score, no ladder, no fanfare.
+  if (isTried(node)) announce(`The line you tried ends here. ${resultText(r)} It doesn't count.`);
+  else {
+    announce(`Game over. ${resultText(r)} ${ladderSentence()}`.trim());
+    playSound(settings.human && r.winner !== settings.human ? 'lose' : 'win');
+  }
   save(); render();
   $('#scorePanel').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // stacked below the board on phones
 }
@@ -956,8 +966,8 @@ const resultText = r => resultPhrase(r, name);
 // there's no finished game against the AI (still playing, study mode).
 function gameOutcome() {
   if (!settings.human) return null;
-  const r = game.result(game.line().at(-1));
-  return !r ? null : r.winner === settings.human ? 1 : -1;
+  const end = game.line().at(-1), r = game.result(end);
+  return !r || isTried(end) ? null : r.winner === settings.human ? 1 : -1;   // a tried line is not the game's result
 }
 
 // The level the next game starts at: one step along the ladder from a finished game.
@@ -989,7 +999,7 @@ function goTo(node, { verdict: sayVerdict = true } = {}) {
   game.goTo(node);
   live = false;
   // Stepping through a game: the play, and the coach's verdict on it when there is one.
-  const graded = sayVerdict && !!gradeOf(node) && isGraded(node) && settings.show.grades;
+  const graded = sayVerdict && !!gradeOf(node) && isGraded(node) && settings.show.grades && !heldBack(node);
   if (graded) node.announced = true;
   const over = game.result(node);
   announce(`${positionPhrase(node, name)}${over ? ` ${resultPhrase(over, name)}` : ''}${graded ? ` ${node.grade ? gradeSpeech(node) : cubeSpeech(node)}` : ''}`);
@@ -1371,7 +1381,8 @@ function turnOf(node) {
   return turns;
 }
 
-// After a game: what each side's plays cost and what the dice gave it, so the
+// After a game: what each side's decisions cost and what the dice gave it, in
+// points (coach.js totals: at the cube's value when each happened), so the
 // result reads as skill plus luck, and the few plays most worth another look
 // (coach.js keyMoments) as links, cube decisions among them. A key moment says how big it was and why,
 // without naming the coach's play: that is on the play's own card.
@@ -1395,7 +1406,7 @@ function afterGameHtml() {
   const picks = keyMoments(line, settings.human);
   const moments = picks.length ? `<ul>${picks.map(item).join('')}</ul>` : !waiting ? '<p>No big mistakes this game. Nicely played.</p>' : '';
   return `<ul class="totals">${sides.map(total).join('')}</ul>` +
-    '<p class="muted">In points a game: what the plays gave away against the coach\'s best, and what the dice added.</p>' +
+    '<p class="muted">In points: what each side\'s decisions gave away against the coach\'s best, and what the dice added.</p>' +
     `<div class="key-moments"><h3>Key moments</h3>${moments}` +
     (waiting ? `<p class="muted">The coach is still reading ${plural(waiting, 'position')}…</p>` : '') + '</div>';
 }
@@ -1419,7 +1430,7 @@ function renderScorePanel() {
   const r = game.result(game.line().at(-1));
   if (!r) { el.hidden = true; return; }
   el.hidden = false;
-  setHTML(el, `<h2>Game over</h2><p class="big">${resultText(r)}${settings.human && r.winner === settings.human ? ' 🎉' : ''}</p>` +
+  setHTML(el, `<h2>${isTried(game.line().at(-1)) ? 'The line you tried' : 'Game over'}</h2><p class="big">${resultText(r)}${settings.human && r.winner === settings.human ? ' 🎉' : ''}</p>` +
     (settings.human ? `<p class="muted">The score so far: You ${score.you} · AI ${score.ai}${isTried(game.line().at(-1)) ? '. A line you tried doesn\'t count' : ''}</p>` : '') +
     nextGameNote() + afterGameHtml() +
     '<div class="fb-actions"><button data-act="review">Review the game</button><button data-act="new" class="primary">New game</button></div>');
@@ -1445,7 +1456,8 @@ function renderNav() {
   $('#btnDone').disabled = !canDone();
   $('#btnUndoStep').disabled = !mine || turn.forced || !turn.steps.length;
   $('#btnUndo').disabled = !(mine && !turn.forced && turn.steps.length) && !takeBackTarget();
-  $('#btnAI').disabled = !!aiNode || (node.phase !== 'roll' && node.phase !== 'play' && !(node.phase === 'answer' && actor(node) === aiSide()));
+  // A double is the AI's to answer once: not again when it has (stepping back onto it).
+  $('#btnAI').disabled = !!aiNode || (node.phase !== 'roll' && node.phase !== 'play' && !(node.phase === 'answer' && actor(node) === aiSide() && tookBefore(node) === null));
   $('#btnResign').disabled = game.isOver(node) || !settings.human || node.phase === 'opening';
   $('#btnHint').disabled = coachOff;
   $('#btnHint').classList.toggle('on', hintOn);

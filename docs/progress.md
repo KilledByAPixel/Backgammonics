@@ -393,3 +393,20 @@ where the time of the 2-ply rankings goes (evaluations counted; the parts of one
   - Take or pass: "The AI doubles to 2. Press T to take or P to pass." Space and Enter do nothing there; a held T does nothing; T: "You take. The cube is yours at 2. Coach: Right to take." Focus returns to the board.
   - `read_page`: every interactive element has a name (the hidden file input got one too).
 - Tests: 261 of 261 in the full suite (17 new in `test/access.test.js`, 3 in `test/view.test.js`); `npm run build` passes.
+
+## Tasks 21 and 22, fix round 1
+- **A real finish always scores.** The tried mark is now cleared on the node the player's own decision reaches (`keepLine(next)` in `commitPlay`, `offer`, `answered` when the player made the move), not on the node it was made at: the game record reuses a node that Try it instead made, and that node kept its mark. Node test: a pass tried, then made for real, is the same node and is scored once the line is kept.
+- **Resigning is always real:** the line resigned on is kept (mark cleared) and scored.
+- **A finish on a tried line** changes nothing else: no ladder step (New game offers the same level, no "Next game" note), no "Game over" announcement or fanfare; the panel is headed "The line you tried" and says it doesn't count.
+- **Totals in points.** `totals` weights every loss and every roll's luck by the cube when it happened, and `keyMoments` orders by that; grades and their thresholds stay at a cube of 1. `stakeOf(node)` in `src/coach.js`: the value in the node's own position (a roll, a play, a double and a pass leave the cube as it was), and for a take the value in its parent's position (before the double). Caption: "In points: what each side's decisions gave away against the coach's best, and what the dice added."
+- "AI move" is disabled on a double the AI has already answered. `goTo` does not speak a cube grade held back while the player must answer. The hint for "no double" says "it is too soon" only with `nd > 0`, else "you are behind". A double, take or pass whose doubler's read failed is marked done without a grade (no "grading…" for ever). `doubledBefore` counts only a roll child as having rolled.
+- Browser checks at `?fast`:
+  - **Task 21 check 1, pass:** seed 5, `'roll'` with `canDouble`; `double(); double()` → true, false; cube 2 owner 2, play goes on.
+  - **Task 21 check 3, pass:** dialog open with the stake line, `cancel` leaves it open, `roll()`/`done()` false, `take(); take(); pass()` → true, false, false, cube 2 owner 1; take back → dialog; pass → `AI 1`; take back and pass again → still `AI 1`.
+  - **Task 21 check 4, pass:** resigned at cube 2 → `AI +2` (`You 0 · AI 6`); reload → the same, `scored` true; take back and resign again → the same.
+  - **Task 22 check 3, pass:** `{ grade: 'blunder', loss: 0.266, action: 'pass', right: 'take' }`, "Take: 27% is enough. (−0.266)".
+  - **The reviewer's path, pass:** AI doubles (48 pips against 57), take (inaccuracy 0.030, right: pass), Try passing instead → panel "The line you tried … doesn't count", score `You 0 · AI 1` unchanged, `scored` false, New game still offers level 8 and no "Next game" line; Back to my move, take back to the dialog, pass → `You 0 · AI 2`, `scored` true, panel "Game over" with the ladder line, no Back to my move button.
+  - **Resign on a tried line, pass:** a wrong double, Try rolling instead, resign → 1 point to the AI, `scored` true, "Game over".
+  - **Totals in points, pass:** seed 44, level 6, doubled at node 15 of 109, the AI wins 2 points at cube 2. At a cube of 1 the sums were You 0.03 lost and +0.47 luck, AI 0.19 and +1.12; the panel now reads "Your mistakes cost 0.05; the dice gave you +0.21. The AI's mistakes cost 0.27; the dice gave it +2.52." For the player: +0.21 − 2.52 + 0.27 − 0.05 = −2.09 against a result of −2.
+  - Also: "AI move" disabled on the answered double; the held AI double is not marked announced by `goTo`; hints "The coach would double here." (ahead), "…: you are behind." (`nd −0.13` and `−0.08`). No console errors.
+- Tests: 265 of 265 in the full suite; `npm run build` passes.

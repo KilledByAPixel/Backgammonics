@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GRADES, classify, annotate, gradePlay, luckOf, luckLabel, hintList, stakeLine, keyMoments, totals, gradesNode, gradeOf } from '../src/coach.js';
+import { GRADES, classify, annotate, gradePlay, luckOf, luckLabel, hintList, stakeLine, keyMoments, totals, gradesNode, gradeOf, stakeOf } from '../src/coach.js';
 
 // A play's `out` is the five outputs for the mover after the play, so its first number is the mover's win chance.
 const play = (key, equity, win, plies = 2) => ({ key, steps: [{ from: 7, to: 4, die: 3 }], text: key, equity, cubeless: equity, out: [win, 0, 0, 0, 0], plies });
@@ -107,6 +107,31 @@ test('cube decisions count in key moments and totals', () => {
   assert.equal(t.decisions, 6);
   assert.ok(Math.abs(t.luck - 0.1) < 1e-9, 'only a roll has luck');
   assert.equal(gradeOf({ kind: 'roll' }), null);
+});
+
+test('totals and key moments are in points: each loss and each roll\'s luck at the cube when it happened', () => {
+  const at = (value, owner = 0) => ({ cube: { value, owner } });
+  // Side 1: a play at cube 1; side 2 doubles, side 1 takes wrongly (cube 1 before, 2 after); then at cube 2
+  // a lucky roll, a mistake of a play, and a missed redouble by side 1, who owns the cube.
+  const play1 = { kind: 'play', side: 1, pos: at(1), grade: { loss: 0.12, grade: 'blunder' } };
+  const dbl = { kind: 'double', side: 2, pos: at(1), parent: play1, cubeGrade: { loss: 0, grade: 'best' } };
+  const take = { kind: 'take', side: 1, pos: at(2, 1), parent: dbl, cubeGrade: { loss: 0.10, grade: 'mistake' } };
+  const roll2 = { kind: 'roll', side: 2, pos: at(2, 1), parent: take, luck: 0.3 };
+  const play2 = { kind: 'play', side: 2, pos: at(2, 1), parent: roll2, grade: { loss: 0.2, grade: 'blunder' } };
+  const roll1 = { kind: 'roll', side: 1, pos: at(2, 1), parent: play2, luck: -0.25, cubeGrade: { loss: 0.07, grade: 'mistake' } };
+  const play3 = { kind: 'play', side: 1, pos: at(2, 1), parent: roll1, grade: { loss: 0.08, grade: 'mistake' } };
+  const pass = { kind: 'pass', side: 2, pos: at(4, 2), parent: { kind: 'double', pos: at(4, 2) }, cubeGrade: { loss: 0.06, grade: 'mistake' } };
+  const line = [play1, dbl, take, roll2, play2, roll1, play3, pass];
+  assert.deepEqual([play1, dbl, take, roll2, play2, roll1, pass].map(stakeOf), [1, 1, 1, 2, 2, 2, 4], 'a take is made at the cube before it; a pass at the cube that was offered from');
+  const one = totals(line, 1), two = totals(line, 2);
+  assert.ok(Math.abs(one.errors - (0.12 + 0.10 + 2 * 0.07 + 2 * 0.08)) < 1e-9);
+  assert.ok(Math.abs(one.luck - 2 * -0.25) < 1e-9);
+  assert.equal(one.decisions, 4);
+  assert.ok(Math.abs(two.errors - (2 * 0.2 + 4 * 0.06)) < 1e-9);
+  assert.ok(Math.abs(two.luck - 2 * 0.3) < 1e-9);
+  // Side 1's four, by points: 0.12, 0.10, 0.14, 0.16. The three that cost most, in game order.
+  assert.deepEqual(keyMoments(line, 1), [play1, roll1, play3], 'the missed redouble at cube 2 outweighs the take at cube 1');
+  assert.equal(stakeOf({ kind: 'play' }), 1, 'no position: a cube of 1');
 });
 
 test('luck is 0 without a usable read before the roll', () => {

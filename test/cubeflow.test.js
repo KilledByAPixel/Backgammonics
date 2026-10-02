@@ -51,6 +51,9 @@ test('what was done here before is done again', () => {
   game.goTo(before);
   game.roll([6, 5]);
   assert.equal(doubledBefore(before), false);
+  game.goTo(before);
+  game.resign(1);
+  assert.equal(doubledBefore(before), null, 'a resignation here is neither: only a roll counts as having rolled');
 });
 
 test('the offer in words', () => {
@@ -101,4 +104,32 @@ test('which read grades which cube decision', () => {
   assert.deepEqual(cubeDecision(game.roll([4, 2]), game), { action: 'roll', from: before }, 'a roll with the cube in reach');
   const off = opened(false);
   assert.equal(cubeDecision(off.roll([4, 2]), off), null, 'no cube in the game');
+});
+
+test('a choice tried before and then made for real is scored', () => {
+  // Side 2 doubles, side 1 takes; Try it instead makes the pass (game over on a tried line).
+  const game = opened(), dbl = game.double(), took = game.take();
+  game.goTo(dbl);
+  const tried = game.pass();
+  tried.backTo = { node: took };
+  assert.equal(scoreGame(game, tried, { you: 0, ai: 0 }, 1), null, 'only tried');
+  // Back to my move, take back to the double, and pass for real: the game record reuses the tried node.
+  game.goTo(took);
+  game.goTo(dbl);
+  keepLine(dbl);                                   // clearing at the node the choice is made at is not enough
+  const real = game.pass();
+  assert.equal(real, tried);
+  assert.equal(isTried(real), true, 'the reused node still has its mark');
+  keepLine(real);                                  // what the page does: on the node reached
+  assert.deepEqual(scoreGame(game, real, { you: 0, ai: 0 }, 1), { you: 0, ai: 1 });
+});
+
+test('a resignation on a tried line is real once the line is kept', () => {
+  const game = opened(), dbl = game.double();
+  dbl.backTo = { node: dbl.parent };
+  game.take();
+  const gone = game.resign(1);
+  assert.equal(scoreGame(game, gone, { you: 0, ai: 0 }, 1), null);
+  keepLine(gone);
+  assert.deepEqual(scoreGame(game, gone, { you: 0, ai: 0 }, 1), { you: 0, ai: 2 });
 });

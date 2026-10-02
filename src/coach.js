@@ -144,22 +144,37 @@ export function stakeLine(an, cube, who) {
 // double, a take, a pass, or a roll that missed a double). No node has both.
 export const gradeOf = node => node.grade || node.cubeGrade || null;
 
-// Up to three graded nodes with the biggest losses at mistake size or above,
-// in game order: plays and cube decisions alike. Only the player's own unless human is 0.
+// The cube's value when a node's decision was made, which turns its loss or
+// its luck (both at a cube of 1) into points: the value in the node's own
+// position, since a roll, a play, a double and a pass leave the cube as it
+// was; for a take the value in the position before it (its parent's), the
+// take itself being what turns the cube. 1 for a node without a position.
+export function stakeOf(node) {
+  const pos = node.kind === 'take' && node.parent ? node.parent.pos : node.pos;
+  return pos && pos.cube ? pos.cube.value : 1;
+}
+
+// Up to three graded nodes at mistake size or above (the grade's own
+// thresholds, at a cube of 1) that cost the most points (the loss times the
+// cube when it was made), in game order: plays and cube decisions alike.
+// Only the player's own unless human is 0.
 export function keyMoments(line, human) {
   const big = line.filter(n => { const g = gradeOf(n); return g && (g.grade === 'mistake' || g.grade === 'blunder') && (!human || n.side === human); });
-  const top = new Set(big.slice().sort((a, b) => gradeOf(b).loss - gradeOf(a).loss).slice(0, 3));
+  const cost = n => gradeOf(n).loss * stakeOf(n);
+  const top = new Set(big.slice().sort((a, b) => cost(b) - cost(a)).slice(0, 3));
   return big.filter(n => top.has(n));
 }
 
-// Error and luck sums for one side, and how many of its decisions were graded.
+// Error and luck sums for one side in points (each loss and each roll's luck
+// times the cube when it happened, stakeOf), so that skill and luck add up to
+// the result, and how many of its decisions were graded.
 export function totals(line, side) {
   const t = { errors: 0, luck: 0, decisions: 0 };
   for (const n of line) {
     if (n.side !== side) continue;
-    const g = gradeOf(n);
-    if (g) { t.errors += g.loss || 0; t.decisions++; }
-    if (n.kind === 'roll') t.luck += n.luck || 0;
+    const g = gradeOf(n), stake = stakeOf(n);
+    if (g) { t.errors += (g.loss || 0) * stake; t.decisions++; }
+    if (n.kind === 'roll') t.luck += (n.luck || 0) * stake;
   }
   return t;
 }

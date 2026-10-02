@@ -363,3 +363,22 @@ test('a roll made rightly without doubling has no grade, and without the cube no
   assert.equal(r2.cubeGrade, undefined);
   assert.equal(r2.couldDouble, undefined);
 });
+
+test('a cube decision whose read could not be made is left ungraded, not waited for', async () => {
+  const game = new Game({ cube: true });
+  const roll = game.roll([3, 1]);
+  const play = game.play(legalPlays(roll.pos, roll.dice)[0].steps);
+  const dbl = game.double(), take = game.take();
+  const s = rig(1, game);
+  s.q.schedule();
+  for (let k = 0; k < 50 && s.engines[0].busy; k++) {
+    // The engine fails on the doubler's position (the play before the double).
+    const job = s.q.jobs[0];
+    await s.answer(0, job === play ? null : undefined);
+  }
+  assert.equal(play.analysisDone, undefined);
+  assert.equal(dbl.cubeDone, true);
+  assert.equal(take.cubeDone, true);
+  assert.equal(dbl.cubeGrade, undefined);
+  assert.equal(take.cubeGrade, undefined);
+});

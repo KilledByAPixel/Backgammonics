@@ -124,7 +124,8 @@ export class CoachQueue {
       if (!node.cubeDone) {
         const d = cubeDecision(node, game);
         if (d && d.action === 'roll') node.couldDouble = true;
-        if (!d) node.cubeDone = true;
+        // No decision here, or its read could not be made: there will be no grade.
+        if (!d || this.failed.has(d.from)) node.cubeDone = true;
         else if (d.from.analysisDone && d.from.analysis) {
           node.cubeDone = true;
           node.cubeGrade = gradeCube(d.from.analysis, d.action);
