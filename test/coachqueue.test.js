@@ -260,3 +260,39 @@ test('forget() has the whole game read again', async () => {
   await s.drain();
   assert.equal(play.grade.grade, 'blunder');
 });
+
+test('a read the page chokes on does not stop the queue: the next is started and the page is told', async () => {
+  const { game, roll2, play } = started();
+  const s = rig(1, game);
+  let thrown = 0;
+  s.q.onRead = () => { if (!thrown++) throw new Error('the page could not draw it'); };
+  const logged = [], log = console.error;
+  console.error = (...a) => logged.push(a);
+  try {
+    s.q.schedule();
+    await s.answer();
+  } finally { console.error = log; }
+  assert.equal(logged.length, 1, 'the error is logged');
+  assert.equal(s.settled, 1, 'the page is told the job ended');
+  assert.equal(s.q.jobs[0], play, 'and the engine has its next position');
+  assert.ok(!s.q.queue().includes(roll2), 'the position is not asked about again');
+  await s.drain();
+  assert.equal(s.q.busy, false);
+});
+
+test('an engine that broke and never answers: turning the coach off frees its slot', async () => {
+  const { game, roll2 } = started();
+  const s = rig(2, game);
+  // The worker failed to load: its searches never come back, cancelled or not.
+  s.engines[0].search = () => new Promise(() => {});
+  s.engines[0].cancel = () => {};
+  s.q.schedule();
+  assert.equal(s.q.jobs[0], roll2);
+  await s.answer(1);
+  assert.equal(s.q.busy, true, 'the broken engine holds its position');
+  s.q.turnOff();                                 // what the page does on an engine error
+  assert.equal(s.q.busy, false);
+  assert.deepEqual(s.q.jobs, [null, null]);
+  s.q.schedule();
+  assert.ok(!s.engines[1].busy, 'and nothing more is read');
+});

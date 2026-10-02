@@ -9,7 +9,8 @@
 // from the read of the position before it (its parent).
 import { annotate, gradePlay, luckOf } from './coach.js';
 
-const jobOf = node => ({ pts1: [...node.pos.pts[1]], pts2: [...node.pos.pts[2]], turn: node.pos.turn, cube: { ...node.pos.cube }, dice: node.phase === 'play' ? node.dice : null });
+// A node's position as the engine takes it: with its dice when a roll is waiting to be played.
+export const jobOf = node => ({ pts1: [...node.pos.pts[1]], pts2: [...node.pos.pts[2]], turn: node.pos.turn, cube: { ...node.pos.cube }, dice: node.phase === 'play' ? node.dice : null });
 
 export class CoachQueue {
   // engines: [{ search(job, opts) -> promise of results (null when cancelled or failed), cancel() }], one job each at a time.
@@ -82,16 +83,23 @@ export class CoachQueue {
       // Stopped since (a new game, a loaded game, another depth): the result is nobody's.
       if (!mine()) return;
       this.jobs[i] = null;
-      if (res && res.fallback) { this.turnOff(); this.onFallback(); this.onSettle(); return; }
-      if (!res) this.failed.add(node);       // the engine failed: don't ask again
-      else if (this.inGame(node)) {
-        node.analysis = annotate(res);
-        node.analysisDone = true;
-        this.settleLine();
-        this.onRead(node);
+      // Whatever goes wrong with one read, the engine goes on to the next and the page is told.
+      try {
+        if (res && res.fallback) { this.turnOff(); this.onFallback(); return; }
+        if (!res) this.failed.add(node);     // the engine failed: don't ask again
+        else if (this.inGame(node)) {
+          node.analysis = annotate(res);
+          node.analysisDone = true;
+          this.settleLine();
+          this.onRead(node);
+        }
+      } catch (e) {
+        console.error('The coach could not use a read', e);
+        this.failed.add(node);
+      } finally {
+        this.schedule();
+        this.onSettle();
       }
-      this.schedule();
-      this.onSettle();
     });
   }
 
@@ -126,7 +134,8 @@ export class CoachQueue {
     for (const e of this.engines) e.cancel();
   }
 
-  // The engines have no data (or lost it): the coach says nothing from here on.
+  // The engines have no data, or one of them broke (it would hold its position
+  // for ever): the coach says nothing from here on.
   turnOff() {
     this.off = true;
     this.stop();

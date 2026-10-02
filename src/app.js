@@ -9,7 +9,7 @@ import { loadScore, addResult, saveScore, resetScore } from './session.js';
 import { Engine, EnginePool } from './engine-client.js';
 import { LEVELS, levelSearch, pickLevelPlay, nextLevel } from './levels.js';
 import { GRADES, gradesNode, luckLabel, hintList, stakeLine, keyMoments, totals } from './coach.js';
-import { CoachQueue } from './coach-queue.js';
+import { CoachQueue, jobOf } from './coach-queue.js';
 import { shots, makeable } from './concepts.js';
 import { playFacts, holds } from './explain.js';
 import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, lossText, verdict, describe, luckText, hideAnswer, positionNotes } from './wording.js';
@@ -26,13 +26,13 @@ document.title = `${APP_NAME} · Learn backgammon`;
 
 const TOGGLES = [
   ['pips', 'Pip counts', 'How far each side still has to travel, beside the tray.', 'P'],
-  ['shots', 'Shots', 'A badge on every checker that stands alone and can be hit, with how many of the 36 rolls hit it.', 'S'],
+  ['shots', 'Shots', 'A badge on every checker that stands alone and can be hit, with how many of the 36 rolls hit it.', 'X'],
   ['make', 'Points to make', 'While you choose your play: the points this roll lets you make.', 'M'],
   ['targets', 'Destinations', 'Rings where the checker you picked up can land.', 'V'],
-  ['last', 'Last play', 'Arrows along the play just made.', 'N'],
+  ['last', 'Last play', 'Arrows along the play just made.', 'L'],
   ['hints', 'Best play', 'Always show the coach\'s best play for your roll. Press H for a one-off hint instead.', 'B'],
   ['grades', 'Grades', 'After every play the coach says how good it was and what it would have played.', 'G'],
-  ['numbers', 'Point numbers', 'The points numbered from the side to move, as plays are written.', 'T'],
+  ['numbers', 'Point numbers', 'The points numbered from the side to move, as plays are written.', 'N'],
 ];
 
 // Coach depth: plies read for every position of the game (engine options).
@@ -77,6 +77,7 @@ let anim = null;             // { node, steps, animate }: the AI's play as far a
 let flowTimer = null;        // the roll or pass that happens by itself
 let picked = [0, 0];         // study mode: the dice chosen by hand so far
 let coachOff = false;        // the engine's data didn't load: it plays by pip count, and the coach says nothing
+let coachNote = '';          // why the coach is off
 let overShown = null;        // the finished position whose result was announced
 let hintOn = false;          // the one-off hint is showing
 let threat = null;           // the node Their idea was asked at
@@ -94,9 +95,11 @@ const coach = new CoachQueue(new EnginePool('coach', COACHES).engines, {
   options: () => ({ ...(COACH_DEPTHS[settings.coachDepth] || COACH_DEPTHS.normal), cubeful: false }),
   onRead, onGrade: announceGrade, onFallback: coachFailed, onSettle: idleCheck,
 });
-Engine.onError = (name, msg) => flash(name.startsWith('coach')
-  ? `The coach stopped working (${msg}). Reload the page to get it back.`
-  : `The ${name} engine stopped working (${msg}). Press "AI move" to try again, or reload the page.`, 'bad');
+// A coach engine that broke would never answer again: the coach goes off.
+Engine.onError = (name, msg) => {
+  if (name.startsWith('coach')) coachFailed(`The coach is off: it stopped working (${msg}). Reload the page to get it back.`);
+  else flash(`The ${name} engine stopped working (${msg}). Press "AI move" to try again, or reload the page.`, 'bad');
+};
 // Every worker reports the same failed download: say it once.
 Engine.onWarning = () => coachFailed();
 const view = new BoardView($('#board'), { onPoint, onCursor });
@@ -115,7 +118,6 @@ const whoIn = c => !settings.human ? SIDE_NAME[c] : c === settings.human ? 'you'
 const capital = s => s[0].toUpperCase() + s.slice(1);
 const plural = (n, w) => `${n} ${n === 1 ? w : w + 's'}`;
 const diceText = d => `${d[0]}-${d[1]}`;
-const engineJob = node => ({ pts1: [...node.pos.pts[1]], pts2: [...node.pos.pts[2]], turn: node.pos.turn, cube: { ...node.pos.cube }, dice: node.dice });
 
 // The AI acts here by itself: its roll or its play, at the end of a line or
 // while the game is being played on.
@@ -428,7 +430,7 @@ async function aiMove(force = false) {
     sayRoll(node);
     save(); coach.schedule(); render();
   }
-  const results = await opponent.search(engineJob(node), { ...levelSearch(lv), reportMs: 0 });
+  const results = await opponent.search(jobOf(node), { ...levelSearch(lv), reportMs: 0 });
   if (token !== aiToken) return;
   // The engine failed (Engine.onError has said so). Not afterChange: it would only try again.
   if (!results) { aiNode = null; syncTurn(); render(); idleCheck(); return; }
@@ -462,10 +464,12 @@ async function aiMove(force = false) {
 const isGraded = node => gradesNode(node, settings.human, settings.gradeAI);
 const coachLevel = () => resolveLevel(settings.coachFor, settings.level);
 
-// The engine's data could not be had: the AI plays by pip count and the coach says nothing.
-function coachFailed() {
+// The engine's data could not be had (the AI plays by pip count), or a coach
+// engine broke: the coach says nothing from here on.
+function coachFailed(why = 'The coach is off: its data could not be loaded.') {
   if (coachOff) return;
   coachOff = true;
+  coachNote = why;
   coach.turnOff();
   clearCoachViews();
   if (game) render();
@@ -505,17 +509,20 @@ function sideCtx(side) {
   return side === settings.human ? { level, who: 'You', whose: 'your' } : { level, who: 'The AI', whose: 'its' };
 }
 
-// Why the better play was better: only what holds (explain.js), in at most two
-// sentences. race false: without where the race stands, which is no reason by
+// Why the better play was better: only what holds for the grade as it is shown
+// (explain.js: a beginner told "Good move" is given no fault), in at most two
+// sentences. The facts are kept with the grade; what holds is worked out each
+// time, since it changes with the coach's level. race false: without where the race stands, which is no reason by
 // itself (for a place with room for one sentence).
 function reasonsFor(node, { race = true } = {}) {
   const g = node.grade, roll = node.parent, an = roll.analysis;
   if (!g || g.grade === 'best' || !an || !an.plays) return [];
   if (!g.facts) {
     const played = an.plays.find(p => p.key === node.pos.key()), best = an.plays[0];
-    g.facts = holds(playFacts({ before: roll.pos, played: { steps: node.steps, pos: node.pos }, best: { steps: g.best.steps }, mover: node.side, reads: { played, best } }), g);
+    g.facts = playFacts({ before: roll.pos, played: { steps: node.steps, pos: node.pos }, best: { steps: g.best.steps }, mover: node.side, reads: { played, best } });
   }
-  return describe(race ? g.facts : g.facts.filter(f => f.kind !== 'race'), sideCtx(node.side));
+  const kept = holds(g.facts, levelGrade(g, coachLevel()));
+  return describe(race ? kept : kept.filter(f => f.kind !== 'race'), sideCtx(node.side));
 }
 
 // Find better moves yourself: the player's flagged play against the AI, with
@@ -641,13 +648,17 @@ const nodeById = id => {
 function tryInstead(node = feedbackNode()) {
   const g = node && node.grade;
   if (!g || node.kind !== 'play' || !coach.inGame(node)) return false;
+  // Already the coach's play (or as good): there is nothing to try, and
+  // playing it again would only send the game on from it with new dice.
+  if (g.grade === 'best' || !(g.loss > 0)) return false;
   const back = game.current, roll = node.parent;
   roll.helped = true;
   cancelAI();
   clearCoachViews();
   game.goTo(roll);
   const tried = game.play(g.best.steps);
-  if (!tried) { live = false; afterChange(); return false; }
+  // The coach's play can't be made: back to where the player was.
+  if (!tried) { game.goTo(back); live = false; afterChange(); return false; }
   if (tried !== node) tried.backTo = { node: back, text: formatPlay(node.steps) };
   live = true; overShown = null;
   playSound('undo');
@@ -935,10 +946,11 @@ function hintHtml(hints, node) {
 
 function renderCoach() {
   const node = game.current;
-  $('#coachStatus').textContent = coachOff ? 'off' : !node.analysisDone && !game.isOver(node) ? 'reading…' : '';
+  // coach.wants: not read yet, and not a position the engine failed on.
+  $('#coachStatus').textContent = coachOff ? 'off' : coach.wants(node) ? 'reading…' : '';
   const note = $('#coachNote');
   note.hidden = !coachOff;
-  note.textContent = coachOff ? 'The coach is off: its data could not be loaded.' : '';
+  note.textContent = coachOff ? coachNote : '';
 
   // The win bar and the stake line, from the latest read at or just before
   // this position: the player's chance on the left (in study mode, Light's).
@@ -1113,9 +1125,11 @@ function nextGameNote() {
   return '';
 }
 
+// Shown whenever the line on the board ends in a finished game, not only at
+// its last position: a jump to a key moment keeps the list in reach.
 function renderScorePanel() {
   const el = $('#scorePanel');
-  const r = game.result(game.current);
+  const r = game.result(game.line().at(-1));
   if (!r) { el.hidden = true; return; }
   el.hidden = false;
   setHTML(el, `<h2>Game over</h2><p class="big">${resultText(r)}${settings.human && r.winner === settings.human ? ' 🎉' : ''}</p>` +
@@ -1432,7 +1446,7 @@ function setupControls() {
     else if (e.key === ' ' && !onButton) roll();
     else if (e.key === 'Enter' && !onButton) done();
     else if (e.key === 'Backspace') undoStep();
-    else if (k === 'a') { if (!$('#optSpeak').disabled) $('#optSpeak').click(); }
+    else if (k === 's') { if (!$('#optSpeak').disabled) $('#optSpeak').click(); }
     else if (k === 'r') repeatLast();
     else if (k === 'u') takeBack();
     else if (k === 'h') toggleHint();
@@ -1506,8 +1520,8 @@ window.gammon = {
   // settle(): the game has nothing more to do by itself. settle({ coach: true }): and the coach has read everything.
   settle, goTo, nav, importGame, aiMove,
   get coachBusy() { return coach.busy; },
-  // The grade of the play on the board, or of the latest graded play in the coach's card (the player's last decision).
-  grade() { const n = game.current.grade ? game.current : feedbackNode(); return n ? n.grade : null; },
+  // A grade the page shows: of the play on the board, else of the latest graded play in the coach's card (the player's last decision), else null.
+  grade() { const cur = game.current, n = cur.grade && isGraded(cur) ? cur : feedbackNode(); return n ? n.grade : null; },
   // The Hint button; returns the plays it shows. Their idea. Try it instead and Back to my move, for the play in the coach's card.
   hint: toggleHint, theirIdea: toggleThreat,
   tryInstead: () => tryInstead(), backToMine: () => backToMine(),

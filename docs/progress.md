@@ -319,3 +319,23 @@ where the time of the 2-ply rankings goes (evaluations counted; the parts of one
 - `describe` gives no prime sentence for a run under 4 (`PRIME_MIN`, exported from `src/explain.js`), nor when the played play's run is as long. The gammon gate in `holds` checks direction by `side`. "has a wall of N points" where the best play does not lengthen the run. "It is a race, and …". "1 roll in 36 hits", "Leaves 1 shot".
 - Demo re-run and re-read for seeds 1 to 3: 22 with a reason, 13 without (strong player's view); at beginner level the 11 inaccuracies shown as "Good move" now carry no fault sentence. No false or overclaiming sentence found.
 - Tests: 222 of 222 in the full suite.
+
+## Task 20, fix round 1
+- **`tryInstead` guard:** returns false for a play graded `best` or with no loss (it used to replay the same node and send the game on with new dice). If the coach's play cannot be made, the game goes back to the node it came from.
+- **Keys follow the sibling apps:** S speak announcements, N point numbers, Shots X, Last play L (Destinations V, Points to make M, Best play B, Grades G, Pip counts P unchanged). Toggle labels and the keyboard line updated.
+- **Reasons follow the shown grade:** `holds(facts, levelGrade(g, coachLevel()))`. The unfiltered facts are kept with the grade and filtered at every render, so a change of "Coach explains for" or of the AI level changes the reasons at once.
+- `gammon.grade()` returns only a grade the page shows (`isGraded`): the play on the board, else the latest graded play in the coach's card, else null.
+- `src/coach-queue.js`: the handling of a result is wrapped, so `schedule()` and `onSettle()` always run; an error is logged with `console.error` and the position is not asked about again. `jobOf` is exported and used for the opponent's search too (`engineJob` is gone).
+- A coach engine that errors turns the coach off through `coachFailed` (the card says "The coach is off: it stopped working (…). Reload the page to get it back."), so its slot cannot stay busy and `settle({ coach: true })` resolves.
+- The coach's status no longer says "reading…" on a position the engine failed on (`coach.wants(node)`).
+- The after-game panel is shown whenever the line on the board ends in a finished game, so a Key moments jump keeps the list in reach.
+- Browser checks re-run at `?fast`, coach level "strong" unless said:
+  1. **Pass.** Seed 7, 8/3 8/2: `grade().grade` = `blunder`; "Blunder: 8/3 8/2 — better was 24/18 18/13. (−0.340)", "Breaks the 8-point.", "Risks more gammons (20% against 13%)." As a beginner: "Big mistake … (gave up about 12 games in 100)" with the two beginner sentences.
+  2. **Pass.** `tryInstead()` true: 24/18 18/13 a second child of the same 6-5 roll; `backToMine()` back on the node left.
+  3. **Pass.** Find better moves yourself: the card lacks "24/18 18/13" until Show answer.
+  5. **Pass.** Seed 11 to the end: totals as before; three Key moments ("Blunder −0.387. Missed hit on the 1-point." …); after each jump the panel is still shown with its three chips, and `game.current` is the chip's node.
+  - **New, pass.** On the tried branch the card's graded play is `best`: `tryInstead()` returns false, `game.current`, the dice and the number of nodes in the tree are unchanged.
+  - **New, pass.** `keydown` S, N, X, L each change only speech, point numbers, shots and last play.
+  - Shown grade: the inaccuracy 24/18 13/8 reads "Good move … a little better was 24/18 18/13." with no reason for a beginner, and "Inaccuracy … Leaves 36 shots; the better play leaves 22." for a strong player.
+- Not run in the browser: a coach worker that fails to load (covered in node by a fake engine that never answers).
+- Tests: 224 of 224 in the full suite (15 in `test/coachqueue.test.js`); `npm run build` passes.
