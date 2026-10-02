@@ -123,3 +123,8 @@
 - **Speed** (node 22, this machine): a 2-ply ranking of the opening 4-3 (17 plays, 8 read at 2-ply) takes about 2.2 s; fixture 0 (contact, 25 plays, 5 read at 2-ply, about 75,000 evaluations) about 2.8 s. About 35 µs per evaluation; the profile is 68 % `forward`, 23 % the net's inputs, 3 % the search itself. gnubg's own speed-ups not ported: the pruning nets (off in the fixtures) and incremental evaluation of the hidden layer between plays of one roll (`NNSTATE_INCREMENTAL`), which belongs in `net.js`.
 - Deviations from the brief: the 0-ply tolerances above; the "2-ply best play" test replaced as the controller ruled (play equities to 2e-3 for plays both read at 2-ply, the same set read at 2-ply, first play gnubg's or within 0.005); `FILTERS` is gnubg's whole 4 x 4 table (rows for 1- to 4-ply), not only the first two rows; the suite takes about 90 s, 75 of them the brief's one-in-three sample of 2-ply rankings.
 - Tests: 79 of 79 pass in the full suite.
+
+## Task 4b: parsePlay matches hits, and is strict about junk
+- `parsePlay` now matches a legal play by net movement and by the set of points marked `*` (intermediate ones included: `13/12*/9`). With no `*`: the hit-free play of that movement if any, else the only candidate, else null (ambiguous). `formatPlay` unchanged; every legal play round-trips (property test over 200 seeded positions, plus a hand-built hit/no-hit position).
+- Stricter reading: only a lone `no`/`none`/`pass`/`-` or `no play` mean no play (so `nonsense`, `passed`, empty text are null); point 0 and a `(0)` multiplicity are rejected; `bar` only as a start.
+- Tests: 84 of 84 pass in the full suite (notation.test.js gains 5). `test/search.test.js` left alone; its own matcher could now be `parsePlay`.

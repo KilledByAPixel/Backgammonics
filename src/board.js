@@ -237,17 +237,24 @@ export function formatPlay(steps) {
 
 // Reads a play as text and finds it among the legal plays of the roll.
 // A play is matched by where its checkers end up, so "24/13" and
-// "24/18 18/13" are the same.
+// "24/18 18/13" are the same, and by the points where it hits: the points
+// marked "*" ("13/12*/9", "bar/22*/18"). Plays with the same net movement can
+// differ only in what they hit. With no "*" in the text, the quiet play wins
+// if there is one; if every play of that movement hits, the text is ambiguous
+// (null) unless exactly one play has it. Anything unreadable is null.
 export function parsePlay(text, pos, dice) {
   const tokens = text.toLowerCase().replace(/,/g, ' ').trim().split(/\s+/).filter(Boolean);
-  if (tokens.length === 1 && /^(no|none|pass|-)/.test(tokens[0])) tokens.length = 0;
-  if (text.trim().toLowerCase() === 'no play') tokens.length = 0;
-  const moves = [];
+  const noPlay = tokens.length === 1 ? /^(no|none|pass|-)$/.test(tokens[0]) : tokens.length === 2 && tokens[0] === 'no' && tokens[1] === 'play';
+  if (noPlay) tokens.length = 0;
+  else if (!tokens.length) return null;
+  const moves = [], marked = new Set();
   for (const t of tokens) {
-    const m = /^((?:bar|\d{1,2})(?:\/(?:bar|off|\d{1,2})\*?)+)(?:\((\d)\))?$/.exec(t);
+    const m = /^((?:bar|\d{1,2})(?:\/(?:bar|off|\d{1,2})\*?)+)(?:\(([1-9])\))?$/.exec(t);
     if (!m) return null;
-    const pts = m[1].replace(/\*/g, '').split('/').map(x => x === 'bar' ? BAR : x === 'off' ? OFF : +x - 1);
-    if (pts.some(x => x !== OFF && (x < 0 || x > BAR))) return null;
+    const names = m[1].split('/');
+    const pts = names.map(x => { x = x.replace('*', ''); return x === 'bar' ? BAR : x === 'off' ? OFF : +x - 1; });
+    if (pts.some((x, k) => x !== OFF && (x < 0 || x > BAR || (x === BAR && k > 0)))) return null;
+    names.forEach((x, k) => { if (x.endsWith('*')) marked.add(pts[k]); });
     for (let n = +(m[2] || 1); n > 0; n--) moves.push([pts[0], pts[pts.length - 1]]);
   }
   // The checkers' net movement: +1 where one arrives, -1 where one leaves.
@@ -257,5 +264,8 @@ export function parsePlay(text, pos, dice) {
     return [...d].filter(([, v]) => v).sort((a, b) => a[0] - b[0]).join(';');
   };
   const want = net(moves);
-  return legalPlays(pos, dice).find(p => net(p.steps.map(s => [s.from, s.to])) === want) || null;
+  const same = legalPlays(pos, dice).filter(p => net(p.steps.map(s => [s.from, s.to])) === want);
+  const hits = p => p.steps.filter(s => s.hit).map(s => s.to);
+  if (marked.size) return same.find(p => { const h = hits(p); return h.length === marked.size && h.every(x => marked.has(x)); }) || null;
+  return same.find(p => !hits(p).length) || (same.length === 1 ? same[0] : null);
 }
