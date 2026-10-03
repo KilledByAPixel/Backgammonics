@@ -57,8 +57,9 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `sound.js`, `zzfx.js` | sound effects, synthesised |
 | `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); the data download has a deadline (`DOWNLOAD_MS`, 30 s), a worker that broke is replaced by the next `search()`; `?noweights` simulates missing data |
 | `engine-worker.js` | the worker: one job at a time, progress streamed, pip-count fallback when the data fails |
-| `app.js` | the page controller (about 1,950 lines, being split into `src/page/`) and the `window.gammon` hooks; `page`, the object its modules share |
+| `app.js` | the page controller (about 1,870 lines, being split into `src/page/`) and the `window.gammon` hooks; `page`, the object its modules share |
 | `page/timers.js` | `makeTimers(hooks)`: the tracked timers (`later`, `drop`, `runTimers`) and `settle` / `idleCheck` |
+| `page/ai-turn.js` | `makeAITurn(hooks)`: the AI opponent's turn (`aiMove`), `cancelAI`, and the AI's state behind getters (`page.ai.node`, which `app.js` reads as `page.aiNode`; `thinking`; `anim`, its play as far as shown); every `await` is followed by its token check |
 | `page/persist.js` | `makePersist(hooks)`: the page's `storage`, `save` / `load` (key `STORE`, `pathOf`, `readSettings`), the "not being saved" line (`kept`, `notSaved`), `exportGame` / `importGame` |
 
 `src/engine/` (ported from gnubg; every ported block names its source function):

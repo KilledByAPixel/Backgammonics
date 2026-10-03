@@ -5,11 +5,11 @@ import { Position, legalPlays, applySteps, formatPlay, parsePlay } from './board
 import { Game } from './game.js';
 import { Turn } from './turn.js';
 import { loadScore, saveScore, resetScore, SETTINGS_VERSION } from './session.js';
-import { aiDoubles, aiTakes, doubledBefore, tookBefore, offerText, isTried, keepLine, scoreGame } from './cube-flow.js';
+import { tookBefore, offerText, isTried, keepLine, scoreGame } from './cube-flow.js';
 import { Engine, EnginePool } from './engine-client.js';
-import { LEVELS, levelSearch, pickLevelPlay, nextLevel } from './levels.js';
+import { LEVELS, nextLevel } from './levels.js';
 import { GRADES, gradesNode, gradeOf, luckLabel, hintList, stakeLine, keyMoments, totals } from './coach.js';
-import { CoachQueue, jobOf } from './coach-queue.js';
+import { CoachQueue } from './coach-queue.js';
 import { shots, makeable } from './concepts.js';
 import { playFacts, holds } from './explain.js';
 import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, lossText, verdict, describe, cubeVerdict, describeCube, luckText, hideAnswer, positionNotes } from './wording.js';
@@ -21,6 +21,7 @@ import { renderGraph } from './graph.js';
 import { checkerSound, playSound, setSoundEnabled, SOUNDS, ZZFXSound } from './sound.js';
 import { makeTimers } from './page/timers.js';
 import { makePersist } from './page/persist.js';
+import { makeAITurn } from './page/ai-turn.js';
 
 const $ = s => document.querySelector(s);
 // Everything announced is said for the ear: plays and rolls in words, not notation (access.js forEar).
@@ -78,9 +79,6 @@ let live = true;             // the game is being played on (not stepped through
 let diceRand, aiRand = Math.random; // seeded by newGame({ seed }) for repeatable tests
 let score = { you: 0, ai: 0 };   // a game is added once: game.root.scored (cube-flow.js scoreGame)
 let flashMsg = null, flashTimer = 0;
-let aiNode = null, aiToken = 0;     // the node the AI is acting on, from its roll to its last checker
-let aiTimer = null;          // the pause the AI is in
-let anim = null;             // { node, steps, animate }: the AI's play as far as it has been shown
 let flowTimer = null;        // the roll, the pass or the finished play that happens by itself
 let rolling = null;          // the dice in the air: { side, faces, tick, end } (rollEffect); the roll is not on the record yet
 let picked = [0, 0];         // study mode: the dice chosen by hand so far
@@ -102,13 +100,14 @@ let prompted = null;         // the node whose "what to do now" was said
 // - Live state, as getters over the variables above (and the engines and the
 //   view below), so this file still reads and writes the variables themselves:
 //   game, settings, turn and turnNode (the play on the board and its roll
-//   node), live, fast, aiNode, rolling, coachOff, storage (page.persist's);
-//   opponent, coach, view.
+//   node), live, fast, aiNode (page.ai's: this file reads it as page.aiNode),
+//   rolling, coachOff, storage (page.persist's); opponent, coach, view.
 // - Callbacks a module calls back into the page with: render, afterChange,
 //   announce, flash.
 // - One entry per module moved out of this file, made by its make<Name>(hooks):
-//   page.timers (src/page/timers.js, here) and page.persist (src/page/persist.js,
-//   in the persistence section below). Later steps of the split add theirs.
+//   page.timers (src/page/timers.js, here), page.ai (src/page/ai-turn.js, in
+//   the AI opponent section below) and page.persist (src/page/persist.js, in
+//   the persistence section below). Later steps of the split add theirs.
 //   Each factory is given only the hooks it needs; a module that writes one of
 //   the variables is given accessors for it in its hooks (persist: `vars`).
 // A module reaches another module's functions only through here (page.timers.later), never by importing it.
@@ -119,7 +118,7 @@ const page = {
   get turnNode() { return turnNode; },
   get live() { return live; },
   get fast() { return fast; },
-  get aiNode() { return aiNode; },
+  get aiNode() { return page.ai.node; },
   get rolling() { return rolling; },
   get coachOff() { return coachOff; },
   get storage() { return storage; },
@@ -131,7 +130,7 @@ const page = {
   // settle() waits for it, as for the AI's turn; settle({ coach: true }) for the coach as well.
   timers: makeTimers({
     isFast: () => fast,
-    isBusy: () => !!aiNode,
+    isBusy: () => page.ai.thinking,
     isCoachBusy: () => coach.busy,
     onCheck: () => announceLuck(),
     onCoachIdle: () => flushCoachRender(),
@@ -221,7 +220,7 @@ function newGame(g = new Game({ cube: settings.cube })) {
 
 function afterChange() {
   locatePt = null;
-  if (aiNode && game.current !== aiNode) cancelAI();
+  if (page.aiNode && game.current !== page.aiNode) cancelAI();
   syncTurn();
   save();
   coach.schedule();
@@ -236,7 +235,7 @@ function syncTurn() {
   const node = game.current, paths = resumePaths;
   if (turn && turnNode === node) return;
   turn = null; turnNode = null; resumePaths = null;
-  if (node.phase !== 'play' || aiNode || !humanActs(node.pos.turn)) return;
+  if (node.phase !== 'play' || page.aiNode || !humanActs(node.pos.turn)) return;
   turn = new Turn(node.pos, node.dice);
   turnNode = node;
   if (paths) try { turn.resume(paths); } catch { turn = new Turn(node.pos, node.dice); }
@@ -249,7 +248,7 @@ function syncTurn() {
 function proceed() {
   drop(flowTimer); flowTimer = null;
   const node = game.current;
-  if (aiNode || game.isOver(node)) return;
+  if (page.aiNode || game.isOver(node)) return;
   if (isAITurn(node)) { aiMove(); return; }
   if (!live && node.children.length) return;   // looking at an earlier position
   // Study mode never rolls by itself: the dice may be set by hand.
@@ -274,7 +273,7 @@ function holdTurn() { drop(flowTimer); flowTimer = null; }
 
 // What to do now, said once when it is the player's turn: a roll to make.
 function sayPrompt(node) {
-  if (prompted === node || flowTimer || aiNode || game.isOver(node) || !humanActs(node.pos.turn)) return;
+  if (prompted === node || flowTimer || page.aiNode || game.isOver(node) || !humanActs(node.pos.turn)) return;
   let text = '';
   if (canRoll(node)) text = `${name(node.pos.turn)}${node.phase === 'opening' ? ': roll the opening dice' : ' to roll'}. Press Space to roll${canDouble(node) ? ', or D to double' : ''}.`;
   if (!text) return;
@@ -283,14 +282,14 @@ function sayPrompt(node) {
 }
 
 function canRoll(node = game.current) {
-  if (aiNode || rolling) return false;   // dice in the air: the roll is already made
+  if (page.aiNode || rolling) return false;   // dice in the air: the roll is already made
   return node.phase === 'opening' || (node.phase === 'roll' && humanActs(node.pos.turn));
 }
-const canDouble = (node = game.current) => !aiNode && !rolling && game.canDouble(node) && humanActs(node.pos.turn);
+const canDouble = (node = game.current) => !page.aiNode && !rolling && game.canDouble(node) && humanActs(node.pos.turn);
 // A double is waiting for the player's answer (in study mode, either side's):
 // the take-or-pass dialog is up. Not while stepping through an earlier position.
-const mustAnswer = (node = game.current) => !aiNode && node.phase === 'answer' && humanActs(actor(node)) && (live || !node.children.length);
-const canDone = () => !aiNode && !!turn && turnNode === game.current && turn.complete;
+const mustAnswer = (node = game.current) => !page.aiNode && node.phase === 'answer' && humanActs(actor(node)) && (live || !node.children.length);
+const canDone = () => !page.aiNode && !!turn && turnNode === game.current && turn.complete;
 
 // Dice already rolled here are rolled again: taking back never gives new dice.
 function replayDice(node) {
@@ -421,7 +420,7 @@ function done(auto = false) {
 function onPoint(slot) {
   if (swallowClick) { swallowClick = false; return; }
   if (armed) { disarm(); return; } // (keyboard) the board only ends the preview
-  if (aiNode || rolling) return;   // the AI's turn, from its roll to its last checker, or dice in the air: clicks do nothing
+  if (page.aiNode || rolling) return;   // the AI's turn, from its roll to its last checker, or dice in the air: clicks do nothing
   const node = game.current;
   if (!turn || turnNode !== node) {
     if (canRoll(node)) flash('Roll first: click the dice.');
@@ -449,7 +448,7 @@ function onPoint(slot) {
 // The keyboard cursor moved: say what's there.
 function onCursor(slot) {
   const { pos } = shown();
-  const mine = !aiNode && turn && turnNode === game.current ? turn : null;
+  const mine = !page.aiNode && turn && turnNode === game.current ? turn : null;
   announce(pointReadout(pos, settings.human || pos.turn, slot, mine, { whose: owns }), { cursor: true });
 }
 
@@ -457,7 +456,7 @@ function onCursor(slot) {
 const focusBoard = () => { if (lastPointer === '') view.focusBoard(); };
 
 function undoStep() {
-  if (aiNode || !turn || turnNode !== game.current || turn.forced || !turn.steps.length) return false;
+  if (page.aiNode || !turn || turnNode !== game.current || turn.forced || !turn.steps.length) return false;
   turn.undo();
   holdTurn();
   playSound('undo');
@@ -476,7 +475,7 @@ function takeBackTarget() {
 
 function takeBack() {
   // In the middle of your own turn: first the checkers moved so far go back (same dice).
-  if (!aiNode && turn && turnNode === game.current && !turn.forced && turn.steps.length) {
+  if (!page.aiNode && turn && turnNode === game.current && !turn.forced && turn.steps.length) {
     while (turn.steps.length) turn.undo();
     holdTurn();
     playSound('undo');
@@ -578,106 +577,24 @@ function syncDoubleDlg() {
 }
 
 // ------------------------------------------------------------------ AI opponent
-
-function cancelAI() {
-  cancelRoll();              // dice in the air, the player's or the AI's, never settle on another position
-  aiToken++;
-  drop(aiTimer); aiTimer = null;
-  anim = null;
-  if (aiNode) { opponent.cancel(); aiNode = null; }
-}
-
-// A pause in the AI's turn. Cancelling drops it, and the turn never resumes.
-const aiWait = ms => new Promise(go => { aiTimer = later(() => { aiTimer = null; go(); }, ms); });
-
-// The engine failed (Engine.onError has said so). Not afterChange: it would only try again.
-function aiStalled() { aiNode = null; syncTurn(); render(); idleCheck(); }
-
-// The AI's whole turn: its answer to a double; or its double, or its roll,
-// its read of the position, and its checkers
-// moved one at a time. Every pause and the search can be overtaken by a
-// take-back, a new game, a step through the game or a load: each one changes
-// aiToken, and whatever comes back for an older token is dropped.
-// force: play even when it isn't the AI's turn (the "AI move" button).
-async function aiMove(force = false) {
-  let node = game.current;
-  if (aiNode || rolling || (node.phase !== 'roll' && node.phase !== 'play' && node.phase !== 'answer')) return;
-  // Forced, it plays the side to move; a double is only ever answered by the AI's own side.
-  if (!isAITurn(node) && (!force || node.phase === 'answer')) return;
-  const token = ++aiToken, lv = level(), side = actor(node);
-  // The cube is the AI's to turn on its own turn only: not when it plays for the player, or in study mode.
-  const own = side === aiSide();
-  // Its cube decisions: the position before the roll, read at its level's plies.
-  const cubeRead = () => opponent.search(jobOf(node), { ...levelSearch(lv), cubeful: true, reportMs: 0 });
-  aiNode = node;
-  turn = null; turnNode = null;
-  render();
-  if (node.phase === 'answer') {
-    await aiWait(PACE.aiRoll);
-    if (token !== aiToken) return;
-    // The double is read as its doubler saw it, before doubling (cube-flow.js aiTakes).
-    let takes = tookBefore(node);
-    if (takes === null) {
-      const read = await cubeRead();
-      if (token !== aiToken) return;
-      if (!read) { aiStalled(); return; }
-      if (read.fallback) coachFailed();
-      takes = aiTakes(read, lv, aiRand);
-    }
-    aiNode = null;
-    answered(takes);
-    return;
-  }
-  if (node.phase === 'roll') {
-    await aiWait(PACE.aiRoll);
-    if (token !== aiToken) return;
-    if (own && game.canDouble(node)) {
-      // Here before (a take-back, and the same play again): it does what it did. A level that never doubles isn't asked.
-      let doubles = doubledBefore(node);
-      if (doubles === null && lv.doubles) {
-        const read = await cubeRead();
-        if (token !== aiToken) return;
-        if (!read) { aiStalled(); return; }
-        if (read.fallback) coachFailed();
-        doubles = aiDoubles(read, lv, aiRand);
-      }
-      if (doubles) { aiNode = null; offer(); return; }
-    }
-    // Its dice are decided, shown in the air, and only then made: nothing of its turn starts before they settle.
-    const dice = freshDice(node);
-    playSound('dice');
-    await new Promise(go => { if (!rollEffect(side, go)) go(); });
-    if (token !== aiToken) return;
-    node = aiNode = game.roll(dice);
-    live = true;
-    // The AI's play, said when it is made, gives its dice: only an opening roll (who starts) is said by itself.
-    if (node.parent.phase === 'opening') sayRoll(node);
-    save(); coach.schedule(); render();
-  }
-  const results = await opponent.search(jobOf(node), { ...levelSearch(lv), cubeful: game.cubeOn, reportMs: 0 });
-  if (token !== aiToken) return;
-  if (!results) { aiStalled(); return; }
-  if (results.fallback) coachFailed();
-  let steps = pickLevelPlay(results, lv, node.pos, node.dice, aiRand);
-  const legal = legalPlays(node.pos, node.dice);
-  const after = applySteps(node.pos, steps);
-  if (!legal.some(p => p.pos.pts[1].join() === after.pts[1].join() && p.pos.pts[2].join() === after.pts[2].join())) steps = legal[0].steps;
-  // Checker by checker, on a timer and not on the end of a transition: a hidden pane never finishes one.
-  for (let k = 1; k <= steps.length; k++) {
-    anim = { node, steps: steps.slice(0, k), animate: { steps: [steps[k - 1]], side } };
-    checkerSound(steps[k - 1].hit, side !== settings.human);
-    renderBoard(); renderPlayers();
-    await aiWait(PACE.aiStep);
-    if (token !== aiToken) return;
-  }
-  if (!steps.length) {
-    flash(`${who(side)} rolled ${diceText(node.dice)}: no legal move.`, '', true);
-    await aiWait(PACE.pass);
-    if (token !== aiToken) return;
-  }
-  anim = null; aiNode = null;
-  commitPlay(steps);
-}
+// The AI's turn and cancelAI() (src/page/ai-turn.js). Made here rather than in
+// the page object above: its hooks name helpers made after that. save is
+// page.persist's, made further down: reached when called.
+page.ai = makeAITurn({
+  vars: {
+    get game() { return game; },
+    get settings() { return settings; },
+    get rolling() { return rolling; },
+    get aiRand() { return aiRand; },
+    set turn(t) { turn = t; },
+    set turnNode(n) { turnNode = n; },
+    set live(on) { live = on; },
+  },
+  opponent, coach, PACE, later, drop, idleCheck, cancelRoll, rollEffect,
+  isAITurn, level, actor, aiSide, who, diceText, freshDice, sayRoll, syncTurn, save: () => save(), coachFailed,
+  answered, offer, commitPlay, render, renderBoard, renderPlayers, flash,
+});
+const { cancelAI, aiMove } = page.ai;
 
 // ------------------------------------------------------------------ coach
 
@@ -836,7 +753,7 @@ function announceGrade(node) {
 // The coach's best plays for the roll the player is playing here (coach.js
 // hintList), or null: not the player's roll to play, nothing to choose, or not read yet.
 function hintsFor(node = game.current) {
-  if (coachOff || aiNode || !turn || turnNode !== node || turn.forced) return null;
+  if (coachOff || page.aiNode || !turn || turnNode !== node || turn.forced) return null;
   const an = node.analysis;
   return an && an.kind === 'plays' ? hintList(an) : null;
 }
@@ -1177,7 +1094,7 @@ function usedDice(dice, steps) {
 // turn (by the player, or by the AI as far as its play has been shown).
 function shown() {
   const node = game.current;
-  const steps = anim && anim.node === node ? anim.steps : turn && turnNode === node ? turn.steps : null;
+  const steps = page.ai.anim && page.ai.anim.node === node ? page.ai.anim.steps : turn && turnNode === node ? turn.steps : null;
   return { node, steps, pos: steps ? applySteps(node.pos, steps) : node.pos };
 }
 
@@ -1195,7 +1112,7 @@ function shownDice() {
 // show instead). Not for a roll with nothing to choose, and not while stepping
 // through earlier positions (a roll gone back to for another try is the player's again).
 function movableSlots(node = game.current) {
-  if (aiNode || rolling || peek || !turn || turnNode !== node || turn.selected !== null) return [];
+  if (page.aiNode || rolling || peek || !turn || turnNode !== node || turn.selected !== null) return [];
   if (!live && node.children.length && !node.retry) return [];
   return turn.movablePoints().map(i => slotOf(node.pos.turn, i));
 }
@@ -1229,7 +1146,7 @@ function shotsOn(pos, side) {
 // the blots and how many rolls hit them, and a flagged play.
 function boardMarks(node, pos) {
   const sh = settings.show, side = node.pos.turn, marks = new Map();
-  if (sh.make && !aiNode && turn && turnNode === node && !turn.forced) {
+  if (sh.make && !page.aiNode && turn && turnNode === node && !turn.forced) {
     node.makeable ||= makeable(node.pos, node.dice);
     for (const i of node.makeable) if (pos.pts[side][i] < 2) marks.set(slotOf(side, i), { color: MARK.make, label: '+' });
   }
@@ -1279,8 +1196,8 @@ function renderBoard() {
   // Dice in the air: passing faces on the roller's half, in place of the last roll. Else, dice waiting to be clicked.
   if (rolling) { s.dice = rolling.faces; s.used = []; s.diceSide = rolling.side; s.rolling = true; delete s.diceNote; }
   else if (canRoll(node)) { s.rollable = true; s.rollSide = rollSide(node); }
-  if (anim && anim.node === node) s.animate = anim.animate;
-  else if (turn && turnNode === node && !aiNode) {
+  if (page.ai.anim && page.ai.anim.node === node) s.animate = page.ai.anim.animate;
+  else if (turn && turnNode === node && !page.aiNode) {
     if (turn.selected !== null) s.selected = slotOf(side, turn.selected);
     if (sh.targets) s.targets = turn.targets().map(t => slotOf(side, t));
     s.movable = movableSlots(node);
@@ -1307,7 +1224,7 @@ function renderPlayers() {
     el.querySelector('.count').textContent = pos.pips(c);
     el.querySelector('.off').textContent = `${pos.off(c)} off`;
     el.classList.toggle('turn', !over && node.phase !== 'opening' && actor(node) === c);
-    el.classList.toggle('thinking', !!aiNode && aiNode.pos.turn === c);
+    el.classList.toggle('thinking', !!page.aiNode && page.aiNode.pos.turn === c);
   }
   const sc = $('#score');
   sc.hidden = !settings.human;
@@ -1393,7 +1310,7 @@ function renderCoach() {
   };
 
   const hb = $('#hintBox'), hints = hintsWanted() ? hintsFor(node) : null, tip = hintsWanted() ? cubeHint(node) : null;
-  hb.hidden = tip === null && !(hintsWanted() && !coachOff && !aiNode && turn && turnNode === node && !turn.forced);
+  hb.hidden = tip === null && !(hintsWanted() && !coachOff && !page.aiNode && turn && turnNode === node && !turn.forced);
   if (tip !== null) setHTML(hb, tip ? `<p><b>Hint:</b> ${tip}</p>` : '<p class="muted">The coach is still reading this position…</p>');
   else if (!hb.hidden) setHTML(hb, hints ? hintHtml(hints, node) : '<p class="muted">The coach is still reading this roll…</p>');
 
@@ -1571,14 +1488,14 @@ function renderNav() {
   $('#moveLabel').textContent = node.parent ? `Turn ${turnOf(node)} · ${nodeText(node)}` : 'Start';
   $('[data-nav=first]').disabled = $('[data-nav=prev]').disabled = !node.parent;
   $('[data-nav=next]').disabled = $('[data-nav=last]').disabled = !node.children.length;
-  const mine = !aiNode && !!turn && turnNode === node;
+  const mine = !page.aiNode && !!turn && turnNode === node;
   $('#btnRoll').disabled = !canRoll(node);
   $('#btnDouble').hidden = !game.cubeOn;
   $('#btnDouble').disabled = !canDouble(node);
   $('#btnUndoStep').disabled = !mine || turn.forced || !turn.steps.length;
   $('#btnUndo').disabled = !(mine && !turn.forced && turn.steps.length) && !takeBackTarget();
   // A double is the AI's to answer once: not again when it has (stepping back onto it).
-  $('#btnAI').disabled = !!aiNode || !!rolling || (node.phase !== 'roll' && node.phase !== 'play' && !(node.phase === 'answer' && actor(node) === aiSide() && tookBefore(node) === null));
+  $('#btnAI').disabled = !!page.aiNode || !!rolling || (node.phase !== 'roll' && node.phase !== 'play' && !(node.phase === 'answer' && actor(node) === aiSide() && tookBefore(node) === null));
   $('#btnResign').disabled = game.isOver(node) || !settings.human || node.phase === 'opening';
   $('#btnHint').disabled = coachOff;
   $('#btnHint').classList.toggle('on', hintOn);
@@ -1623,7 +1540,7 @@ function renderStatus() {
   const yours = !!settings.human && c === settings.human;
   if (peek) text = `Coach's choice: ${peek.text}.`;
   else if (flashMsg) { text = flashMsg.text; kind = flashMsg.kind; }
-  else if (aiNode) text = aiNode.pos.turn === settings.human || !settings.human ? 'The AI is choosing a play…' : `${aiLabel()} is ${aiNode.phase === 'roll' ? 'rolling' : 'thinking'}…${takeBackHint()}`;
+  else if (page.aiNode) text = page.aiNode.pos.turn === settings.human || !settings.human ? 'The AI is choosing a play…' : `${aiLabel()} is ${page.aiNode.phase === 'roll' ? 'rolling' : 'thinking'}…${takeBackHint()}`;
   else if (game.isOver(node)) text = `Game over. ${resultText(game.result(node))}`;
   else if (rolling) text = 'Rolling…';
   else {
@@ -1883,7 +1800,7 @@ window.gammon = {
       rolling: !!rolling, movable: movableSlots(node),
       // The cube (null without it), and whether the player has a double to take or pass.
       cube: game.cubeOn ? { ...node.pos.cube } : null, mustAnswer: mustAnswer(node),
-      aiThinking: !!aiNode,
+      aiThinking: page.ai.thinking,
       coachBusy: coach.busy, coachOff, notSaved: page.persist.notSaved,
       // What the coach is showing on request: the hint, their idea, and the Try preview (kept on by a first tap: armed).
       hint: hintOn, threat: threat === node, preview: { on: !!peek, armed: !!armed },
@@ -1919,7 +1836,7 @@ window.gammon = {
   // "24/18 13/10": makes the play on the board and ends the turn at once.
   play(text) {
     const node = game.current;
-    if (aiNode || !turn || turnNode !== node) return false;
+    if (page.aiNode || !turn || turnNode !== node) return false;
     const p = parsePlay(text, node.pos, node.dice);
     if (!p || !turn.resume([p.steps]) || !turn.complete) { render(); return false; }
     return done();
