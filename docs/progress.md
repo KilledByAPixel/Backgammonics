@@ -864,3 +864,12 @@ Not trimmed. The target was about two minutes and the plan's line for trimming f
 **Documents.** `CLAUDE.md`: the rule (after a change to `src/app.js` or `src/page/*`, run `npm run test:browser`), the suite's size and time, and what `failure`, `keys` and `layout` prove. `docs/morning-notes.md`: a "Browser tests" section for the owner (what is covered, faults found: none in the page, test-strength issues fixed in reviews; nothing `todo`; the time; the two things noticed: the take-or-pass dialog's Escape flicker and the Try button under the pointer after Show answer).
 
 No fault in the page was found by these tests.
+
+### Task 6, review fix round 1
+
+- **Stale path.** Scenario 21 now has two path cases. `[99, 0, "at"]` is the "first step invalid" case: the game is read, at its start. The new case is the real save's first two path entries plus 99 (`[0, 0, 99]` for seed 11; the real path is longer than 4). The game is read and stands at depth 2, on the node reached by the two good steps from the root of the game read back (ids are given afresh on load), not at the root. A `load()` that ignores the path now fails 21 ("path [0,0,99]: not at the start").
+- **No roll yet.** Scenario 22 sets study mode, level 5, cube off and "Coach explains for" Beginner (by the select) before the reload. It checks the stored save (path `[]`, those settings), then after the reload checks the same game text, the same settings, a game with the cube off, and a stored save equal to the one before. A `load()` that throws the save away silently now fails 22 (and 20, 21).
+- **Writes refused.** Scenario 23 puts `setItem` back in a `finally`.
+- **Flash timing.** Scenario 21 has a comment: the flash lasts 5 s from `load()`, so the 1.5 s window after `settle()` has room.
+
+**Tests.** `saving.test.mjs` 5 of 5, 16 s. `page.mjs` was not touched.

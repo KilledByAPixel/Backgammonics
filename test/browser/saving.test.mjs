@@ -108,33 +108,61 @@ test('21. Broken saves are thrown away with a message that stays; a path that le
       assert.deepEqual(JSON.parse((await q.storage())['backgammon.v1']).path, [], `${what}: the broken save is replaced by the new game`);
       await q.settle();
       assert.match(await q.text('#message'), UNREADABLE, `${what}: still said once the page has settled`);
+      // The page's flash lasts 5 s from load() (flash() in app.js), so 1.5 s after settle() has room to spare.
       const t = await q.eval('Date.now() + 1500');
       await q.until(`Date.now() >= ${t} || !(${UNREADABLE_SHOWN})`, `${what}: 1.5 s to pass, or the message to go`);
       assert.match(await q.text('#message'), UNREADABLE, `${what}: still said 1.5 s later`);
     } finally { q.done(); }
   }
 
-  // The game is fine, the path into it leads nowhere past the start: the game at the deepest node there is.
+  // The game is fine, the path's first step leads nowhere: the game is read, at its start.
   const r = await browser.open({ storage: { 'backgammon.v1': JSON.stringify({ ...d, path: [99, 0, 'at'] }) } });
   try {
     await r.settle();
-    assert.doesNotMatch(await r.text('#message'), UNREADABLE, 'no message');
-    assert.equal(await r.eval('gammon.game.toText()'), d.text, 'the saved game');
-    assert.equal(await r.eval('gammon.game.current === gammon.game.root'), true, 'at its start: no child 99 there');
+    assert.doesNotMatch(await r.text('#message'), UNREADABLE, 'first step invalid: no message');
+    assert.equal(await r.eval('gammon.game.toText()'), d.text, 'first step invalid: the saved game');
+    assert.equal(await r.eval('gammon.game.current === gammon.game.root'), true, 'first step invalid: at its start (the root has no child 99)');
   } finally { r.done(); }
+
+  // Two good steps, then one that leads nowhere: the game at the deepest node that exists, two steps in.
+  const good = d.path.slice(0, 2), stale = [...good, 99];
+  const s = await browser.open({ storage: { 'backgammon.v1': JSON.stringify({ ...d, path: stale }) } });
+  try {
+    await s.settle();
+    assert.doesNotMatch(await s.text('#message'), UNREADABLE, `path ${JSON.stringify(stale)}: no message`);
+    assert.equal(await s.eval('gammon.game.toText()'), d.text, `path ${JSON.stringify(stale)}: the saved game`);
+    // Node ids are given afresh when the save is read: the node is found by the same steps in the game read back.
+    const at = await s.eval(`(() => { let n = gammon.game.root; for (const i of ${JSON.stringify(good)}) n = n.children[i];
+      return { want: n.id, depth: n.depth, root: gammon.game.root.id, now: gammon.game.current.id }; })()`);
+    assert.equal(at.depth, 2, 'the two good steps lead to an interior node');
+    assert.notEqual(at.now, at.root, `path ${JSON.stringify(stale)}: not at the start`);
+    assert.equal(at.now, at.want, `path ${JSON.stringify(stale)}: at the node the two good steps reach`);
+  } finally { s.done(); }
 });
 
-test('22. A game in study mode with nothing rolled reloads as a fresh game, with nothing said about it', async () => {
+test('22. A game in study mode with nothing rolled is read back after a reload, with nothing said about it', async () => {
   const p = await browser.open();
   try {
-    await p.newGame({ human: 0, cube: false });
+    // Settings away from the defaults (study mode, level 5, cube off, "Coach explains for" Beginner),
+    // so a page that started afresh instead of reading the save would show it.
+    await p.newGame({ human: 0, level: 5, cube: false });
+    await p.eval(`(() => { const e = document.querySelector('#optCoachFor'); e.value = 'beginner'; e.dispatchEvent(new Event('change')); })()`);
     assert.equal(await p.eval('gammon.game.line().length'), 1, 'nothing rolled');
+    const was = JSON.parse((await p.storage())['backgammon.v1']);
+    assert.deepEqual({ path: was.path, human: was.settings.human, level: was.settings.level, cube: was.settings.cube, coachFor: was.settings.coachFor },
+      { path: [], human: 0, level: 5, cube: false, coachFor: 'beginner' }, 'the save holds the game not yet rolled and the settings');
+
     await p.reload();
     await p.settle();
     assert.doesNotMatch(await p.text('#message'), UNREADABLE);
-    assert.equal(await p.eval('gammon.game.line().length'), 1, 'a fresh game');
+    assert.equal(await p.eval('gammon.game.toText()'), was.text, 'the saved game, nothing rolled');
     assert.equal((await p.state()).phase, 'opening');
-    assert.equal(await p.eval('gammon.settings.human'), 0, 'still in study mode');
+    assert.deepEqual(await p.eval('(s => ({ human: s.human, level: s.level, cube: s.cube, coachFor: s.coachFor }))(gammon.settings)'),
+      { human: 0, level: 5, cube: false, coachFor: 'beginner' }, 'the settings read back');
+    assert.equal(await p.eval('gammon.game.cubeOn'), false, 'the game keeps its cube off');
+    const now = JSON.parse((await p.storage())['backgammon.v1']);
+    assert.deepEqual({ text: now.text, path: now.path, settings: now.settings }, { text: was.text, path: was.path, settings: was.settings },
+      'the page saves back what it read');
   } finally { p.done(); }
 });
 
@@ -145,18 +173,20 @@ test('23. Storage that refuses writes: the page says it is not saving and plays 
     assert.equal(await p.visible('#saveNote'), false, 'saving works to begin with');
     await p.eval(`(() => { const s = gammon.storage; window.__setItem = s.setItem;
       s.setItem = () => { throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); }; })()`);
-    await playersTurn(p);
-    assert.equal(await p.visible('#saveNote'), true, 'the note shows');
-    assert.match(await p.text('#saveNote'), /not being saved/);
-    let s = await p.state();
-    assert.equal(s.notSaved, true);
-    assert.ok(s.over || (s.turn === 1 && s.canRoll), 'play goes on: the AI replied and it is the player\'s roll');
+    try {
+      await playersTurn(p);
+      assert.equal(await p.visible('#saveNote'), true, 'the note shows');
+      assert.match(await p.text('#saveNote'), /not being saved/);
+      const s = await p.state();
+      assert.equal(s.notSaved, true);
+      assert.ok(s.over || (s.turn === 1 && s.canRoll), 'play goes on: the AI replied and it is the player\'s roll');
+    } finally {
+      await p.eval('gammon.storage.setItem = window.__setItem');
+    }
 
-    await p.eval('gammon.storage.setItem = window.__setItem');
     await playersTurn(p);
     assert.equal(await p.visible('#saveNote'), false, 'the note is gone');
-    s = await p.state();
-    assert.equal(s.notSaved, false);
+    assert.equal((await p.state()).notSaved, false);
     const saved = JSON.parse((await p.storage())['backgammon.v1']);
     assert.equal(saved.text, await p.eval('gammon.game.toText()'), 'storage holds the game as it is now');
   } finally { p.done(); }
