@@ -6,6 +6,8 @@ Learn backgammon by playing. Pick an opponent that suits you, from someone who
 has just learned the rules to a world-class player, while a coach watches every
 move you make and tells you, in plain words, what was good and what was better.
 
+![A game in progress: the board, and the coach's card on the right grading a move as a blunder, naming the better play and saying why](docs/screenshot.png)
+
 ## [Play it in your browser](#)
 
 Not published yet, so the link goes nowhere for now. It will run in any
