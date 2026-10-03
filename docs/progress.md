@@ -973,3 +973,19 @@ Ruling: the driver waits longer only once something has already gone wrong, so a
 **Runs.** `npm run test:browser -- test/browser/mind.test.mjs` 6 of 6 (35 s); the same with `--dev` 6 of 6; the whole browser suite 55 of 55 (151 s; 55 is the count at HEAD, two driver tests came with the hardening follow-up); `npm test` 368 of 368 (103 s).
 
 **`src/app.js`:** 1,872 lines before, 1,849 after.
+
+## Task 13 (1 of 2): the coach's card into src/page/coach-card.js (2026-10-03)
+
+The move is about 450 lines, so it is made in two steps, as the plan allows: the card first (`src/page/coach-card.js`), then the hint, Their idea and Try it instead / Back to my move / Find better moves yourself (`src/page/coach-actions.js`).
+
+`src/page/coach-card.js` exports `makeCoachCard(hooks)`. What moved, unchanged: from the coach section `recentPlays`, `feedbackNode`, `cubeShown`, `cardEntries`, `cubeFeedbackNode`, `sideCtx`, `reasonsFor`, `findIt`, `answerTexts`, `found`, `gradeSpeech`, `CUBE_DID` / `CUBE_TRY` / `CUBE_BETTER`, `cubeWords` and `cubeSpeech`; from the rendering section `openingTip`, `stakeHtml`, `hintHtml`, `renderCoach` (the win bar, the stake line, the luck tag, the coach-off note, the card's entries and its buttons, the hint and Their idea boxes), the card's height (`coachHeight`, `holdCoachHeight`, the resize listener, `resetCoachHeight`), `moveEntry` and `cubeEntry`. The cube line (`cubeEntry` and its helpers) came here: its only caller is `renderCoach`. `cubeHint` and `tryCube` stay in `app.js` for Task 15 (the cube UI), where the plan puts them; the card reaches them as hooks.
+
+**Seam.** `page.coachCard` is made at the end of the coach section, followed by one `const { … } = page.coachCard;` of what `app.js` still calls (`recentPlays`, `feedbackNode`, `cardEntries`, `cubeFeedbackNode`, `sideCtx`, `reasonsFor`, `answerTexts`, `gradeSpeech`, `CUBE_DID`, `cubeSpeech`, `renderCoach`, `resetCoachHeight`), so no call site changed. Its own `vars`: `game`, `settings`, `turn`, `turnNode`, `aiNode`, `coachOff`, `coachNote`, `lastPointer`, `threat`, `peek` (read) and `armed` (read and written: a first tap on Try). `heldBack` stays in `app.js` (it is used by the graph, the review, `announceGrade` and `goTo` too). `$` is a hook. Imports `app.js` no longer used were removed: `stakeLine`, `playFacts`, `holds`, `describe`, `cubeVerdict`.
+
+**Mechanical check.** `local/t13-verify.mjs`: 230 lines against 230 lines, 0 differ, comparing the three blocks cut from HEAD's `app.js` with the module body (unindented, `vars.` taken off, and `page.aiNode` read as `aiNode`). The substitution itself (`local/t13-subst.mjs`) touches code only, never strings, template text or comments.
+
+**Node test.** `test/coachcard.test.js`, 7 tests, real games with reads of the test's own graded by `coach.js`: the card's entries (the last two plays), `feedbackNode`, `cubeFeedbackNode`; `sideCtx`; `reasonsFor` (the facts that hold at the shown grade, kept with the grade, the race only with `race: true`); `gradeSpeech` (strong and beginner wording, Find better moves yourself keeps the answer back, "You found it!"); a missed double (`cubeSpeech`, Try doubling instead); `renderCoach` with stand-in elements (the verdict, Try it instead, a first tap that keeps the preview and says Play, each button's call, Find better moves yourself, a grade to come, the coach off, the opening tip). Five mutations of the module were each caught.
+
+**Runs.** `npm run test:browser -- test/browser/coach.test.mjs` 3 of 3; the same with `--dev` 3 of 3; the whole browser suite 55 of 55 (150 s); `npm test` 375 of 375 (103 s).
+
+**`src/app.js`:** 1,849 lines before, 1,627 after. `src/page/coach-card.js`: 294 lines.
