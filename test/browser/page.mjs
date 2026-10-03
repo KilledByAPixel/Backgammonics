@@ -20,7 +20,7 @@ const RECORD = `(() => {
 const BLOCK_STORAGE = `Object.defineProperty(window, 'localStorage', { configurable: true,
   get() { throw new DOMException("Failed to read the 'localStorage' property from 'Window': Access is denied for this document.", 'SecurityError'); } });`;
 
-// One Chrome for a test file; open() gives each test a fresh page.
+// One Chrome for a test file; open() (or withPage) gives each test a fresh page.
 export async function openBrowser() {
   const b = await launch({ chrome: process.env.CHROME });
   const { cdp } = b;
@@ -59,7 +59,22 @@ export async function openBrowser() {
   // reloads included; the next open() takes it away.
   let blocker = null;
 
+  // The safety net: the last page opened, whose check (done()) has not run yet.
+  // A test that forgets done() still fails: the check runs on the next open()
+  // (which then fails, naming the page it is about) or on close() (the file's
+  // after hook, which then fails the file).
+  let unchecked = null;
+  const checkForgotten = when => {
+    const p = unchecked;
+    unchecked = null;
+    if (!p) return;
+    try { p.done(); } catch (e) {
+      throw new Error(`a page opened earlier was never checked with done() (found ${when}): ${e.message}`, { cause: e });
+    }
+  };
+
   async function open({ query = '?fast', storage = null, expectErrors = false, viewport = null, blockStorage = false } = {}) {
+    checkForgotten('at the next open()');
     if (blocker) { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: blocker }); blocker = null; }
     if (viewport) await send('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: !!viewport.mobile });
     else await send('Emulation.clearDeviceMetricsOverride');
@@ -181,12 +196,35 @@ export async function openBrowser() {
         await p.settle({ ms });
       },
 
-      // Every test calls it in a `finally`: the page must not have logged an error it did not expect.
-      done() { if (!expectErrors && log.length) throw new Error(`the page reported errors:\n  ${log.join('\n  ')}`); },
+      // The check every test makes, in a `finally` (or through withPage): the page must not
+      // have logged an error it did not expect. Forgotten, the next open() or close() makes it.
+      // earlier: an error the test has already failed with; a failing check then throws one
+      // error that carries both, the earlier one first, instead of replacing it.
+      done(earlier) {
+        if (unchecked === p) unchecked = null;
+        if (expectErrors || !log.length) return;
+        const reported = `the page reported errors:\n  ${log.join('\n  ')}`;
+        if (earlier === undefined) throw new Error(reported);
+        throw new Error(`${earlier instanceof Error ? earlier.message : earlier}\n\nand besides, ${reported}`, { cause: earlier });
+      },
     };
+    unchecked = p;
     return p;
   }
-  return { open, close: () => b.close() };
+
+  // A test's page: opens it, runs body(p), then makes the check. When the body
+  // fails and the check does too, the error carries both messages, the body's first.
+  async function withPage(opts, body) {
+    const p = await open(opts);
+    try { await body(p); } catch (e) { p.done(e); throw e; }
+    p.done();
+  }
+
+  // Closes Chrome, after the check of a page whose done() was forgotten.
+  async function close() {
+    try { checkForgotten('at close()'); } finally { await b.close(); }
+  }
+  return { open, withPage, close };
 }
 
 // The protocol messages of one input, as [method, params]: a left click at a point, and a

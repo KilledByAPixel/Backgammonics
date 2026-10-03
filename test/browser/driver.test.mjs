@@ -221,6 +221,14 @@ test('the runner: a failing test file gives exit 1', t => {
   assert.match(r.stdout, /not ok \d+ - fails on purpose/);
 });
 
+test('the runner: a file whose last test forgets done() on a page that threw fails, at close()', t => {
+  if (!findChrome()) return t.skip('Chrome not found');
+  const r = runner(['--dev', 'test/browser/fixtures/forgets-done.fixture.mjs']);
+  assert.equal(r.status, 1, 'exit code; stdout: ' + r.stdout + '\nstderr: ' + r.stderr);
+  assert.match(r.stdout, /ok \d+ - forgets done\(\) on a page that threw/, 'the test itself passed');
+  assert.match(r.stdout, /never checked with done\(\) \(found at close\(\)\)[\s\S]*thrown on purpose by the fixture/);
+});
+
 test('Chrome dying fails pending and later calls at once, naming its exit; close still resolves', async t => {
   const chrome = findChrome();
   if (!chrome) return t.skip('Chrome not found');
