@@ -1019,3 +1019,30 @@ The move is about 450 lines, so it is made in two steps, as the plan allows: the
 **Runs.** `npm run test:browser -- test/browser/play.test.mjs test/browser/cube.test.mjs` 12 of 12 (52 s), the same with `--dev` 12 of 12; the whole browser suite 55 of 55 (179 s), first run; `npm test` 388 of 388 (138 s).
 
 **`src/app.js`:** 1,508 lines before, 1,417 after. `src/page/review.js`: 154 lines.
+
+## Task 13 fix round 1: the coach's tests (2026-10-03, tests only)
+
+From the review. `src/` is untouched.
+
+- **`reasonsFor` follows the shown grade.** Before this round, every content assertion was made at the strong level, so a `reasonsFor` that always used `levelGrade(g, 'strong')` passed all 7 tests. A new test in `test/coachcard.test.js` uses an inaccuracy (0.04 worse than the best, 1 point of winning chance), which a beginner is shown as Good. With it:
+  - at strong and at club, the reasons are not empty and equal `describe(holds(facts, levelGrade(g, level)), …)`;
+  - at beginner they are `[]`, and the spoken verdict is "Good move: … — a little better was …".
+
+  The reviewer's mutation is now caught by this test.
+- **The card's height.** The resize listener collected in the card test is now asserted (new test):
+  - a resize before anything is held draws nothing;
+  - the height only grows (120 px kept after the card shrinks to 80);
+  - a resize starts it afresh (80 px) and draws the card again;
+  - after `resetCoachHeight()`, a resize draws nothing.
+
+  The stub `addEventListener` is now installed unconditionally, not with `??=`. Three mutations are each caught by this test: the resize guard taken away, `Math.max` taken away, and the reset taken out of the listener.
+- **The best-play guard in `tryInstead`, one condition at a time.** A new test in `test/coachactions.test.js` covers a play graded best whose numbers still differ, and a play graded other than best with nothing lost. In both, `tryInstead` returns false and:
+  - nothing is called (no `cancelAI`, no sound, no `afterChange`);
+  - `roll.helped` is unset;
+  - `game.current` is unchanged;
+  - no branch is played;
+  - nothing is said.
+
+  Dropping either half of the guard is caught.
+
+**Runs.** `node --test test/coachcard.test.js` 9 of 9; `node --test test/coachactions.test.js` 7 of 7; `npm test` 391 of 391 (137 s). No browser run: the round changes tests only.

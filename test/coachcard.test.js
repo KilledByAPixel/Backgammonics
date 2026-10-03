@@ -11,9 +11,9 @@ import { annotate, gradePlay, gradeCube, gradesNode } from '../src/coach.js';
 import { holds } from '../src/explain.js';
 import { resolveLevel, levelGrade, describe, cubeVerdict } from '../src/wording.js';
 
-// The module listens for the window's resize; node has no window.
+// The module listens for the window's resize; node has no window. Each card's listener, in the order made.
 const resized = [];
-globalThis.addEventListener ??= (type, fn) => { if (type === 'resize') resized.push(fn); };
+globalThis.addEventListener = (type, fn) => { if (type === 'resize') resized.push(fn); };
 
 const SIDE_NAME = { 1: 'Light', 2: 'Dark' };
 const BEST = '8/5 6/5', POOR = '24/23 24/21';
@@ -21,13 +21,14 @@ const playOf = (node, text) => legalPlays(node.pos, node.dice).find(p => formatP
 const read = (key, steps, equity, win) => ({ key, steps, text: formatPlay(steps), equity, cubeless: equity, out: [win, 0, 0, 0, 0], plies: 2 });
 
 // A game the player (side 1) opened with 3-1 and played `text`, the roll read
-// with 8/5 6/5 best by 0.15 and the play graded from that read.
-function opening(text = POOR, { cube = false } = {}) {
+// with 8/5 6/5 best by 0.15 (poor: 24/23 24/21's equity and win chance) and
+// the play graded from that read.
+function opening(text = POOR, { cube = false, poor: [equity, win] = [-0.05, 0.50] } = {}) {
   const game = new Game({ cube });
   const roll = game.roll([3, 1]);
   const best = playOf(roll, BEST), poor = playOf(roll, POOR);
   roll.analysis = annotate({ kind: 'plays', turn: 1, dice: [3, 1], plies: 2, plays: [
-    read(best.pos.key(), best.steps, 0.10, 0.55), read(poor.pos.key(), poor.steps, -0.05, 0.50),
+    read(best.pos.key(), best.steps, 0.10, 0.55), read(poor.pos.key(), poor.steps, equity, win),
   ] });
   roll.analysisDone = true;
   const mine = game.play(playOf(roll, text).steps);
@@ -132,6 +133,25 @@ test('reasonsFor: the facts that hold for the grade as shown, worked out once an
   assert.deepEqual(card.reasonsFor(best.mine), [], 'nothing to explain about the best play');
 });
 
+test('reasonsFor follows the grade as the level shows it: an inaccuracy has reasons for a strong player, none for a beginner', () => {
+  // 0.04 worse than the best, 1 point of winning chance: an inaccuracy, which a beginner is shown as Good.
+  const { game, mine } = opening(POOR, { poor: [0.06, 0.54] });
+  const { card, page } = setup(game);
+  const g = mine.grade;
+  assert.equal(g.grade, 'inaccuracy');
+  assert.equal(levelGrade(g, 'strong').flagged, true);
+  assert.equal(levelGrade(g, 'beginner').key, 'good');
+  const strong = card.reasonsFor(mine);
+  assert.ok(strong.length > 0, 'the fault explained to a strong player');
+  assert.deepEqual(strong, describe(holds(g.facts, levelGrade(g, 'strong')), { level: 'strong', who: 'You', whose: 'your' }));
+  page.settings.coachFor = 'beginner';
+  assert.deepEqual(card.reasonsFor(mine), [], 'a beginner told "Good move" is given no fault');
+  assert.equal(card.gradeSpeech(mine), `Coach: Good move: ${POOR} — a little better was ${BEST}.`);
+  page.settings.coachFor = 'club';
+  assert.deepEqual(card.reasonsFor(mine), describe(holds(g.facts, levelGrade(g, 'club')), { level: 'club', who: 'You', whose: 'your' }));
+  assert.ok(card.reasonsFor(mine).length > 0);
+});
+
 test('gradeSpeech: the verdict and reasons; Find better moves yourself keeps the answer back', () => {
   const { game, mine } = opening();
   const { card, page } = setup(game);
@@ -227,4 +247,29 @@ test('renderCoach: Find better moves yourself, a grade still to come, and the co
   const fresh = setup(new Game());
   fresh.card.renderCoach();
   assert.match(fresh.page.els.get('#feedback').html, /^<p class="tip">You play the light checkers/);
+});
+
+test('the card\'s height only grows during a game; a resize starts it afresh, and only once it has been held', () => {
+  const { game } = opening();
+  const { card, page } = setup(game);
+  const resize = resized.at(-1);
+  resize();
+  assert.equal(page.els.size, 0, 'nothing held yet: a resize draws nothing');
+  const box = () => page.els.get('.coach');
+  card.renderCoach();
+  box().offsetHeight = 120;
+  card.renderCoach();
+  assert.equal(box().style.minHeight, '120px');
+  box().offsetHeight = 80;
+  card.renderCoach();
+  assert.equal(box().style.minHeight, '120px', 'a shorter card keeps its height');
+  page.els.get('#coachStatus').textContent = 'stale';
+  resize();
+  assert.equal(page.els.get('#coachStatus').textContent, '', 'the card drawn again');
+  assert.equal(box().style.minHeight, '80px', 'held afresh at its height now');
+  card.resetCoachHeight();
+  assert.equal(box().style.minHeight, '');
+  page.els.get('#coachStatus').textContent = 'stale';
+  resize();
+  assert.equal(page.els.get('#coachStatus').textContent, 'stale', 'reset (a new game): a resize draws nothing');
 });

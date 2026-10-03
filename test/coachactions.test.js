@@ -194,6 +194,23 @@ test('Try it instead: the coach\'s play as a branch from the same roll; Back to 
   assert.equal(actions.backToMine(), false);
 });
 
+test('Try it instead does nothing for a play as good as the coach\'s: graded best, or nothing lost', () => {
+  // Each condition of the guard alone: graded best though the numbers differ, and graded
+  // other than best with nothing lost. Nothing is cancelled, marked or played.
+  for (const [what, change] of [['graded best', { grade: 'best' }], ['nothing lost', { grade: 'good', loss: 0 }]]) {
+    const { game, roll, mine } = opening(POOR);
+    mine.grade = { ...mine.grade, ...change };
+    assert.ok(what === 'graded best' ? mine.grade.loss > 0 : mine.grade.grade !== 'best', what);
+    const { page, actions } = setup(game);
+    assert.equal(actions.tryInstead(mine), false, what);
+    assert.deepEqual(page.calls, [], `${what}: no cancelAI, no sound, no afterChange`);
+    assert.equal(roll.helped, undefined, `${what}: the roll is not marked as helped`);
+    assert.equal(game.current, mine, `${what}: the game stays where it was`);
+    assert.equal(roll.children.length, 1, `${what}: no branch played`);
+    assert.deepEqual(page.said, []);
+  }
+});
+
 test('Find better moves yourself: Try again goes back to the roll, Show answer says the verdict', () => {
   const { game, roll, mine } = opening(POOR);
   const { page, actions } = setup(game);
