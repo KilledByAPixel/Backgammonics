@@ -21,10 +21,16 @@ const HALF_X = [280, 920];                    // centre of the left and right ha
 const NS = 'http://www.w3.org/2000/svg';
 
 // The two checker colours live here and only here; swap the entries to swap the sides.
+// stops: the face; ring: the groove turned into it; stroke: the edge.
 const LOOK = {
-  1: { light: true, stops: [['0', '#ffffff'], ['0.6', '#efeee9'], ['1', '#c4c0b5']], ink: '#1c1a17', stroke: '#8d887b' },
-  2: { light: false, stops: [['0', '#5c5c5c'], ['0.35', '#262626'], ['1', '#050505']], ink: '#f5f3ee', stroke: '#000000' },
+  1: { light: true, stops: [['0', '#ffffff'], ['0.55', '#f6f1e4'], ['1', '#c9bfa6']], ink: '#1c1a17', stroke: '#8a7f66', ring: 'rgba(120, 104, 70, .38)' },
+  2: { light: false, stops: [['0', '#6a6f78'], ['0.3', '#2b2e35'], ['1', '#07080a']], ink: '#f5f3ee', stroke: '#000000', ring: 'rgba(255, 255, 255, .2)' },
 };
+// The board's own colours: the felt (middle to edge), the two kinds of point (base to tip), the wood.
+const FELT = ['#2a9a63', '#17704a', '#0d4a31'];
+const POINT = { a: ['#fbeec6', '#e0c283'], b: ['#e2553a', '#9a1f1a'] };
+const WOOD = ['#6b4526', '#3d2413', '#2a180c'];
+const BRASS = '#d9b56a';
 const ARROW = { 1: '#2f7fbf', 2: '#d9822b' };
 
 // ------------------------------------------------------------------ geometry (pure)
@@ -111,25 +117,40 @@ export class BoardView {
       defs.appendChild(mk('radialGradient', { id: 'gS' + side, cx: '38%', cy: '32%', r: '78%' },
         ...LOOK[side].stops.map(([o, c]) => mk('stop', { offset: o, 'stop-color': c }))));
     }
-    defs.appendChild(mk('linearGradient', { id: 'gFelt', x1: 0, y1: 0, x2: 1, y2: 1 },
-      mk('stop', { offset: 0, 'stop-color': '#2f8a57' }), mk('stop', { offset: 1, 'stop-color': '#216b42' })));
+    // The felt is lit from the middle of each half and darkens to its edges.
+    defs.appendChild(mk('radialGradient', { id: 'gFelt', cx: '50%', cy: '50%', r: '75%' },
+      mk('stop', { offset: 0, 'stop-color': FELT[0] }), mk('stop', { offset: 0.6, 'stop-color': FELT[1] }), mk('stop', { offset: 1, 'stop-color': FELT[2] })));
     defs.appendChild(mk('linearGradient', { id: 'gFrame', x1: 0, y1: 0, x2: 1, y2: 1 },
-      mk('stop', { offset: 0, 'stop-color': '#4a3322' }), mk('stop', { offset: 1, 'stop-color': '#2e1f14' })));
+      mk('stop', { offset: 0, 'stop-color': WOOD[0] }), mk('stop', { offset: 0.5, 'stop-color': WOOD[1] }), mk('stop', { offset: 1, 'stop-color': WOOD[2] })));
+    defs.appendChild(mk('linearGradient', { id: 'gBar', x1: 0, y1: 0, x2: 1, y2: 0 },
+      mk('stop', { offset: 0, 'stop-color': WOOD[2] }), mk('stop', { offset: 0.5, 'stop-color': WOOD[0] }), mk('stop', { offset: 1, 'stop-color': WOOD[2] })));
+    // A point runs from its base (full colour) to its tip (deeper): one gradient for each row.
+    for (const k of ['a', 'b']) {
+      for (const row of [0, 1]) {
+        defs.appendChild(mk('linearGradient', { id: 'gPt' + k + row, x1: 0, y1: row, x2: 0, y2: 1 - row },
+          mk('stop', { offset: 0, 'stop-color': POINT[k][0] }), mk('stop', { offset: 1, 'stop-color': POINT[k][1] })));
+      }
+    }
     defs.appendChild(mk('filter', { id: 'fShadow', x: '-20%', y: '-20%', width: '140%', height: '140%' },
       mk('feDropShadow', { dx: 2, dy: 4, stdDeviation: 3, 'flood-color': '#04150b', 'flood-opacity': 0.45 })));
 
     const stat = mk('g', { class: 'static' },
       mk('rect', { width: W, height: H, rx: 18, fill: 'url(#gFrame)' }),
-      mk('rect', { class: 'felt', x: LEFT, y: TOP, width: 1180, height: BOT - TOP, fill: 'url(#gFelt)' }),
-      mk('rect', { class: 'bar', x: BARX - 50, y: TOP, width: 100, height: BOT - TOP }),
+      mk('rect', { class: 'inlay', x: 5, y: TOP - 5, width: 1290, height: BOT - TOP + 10, rx: 8, fill: 'none', stroke: BRASS }),
+      mk('rect', { class: 'felt', x: LEFT, y: TOP, width: 540, height: BOT - TOP, fill: 'url(#gFelt)' }),
+      mk('rect', { class: 'felt', x: BARX + 50, y: TOP, width: 540, height: BOT - TOP, fill: 'url(#gFelt)' }),
+      mk('rect', { class: 'bar', x: BARX - 50, y: TOP, width: 100, height: BOT - TOP, fill: 'url(#gBar)' }),
+      mk('line', { class: 'hinge', x1: BARX, y1: TOP, x2: BARX, y2: BOT }),
       mk('rect', { class: 'tray', x: TRAYX - 44, y: TOP, width: 88, height: 440, rx: 6 }),
       mk('rect', { class: 'tray', x: TRAYX - 44, y: 520, width: 88, height: 440, rx: 6 }));
     for (const row of [0, 1]) {
       for (let c = 0; c < 12; c++) {
         const x = c < 6 ? 55 + c * PW : 695 + (c - 6) * PW, base = row ? BOT : TOP, tip = row ? 520 : 480;
-        stat.appendChild(mk('polygon', { class: (c + row) % 2 ? 'pt-a' : 'pt-b', points: `${x - 45},${base} ${x + 45},${base} ${x},${tip}` }));
+        const k = (c + row) % 2 ? 'a' : 'b';
+        stat.appendChild(mk('polygon', { class: 'pt-' + k, fill: `url(#gPt${k}${row})`, points: `${x - 45},${base} ${x + 45},${base} ${x},${tip}` }));
       }
     }
+    for (const x of [LEFT, BARX + 50]) stat.appendChild(mk('rect', { class: 'felt-edge', x: x + 3, y: TOP + 3, width: 534, height: BOT - TOP - 6 }));
 
     const names = ['numbers', 'pips', 'checkers', 'ghosts', 'arrows', 'targets', 'marks', 'dice', 'cube', 'locate', 'cursor', 'hits', 'roll', 'tips'];
     this.layers = {};
@@ -348,7 +369,8 @@ export class BoardView {
         const n = pos.pts[side][i], slot = slotOf(side, i);
         for (let k = 0; k < n; k++) {
           const g = place(mk('g', { class: 'checker s' + side, 'data-side': side, 'data-at': slot },
-            mk('circle', { r: R, fill: fill(side), stroke: LOOK[side].stroke, 'stroke-width': 2 })), layout(slot, k, bottom));
+            mk('circle', { r: R, fill: fill(side), stroke: LOOK[side].stroke, 'stroke-width': 2 }),
+            mk('circle', { class: 'groove', r: R - 13, fill: 'none', stroke: LOOK[side].ring, 'stroke-width': 3 })), layout(slot, k, bottom));
           if (k === n - 1 && n > 5) g.appendChild(mk('text', { class: 'count', fill: LOOK[side].ink }, n));
           add(slot, g);
         }

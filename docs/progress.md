@@ -1128,3 +1128,15 @@ One pass, no change to the game's behaviour (items 1 to 3 and 5 are structure an
 Also: `CLAUDE.md` (the counts, the module rule on `sound.js` and node loading, `page`'s contents and the equivalent hooks, listeners only in `setup*()`, the safety net, `done(earlier)` and `withPage`, the new fixture and tests), the morning notes' numbers table and a line for this pass.
 
 **Runs.** `node --test test/aiturn.test.js test/coachcard.test.js test/keys.test.js test/page.test.js` 31 of 31. `npm test` 399 of 399 (134 s), no warning. `npm run build` passes. `npm run test:browser` 58 of 58 (165 s, exit 0), first run, no missed window. `src/app.js` 1,282 lines before, 1,267 after.
+
+## Look pass 1: the board's colours and the page palette (2026-10-03)
+
+The owner asked for a pass over the look, the board first ("muted, not popping"). Styling only: no behaviour, no layout sizes, no hooks changed.
+
+**The board** (`src/view.js`; the colours are constants at the top: `FELT`, `POINT`, `WOOD`, `BRASS`, `LOOK`). The felt is two halves, each lit from its middle (a radial gradient, emerald to deep green) with a soft dark edge (`.felt-edge`). The points are ivory and red, each a gradient from base to tip (four gradients, `gPt<a|b><row>`, set as the polygon's `fill` attribute; `style.css` no longer sets a fill on `.pt-a` / `.pt-b` or `.bar`, which would override it) with a thin dark outline. The frame and the bar are walnut gradients, a brass line (`.inlay`) round the playing area and a hinge line down the bar. Each checker has a second circle (`.groove`), a ring turned into its face; the dark checkers are blue-black with a highlight, the light ones warm ivory. Dice a warmer ivory, the cube a stronger yellow, the numbers brass.
+
+**The page** (`style.css`). Same green identity: a deeper accent with a second shade (`--accent-2`) for the primary button's gradient, a soft glow behind the top of the page (`--glow`), a hairline border on cards, a ring round the player whose turn it is, visible focus outlines on buttons and selects, the win bar and the checker icons in the checkers' new colours. Dark mode: darker ground, `--accent-ink` dark on the brighter green.
+
+**Fixed on the way.** The graph's lower band was a grey block in dark mode: the dark rule for `.g-bottom` stood before the light one, which then won. The dark bands now come after it.
+
+**Runs.** `node --test test/view.test.js test/graph.test.js test/build.test.js` 42 of 42. `npm run test:browser` 58 of 58 (280 s on a busy machine, exit 0). Looked at in a headless Chrome, light and dark, 1400 wide (`local/shot.sh`).

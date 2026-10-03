@@ -1,13 +1,15 @@
 :root {
-  --bg: #ecefe8;
+  --bg: #eceee6;
+  --glow: #dfeadb;
   --card: #fdfefb;
-  --ink: #1f2620;
-  --muted: #6b7568;
-  --line: #d9dfd3;
-  --accent: #1f7a4d;
+  --ink: #1b241d;
+  --muted: #667163;
+  --line: #d6ddd0;
+  --accent: #17804e;
+  --accent-2: #0f6b40;
   --accent-ink: #fff;
-  --btn: #f2f5ee;
-  --btn-hover: #e3eadc;
+  --btn: #f3f6ef;
+  --btn-hover: #e2ead9;
   --good: #2f9e61;
   --warn: #d2413a;
   --chance: #2f7fbf;
@@ -16,22 +18,25 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #161a17;
-    --card: #1f2520;
-    --ink: #e4ebe2;
-    --muted: #97a393;
-    --line: #333c33;
-    --accent: #3fa36d;
-    --btn: #29302a;
-    --btn-hover: #333b34;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
+    --bg: #111512;
+    --glow: #1a2a20;
+    --card: #1c221e;
+    --ink: #e6ede4;
+    --muted: #98a595;
+    --line: #313b33;
+    --accent: #3fb277;
+    --accent-2: #2a9460;
+    --accent-ink: #06170d;
+    --btn: #262e28;
+    --btn-hover: #323c34;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 8px 24px rgba(0, 0, 0, .3);
     color-scheme: dark;
   }
-  .g-bottom { opacity: .14; } /* keep the light win-chance line readable on the graph's lower band */
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { min-height: 100vh; background: radial-gradient(1100px 620px at 32% -8%, var(--glow), transparent 70%) no-repeat var(--bg); }
 body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 button, select, input { font: inherit; color: inherit; }
 kbd {
@@ -81,7 +86,7 @@ kbd {
   display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 999px;
   background: var(--card); border: 2px solid transparent; box-shadow: var(--shadow); font-size: 14px;
 }
-.player.turn { border-color: var(--accent); }
+.player.turn { border-color: var(--accent); box-shadow: var(--shadow), 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 .player .count { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 2ch; text-align: right; }
 .player .off { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .player .off::before { content: "·"; margin-right: 6px; }
@@ -89,8 +94,8 @@ kbd {
 @keyframes blink { 50% { opacity: .2; } }
 .player.session { font-weight: 650; font-variant-numeric: tabular-nums; }
 .chk-icon { width: 16px; height: 16px; border-radius: 50%; display: inline-block; flex: none; }
-.chk-icon.dark { background: radial-gradient(circle at 35% 30%, #666, #000 70%); }
-.chk-icon.light { background: radial-gradient(circle at 35% 30%, #fff, #bbb 90%); box-shadow: inset 0 0 0 1px #aaa; }
+.chk-icon.dark { background: radial-gradient(circle at 36% 30%, #6a6f78, #2b2e35 35%, #07080a 80%); box-shadow: inset 0 0 0 1px #000; }
+.chk-icon.light { background: radial-gradient(circle at 36% 30%, #fff, #f6f1e4 55%, #c9bfa6); box-shadow: inset 0 0 0 1px #8a7f66; }
 
 /* The board is 13 wide to 10 high (src/view.js): as wide as fits with the controls below it on screen. */
 .board-col { --board-w: min(100%, calc((100vh - 210px) * 1.3)); }
@@ -101,7 +106,7 @@ kbd {
   aspect-ratio: 13 / 10;
   touch-action: manipulation;
 }
-.board-svg { width: 100%; height: 100%; display: block; border-radius: 12px; box-shadow: 0 10px 30px rgba(10, 40, 20, .3); cursor: pointer; user-select: none; }
+.board-svg { width: 100%; height: 100%; display: block; border-radius: 12px; box-shadow: 0 2px 4px rgba(20, 12, 4, .35), 0 14px 36px rgba(20, 12, 4, .38); cursor: pointer; user-select: none; }
 .board-svg text { font-family: system-ui, sans-serif; }
 
 .message {
@@ -118,12 +123,16 @@ kbd {
 .dice-pick button { padding: 1px 7px; font-size: 13px; border-radius: 6px; font-variant-numeric: tabular-nums; }
 button {
   background: var(--btn); border: 1px solid var(--line); border-radius: 9px; padding: 7px 12px; cursor: pointer;
-  transition: background .12s;
+  transition: background .12s, border-color .12s;
 }
-button:hover:not(:disabled) { background: var(--btn-hover); }
+button:hover:not(:disabled) { background: var(--btn-hover); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button:disabled { opacity: .45; cursor: default; }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-button.primary:hover:not(:disabled) { filter: brightness(1.07); background: var(--accent); }
+button.primary {
+  background: linear-gradient(var(--accent), var(--accent-2)); border-color: var(--accent-2); color: var(--accent-ink); font-weight: 600;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .22) inset, 0 2px 6px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+button.primary:hover:not(:disabled) { filter: brightness(1.08); background: linear-gradient(var(--accent), var(--accent-2)); border-color: var(--accent-2); }
 button.on { background: #fff3c4; border-color: #e2c35a; color: #3b2f00; }
 button.pass-btn { display: none; }
 .nav { align-items: center; }
@@ -136,11 +145,11 @@ button.pass-btn { display: none; }
 }
 .variations { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; margin-top: 8px; font-size: 13px; }
 .chip { padding: 3px 9px; border-radius: 999px; font-size: 13px; }
-.chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
 /* ---------------------------------------------------------------- side */
 .side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.card { background: var(--card); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); }
+.card { background: var(--card); border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); }
 .coach { min-height: 400px; } /* room for a typical comment from the start; it grows from there (holdCoachHeight) */
 .card h2 { font-size: 15px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 
@@ -148,11 +157,11 @@ button.pass-btn { display: none; }
    colour of that side's checkers; the rest is the other side's. */
 .winbar {
   position: relative; height: 26px; border-radius: 8px; overflow: hidden;
-  background: #1c1c1c; border: 1px solid #c9cfc3;
+  background: linear-gradient(#3a3d44, #101114); border: 1px solid var(--line);
 }
-.winbar-fill { position: absolute; inset: 0 auto 0 0; background: #f4f3ee; transition: width .35s; }
-.winbar.dark-left { background: #f4f3ee; }
-.winbar.dark-left .winbar-fill { background: linear-gradient(#3a3a3a, #111); }
+.winbar-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#fff, #e9e2d0); transition: width .35s; }
+.winbar.dark-left { background: linear-gradient(#fff, #e9e2d0); }
+.winbar.dark-left .winbar-fill { background: linear-gradient(#3a3d44, #101114); }
 /* White ink over a difference blend reads on either colour, wherever the split falls. */
 .wl { position: absolute; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 650; color: #fff; mix-blend-mode: difference; }
 .wl-l { left: 8px; }
@@ -205,6 +214,11 @@ button.pass-btn { display: none; }
 /* Upper half: the player (in study mode the light side) is ahead; lower half: behind. */
 .g-top { fill: #2d2a26; opacity: .12; }
 .g-bottom { fill: #fff; opacity: .6; }
+@media (prefers-color-scheme: dark) {
+  /* On a dark card: ahead a little lighter, behind darker, the light line readable on both. */
+  .g-top { fill: #fff; opacity: .07; }
+  .g-bottom { fill: #000; opacity: .28; }
+}
 .g-mid { stroke: var(--muted); stroke-dasharray: 4 4; opacity: .5; }
 .g-cur { stroke: var(--accent); stroke-width: 2; }
 .g-wr { fill: none; stroke: var(--ink); stroke-width: 2; }
@@ -284,16 +298,18 @@ menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 1
 
 /* ---------------------------------------------------------------- board */
 /* The backgammon board (src/view.js). The SVG is 1300 x 1000; the page sizes its wrapper. */
-.board-svg .pt-a { fill: #d8c9a6; }
-.board-svg .pt-b { fill: #9c4a30; }
-.board-svg .bar { fill: #3a2819; }
-.board-svg .tray { fill: #2a1d12; stroke: #5b4330; stroke-width: 3; }
-.board-svg .pt-num { fill: #d8c7a8; font-size: 26px; text-anchor: middle; dominant-baseline: central; }
-.board-svg .pipct { fill: #d8c7a8; font-size: 22px; text-anchor: middle; dominant-baseline: central; }
+/* The colours of the felt, the points, the wood and the checkers are in src/view.js (FELT, POINT, WOOD, LOOK). */
+.board-svg .pt-a, .board-svg .pt-b { stroke: rgba(0, 0, 0, .3); stroke-width: 1.5; stroke-linejoin: round; }
+.board-svg .inlay { stroke-width: 2; opacity: .5; }
+.board-svg .felt-edge { fill: none; stroke: rgba(0, 0, 0, .28); stroke-width: 6; }
+.board-svg .hinge { stroke: rgba(0, 0, 0, .5); stroke-width: 3; }
+.board-svg .tray { fill: #1d1109; stroke: #8a6a3a; stroke-width: 2; }
+.board-svg .pt-num { fill: #ecd9a8; font-size: 26px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.board-svg .pipct { fill: #ecd9a8; font-size: 22px; text-anchor: middle; dominant-baseline: central; }
 .board-svg .hit, .board-svg .cube-tip { fill: transparent; }
 .board-svg .checker.ghost, .board-svg .borne.ghost { opacity: .5; }
 .board-svg .count { text-anchor: middle; dominant-baseline: central; font-size: 40px; font-weight: 700; pointer-events: none; }
-.board-svg .die rect, .board-svg .roll-die rect { fill: #f7f3e8; stroke: #b9b19b; stroke-width: 3; filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, .35)); }
+.board-svg .die rect, .board-svg .roll-die rect { fill: #fffaf0; stroke: #c9bfa6; stroke-width: 3; filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, .45)); }
 .board-svg .die .pip, .board-svg .roll-die .pip { fill: #1c1a17; }
 .board-svg .die.used { opacity: .3; }
 /* The dice waiting to be rolled: faded, a button (src/view.js rollBtn). Pointing at them or focusing them lights them. */
@@ -307,7 +323,7 @@ menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 1
 /* A checker that can move with the dice left: a bright warm ring on a dark edge, so it shows on a light checker
    and on a dark one, with a glow and a slow pulse (decoration: nothing waits on it). Destinations are the blue rings below. */
 .board-svg .movable { fill: none; stroke: #ffc93c; stroke-width: 6; filter: drop-shadow(0 0 5px rgba(255, 201, 60, .85)); }
-.board-svg .cube rect { fill: #f2e2a0; stroke: #8a6d1f; stroke-width: 3; filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, .4)); }
+.board-svg .cube rect { fill: #f6dc82; stroke: #8a6d1f; stroke-width: 3; filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, .4)); }
 .board-svg .cube-v { fill: #3b2d05; font-weight: 800; text-anchor: middle; dominant-baseline: central; }
 .board-svg .cube.offered rect { stroke: #d2413a; stroke-width: 6; }
 .board-svg .target { fill: rgba(116, 192, 252, .22); stroke: #74c0fc; stroke-width: 8; }
