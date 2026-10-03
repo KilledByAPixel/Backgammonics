@@ -135,9 +135,13 @@ export async function waitFor(fn, what, { ms = 20000, context = null, fatal = nu
 // the socket, a moment before Node sees the browser exit. So every reason
 // given is remembered, a failure carrying any of them (or the socket closing)
 // is the session ending, and it is reported as the reason stands once the
-// exit has had `settle()` to arrive. An exit outranks an earlier reason and keeps it.
+// exit has had `settle(graceMs)` to arrive. An exit outranks an earlier reason and keeps it.
+// The grace is long (EXIT_GRACE_MS) because it is spent only once something has gone
+// wrong: under heavy load Chrome's exit is seen 20 s and more after its renderer crashed,
+// and a healthy run never waits on it. Tests inject a short one.
 const CLOSED = /^cdp: (connection closed|.* on a socket that is not open)/;
-export function ending({ settle = async () => {} } = {}) {
+export const EXIT_GRACE_MS = 30000;
+export function ending({ settle = async () => {}, graceMs = EXIT_GRACE_MS } = {}) {
   const given = new Set();
   let reason = null, cdp = null;
   const tell = () => { given.add(reason); if (cdp) cdp.fail(new Error(reason)); };
@@ -150,7 +154,7 @@ export function ending({ settle = async () => {} } = {}) {
     exit(msg) { reason = reason ? `${msg}, after: ${reason}` : msg; tell(); },
     async why(e) {
       if (!given.has(e.message) && !CLOSED.test(e.message)) throw e;
-      await settle();
+      await settle(graceMs);
       throw reason && reason !== e.message ? new Error(reason) : e;
     },
   };
@@ -158,6 +162,7 @@ export function ending({ settle = async () => {} } = {}) {
 
 const STARTUP_MS = 30000;   // Chrome writing DevToolsActivePort, and its page target
 const EXIT_MS = 15000;      // Chrome going away after taskkill (a busy machine can take seconds)
+const PROFILE_MS = 30000;   // removing the profile after close(): Chrome's processes may hold its files a while (only spent when the first try fails)
 const SAID = 20;            // console errors and exceptions kept for said()
 
 // The DevTools port is always 0: Chrome picks a free one and writes it to
@@ -184,7 +189,7 @@ export async function launch({ chrome, headless = true, width = 1280, height = 9
   let cdp = null, torn = false, gone = false;
   let markGone;
   const exited = new Promise((r) => { markGone = () => { gone = true; r(); }; });
-  const end = ending({ settle: () => (gone || torn ? null : within(exited, 1000)) });
+  const end = ending({ settle: (ms) => (gone || torn ? null : within(exited, ms)) });
   const fatal = end.reason;
   const die = end.die;
   child.on('error', (e) => { markGone(); if (!torn) die('Chrome failed to start: ' + e.message); });
@@ -223,7 +228,11 @@ export async function launch({ chrome, headless = true, width = 1280, height = 9
       await untilGone(2000);
     }
     if (!gone) child.unref();
-    for (let k = 0; k < 5 && fs.existsSync(profile); k++) { removeProfile(); if (fs.existsSync(profile)) await sleep(500); }
+    for (const until = Date.now() + PROFILE_MS; fs.existsSync(profile);) {
+      removeProfile();
+      if (!fs.existsSync(profile) || Date.now() >= until) break;
+      await sleep(500);
+    }
     unhook();
     if (!gone) throw new Error(`Chrome (pid ${child.pid}) did not exit when closed; it may still be running (${killed})`);
     if (fs.existsSync(profile)) throw new Error(`could not remove Chrome's profile ${profile}`);

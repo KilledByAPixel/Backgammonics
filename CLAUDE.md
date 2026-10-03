@@ -164,9 +164,14 @@ three CPU burners (2026-10-03, `docs/progress.md`).
 - The reason is kept by `ending()` in `chrome.mjs`: `cdp.mjs` fails calls
   with the first reason it is given, but killing Chrome's tree can crash the
   renderer or close the socket a moment before the exit is seen. Every
-  reason given is remembered; a failure carrying any of them waits up to 1 s
-  for the exit and then reports "Chrome exited (…), after: <earlier reason>".
-  Tested without Chrome, in a fixed order, through a fake session.
+  reason given is remembered; a failure carrying any of them waits up to
+  `EXIT_GRACE_MS` (30 s) for the exit and then reports "Chrome exited (…),
+  after: <earlier reason>". The wait is long because it is spent only once
+  something has gone wrong (under heavy load the exit is seen 20 s and more
+  after the crash); a healthy run never waits on it. Tested without Chrome,
+  in a fixed order, through a fake session (the grace injected: `graceMs`).
+  `close()` retries removing the profile for up to 30 s (only when the first
+  try fails: Chrome's processes may still hold its files).
 - `waitFor(fn, what, { ms, context })` polls every 100 ms; at the deadline
   (20 s by default) it throws `timed out waiting for <what>`, with the last
   error a try threw, then `context()` (which may be async) on a new line.

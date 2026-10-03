@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findChrome, launch, waitFor, ending, pidAlive, CONTEXT_MS } from './chrome.mjs';
+import { findChrome, launch, waitFor, ending, pidAlive, CONTEXT_MS, EXIT_GRACE_MS } from './chrome.mjs';
 import { serve } from './server.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -113,6 +113,37 @@ test('ending: a crash with no exit keeps its reason; other errors pass through u
   for (const m of ['page: ReferenceError: x is not defined', 'cdp: Runtime.evaluate timed out after 300ms', 'Runtime.evaluate: Cannot find context']) {
     assert.equal(await message(end.why(new Error(m))), m);
   }
+});
+
+test('ending: once it is going, the exit is waited for up to EXIT_GRACE_MS (30 s); it may come long after the crash', async () => {
+  assert.equal(EXIT_GRACE_MS, 30000);
+  let exitSeen;
+  const seen = new Promise(r => { exitSeen = r; });
+  const asked = [];
+  const end = ending({ settle: ms => { asked.push(ms); return seen; } });
+  const fake = fakeCdp();
+  end.attach(fake);
+  const inFlight = message(fake.call().catch(end.why));
+  end.die(CRASH);
+  // The exit, many turns of the event loop later (a busy machine: tens of seconds).
+  for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r));
+  end.exit('Chrome exited (code 1)');
+  exitSeen();
+  assert.equal(await inFlight, `Chrome exited (code 1), after: ${CRASH}`, 'the call in flight names the exit');
+  assert.deepEqual(asked, [EXIT_GRACE_MS], 'the exit was given the long grace');
+});
+
+test('ending: an exit that never comes is waited for only as long as the grace (injected)', async () => {
+  const asked = [];
+  const end = ending({ settle: ms => { asked.push(ms); return new Promise(r => setTimeout(r, ms)); }, graceMs: 20 });
+  const fake = fakeCdp();
+  end.attach(fake);
+  const t0 = Date.now();
+  const inFlight = message(fake.call().catch(end.why));
+  end.die(CRASH);
+  assert.equal(await inFlight, CRASH, 'the crash, once the grace is over');
+  assert.deepEqual(asked, [20]);
+  assert.ok(Date.now() - t0 < 5000, `reported after ${Date.now() - t0} ms`);
 });
 
 test('ending: a reason given before the session is attached fails it at once', async () => {
