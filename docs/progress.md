@@ -873,3 +873,7 @@ No fault in the page was found by these tests.
 - **Flash timing.** Scenario 21 has a comment: the flash lasts 5 s from `load()`, so the 1.5 s window after `settle()` has room.
 
 **Tests.** `saving.test.mjs` 5 of 5, 16 s. `page.mjs` was not touched.
+
+## Task 8: notes for the sibling apps
+
+`docs/for-the-sibling-apps.md`: the 14 items of the spec's Part 3, each with its status in GoYomi (`go_dojo` at `f80bb4b`) and Reversiology (`upstream/main` at `50e294c`), evidence as file, line and quoted line (104 citations, every one checked against the file by a script in `local/sibling-notes/verify.mjs` before committing; GoYomi read from disk, Reversiology through `git show upstream/main:`), porting steps and the test that proves each. Same problem in both: the build's delete guard, the autosave notice, no browser suite, no `settle()`/`?fast`/seeds, coach scheduling untested inside `app.js`, no page id test, no soak test; Reversiology also the download deadline, the failed-worker hang and the notices file; GoYomi also the failed-worker hang in its built-in engine. Already handled in both: grading at full depth, reasons gated on the shown grade, tests free of wall-clock limits. Nothing in either sibling was edited, built or run. The split section is written from the plan and is to be updated once Tasks 9 to 16 are done.
