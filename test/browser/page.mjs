@@ -87,6 +87,20 @@ export async function openBrowser() {
       errors: () => log.slice(),
       // Polls a page expression until it is truthy (and returns it), with a deadline.
       until: (expr, what, { ms = 20000 } = {}) => waitFor(() => ev(expr), what, { ms, context }),
+      // The same, but checked in the page itself between every two of its tasks, not every
+      // 100 ms from here: for a state that lasts a moment only (the dice in the air), which a
+      // busy machine's round trips could miss. An expression with an action in it acts in the
+      // same task that saw the state. Not awaited at once, it can be armed before a click.
+      async when(expr, what, { ms = 20000 } = {}) {
+        const v = await ev(`new Promise((ok, no) => { const end = Date.now() + ${ms};
+          const f = () => { try { const v = (${expr}); if (v || Date.now() > end) ok(v || null); else setTimeout(f, 0); } catch (e) { no(e); } };
+          f(); })`, { timeout: ms + 5000 })
+          .catch(async e => { throw new Error(`waiting in the page for ${what}: ${e.message}\n${await context()}`); });
+        if (!v) throw new Error(`timed out waiting in the page for ${what}\n${await context()}`);
+        return v;
+      },
+      // What a time-out message carries (the game's state and what the page logged), for a test's own errors.
+      context,
 
       async settle({ coach = false, ms = 20000 } = {}) {
         await ev(`gammon.settle(${coach ? '{ coach: true }' : ''})`, { timeout: ms })

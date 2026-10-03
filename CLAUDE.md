@@ -120,7 +120,12 @@ whole suite is 53 tests in three to four and a half minutes (175 to 272 s
 over five runs on 2026-10-02, all clean; one Chrome per file). The spread is
 the machine's load, not any one test: the same whole game took 6 s on one
 run and 29 s on another. Nothing in it sleeps, so a slow run is slow, not
-flaky.
+flaky. An input that must land inside one of the page's own short moments
+(the dice in the air, the AI's checkers on their way) waits for that moment
+in the page (`when`), not by polling from node, and is sent at once; should
+a busy machine still make it late, the probe says so ("missed the window")
+and the test tries once more with a fresh game before failing. Proven under
+three CPU burners (2026-10-03, `docs/progress.md`).
 
 - `npm run test:browser` builds the site into a new temporary folder
   (`node tools/build.js --out <tmp> --no-zip`), serves it on a free port of
@@ -152,7 +157,10 @@ flaky.
   event or once `pidAlive(pid)` (signal 0; only `ESRCH` means gone) says so,
   polled every 100 ms; `close()` waits up to 15 s, then runs `killTree`
   again and `SIGKILL`s, and a Chrome that still stays is an error that
-  carries what `killTree` said (taskkill's status and output).
+  carries what `killTree` said (taskkill's status and output). `kill()` (the
+  driver's own tests) waits up to 15 s for the exit and returns what
+  `killTree` said; the test then waits for `alive()` to turn false (30 s):
+  under heavy load taskkill succeeds but the exit is seen 24 to 36 s later.
 - The reason is kept by `ending()` in `chrome.mjs`: `cdp.mjs` fails calls
   with the first reason it is given, but killing Chrome's tree can crash the
   renderer or close the socket a moment before the exit is seen. Every
@@ -175,7 +183,10 @@ flaky.
   that throws `SecurityError`, as with site data blocked; it holds for that
   page's reloads and the next `open()` removes it.
   The page object: `eval`, `state`, `settle({ coach, ms })`, `until(expr,
-  what)`, real clicks (`click(slot)`, `clickDice()`, `clickSel(selector)`:
+  what)`, `when(expr, what)` (the same wait checked in the page between every
+  two of its tasks: for a state that lasts a moment; an expression that acts
+  acts in the task that saw the state; armed before a click when not awaited
+  at once), `context()` (what a time-out carries), real clicks (`click(slot)`, `clickDice()`, `clickSel(selector)`:
   mouse events at the element's centre, refused when something covers it;
   each returns the point, and `clickAt(point, clickCount)` clicks there again
   whatever is there now: the dice button hides once the dice are in the air),
@@ -207,6 +218,12 @@ flaky.
   whole turn by `PACE` and `ROLL`, rounded up) as a `waitFor` condition,
   then the same record, state, checkers drawn and count of sounds. Held
   Backspace and held `u` act once (the `e.repeat` guard in `app.js`).
+  The moments are waited for in the page: 10 makes its new game inside the
+  page task that sees the dice in the air or the AI at work (armed before
+  the click); 11 reads the faces in the page, between tasks and on every
+  change to the board, and sends its two clicks in one burst; 9 presses `u`
+  as soon as the page sees the moment. A key or click that still came late
+  is a missed window: `twice()` tries the test once more with a fresh game.
 - `cube.test.mjs`: the player's double, the AI's double and the take-or-pass
   dialog (Escape, the board and Roll do nothing; a reload asks again), a
   game counted once, and a tried line (`tryCube`) that does not score.
@@ -243,12 +260,16 @@ flaky.
   Tab to the board (at most 30 presses), Space rolls, the arrows walk the
   cursor until a readout says "Can move" (the walk covers the 14 × 2 grid,
   at most 41 keys), Enter ("Picked up"), arrows to "Enter to move here",
-  Enter, for each checker; the play is said for the ear ("to", no "/"). Each
-  key's announcement is read from a probe of the live region (the coach's
-  remarks may share the moment, so the patterns are not anchored). Keys that
+  Enter, for each checker; the play is said for the ear ("to", no "/"), by
+  the last checker's Enter. Each key's announcements are read from a probe
+  of the live region: every text said from the key until the region has been
+  quiet for 300 ms, and the expected one is looked for among them (the
+  coach's remarks, "Lucky roll for you.", may share the moment or come as
+  one of their own; the patterns are not anchored). Keys that
   must do nothing, with pacing on: Enter, Space, `d`, Backspace on the board
-  during the AI's turn (the record equals the same seeded turn made with no
-  keys); `d`, `s`, `x` typed into `#optLevel` (no double, speech or shots;
+  during the AI's turn (the record, its node ids and where it stands counted
+  from the game's root, the settings and `gammon.state()` but `coachBusy`
+  equal the same seeded turn made with no keys); `d`, `s`, `x` typed into `#optLevel` (no double, speech or shots;
   `x` on the page does toggle the shots); a held ArrowRight with nothing
   focused steps forward one position.
 - `layout.test.mjs`: at 390 × 844 (mobile) and 1280 × 900: no sideways

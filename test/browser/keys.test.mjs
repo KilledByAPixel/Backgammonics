@@ -36,15 +36,26 @@ async function open(opts) {
   return p;
 }
 
-// A key, then the next text the live region says (fails if the key says nothing). Waited
-// for in the page, a few ms at a time (a walk of the cursor is dozens of keys); past 2 s
-// the deadline's own wait takes over, so a failure says what the page was doing.
+// A key, then every text the live region says for it: from the key until the region, having
+// said something, has been quiet for QUIET_MS (fails if the key says nothing, or the region
+// never goes quiet, within the deadline). The coach's remarks ("Lucky roll for you.") come
+// when its read ends, so one may land in the same moment as the key's own text or as a
+// moment of its own just before or after it: a test looks for its text among them (heard()).
+// Waited for in the page, between any two of its tasks (a walk of the cursor is dozens of keys).
+const QUIET_MS = 300;
 async function say(p, key) {
-  const n = await p.eval('__said.length');
+  await p.eval('window.__hear = { n: __said.length, seen: __said.length, at: Date.now() }');
   await p.press(key);
-  const next = `__said.length > ${n} && __said.at(-1)`;
-  const text = await p.eval(`new Promise(ok => { const t0 = Date.now(), f = () => { const s = ${next}; if (s || Date.now() - t0 > 2000) ok(s); else setTimeout(f, 5); }; f(); })`);
-  return text || p.until(next, `the live region to say something after ${key}`);
+  return p.when(`(h => {
+    if (__said.length !== h.seen) { h.seen = __said.length; h.at = Date.now(); }
+    return h.seen > h.n && Date.now() - h.at >= ${QUIET_MS} && __said.slice(h.n);
+  })(__hear)`, `the live region to say something after ${key}, then nothing for ${QUIET_MS} ms`);
+}
+// The text among those said that matches `re`, for an assertion that names what was said.
+function heard(texts, re, what) {
+  const t = texts.find(x => re.test(x));
+  assert.ok(t, `${what}: nothing said matches ${re}; the live region said:\n  ${texts.join('\n  ')}`);
+  return t;
 }
 
 // The cursor walks every cell of the board's grid (14 columns by 2 rows: view.js moveCursor)
@@ -56,15 +67,25 @@ const WALK = ['ArrowDown', ...Array(13).fill('ArrowRight'), ...Array(13).fill('A
 async function seek(p, want, what) {
   const seen = [];
   for (const key of WALK) {
-    const text = await say(p, key);
-    seen.push(text);
-    if (want.test(text)) return text;
+    const texts = await say(p, key);
+    seen.push(texts.join(' | '));
+    const text = texts.find(x => want.test(x));
+    if (text) return text;
   }
   throw new Error(`the cursor found no point that says ${what} (${want}); it read:\n  ${seen.join('\n  ')}`);
 }
 
 // The game record as a line of decisions: what was done at each node, and the position reached.
 const LINE = `gammon.game.line().map(n => ({ kind: n.kind, side: n.side, dice: n.dice || null, steps: n.steps ? n.steps.length : null, pos: n.pos.key(), cube: { ...n.pos.cube } }))`;
+// What the AI's turn leaves behind, compared whole: the line, each node's id and the node the
+// game stands at (ids are counted across games, so from the game's root: a node made and
+// dropped would shift them), the settings, and gammon.state() but for coachBusy (the coach
+// reads on in its workers after settle(), at the machine's pace).
+const AFTER = `(() => { const g = gammon.game, root = g.root.id, state = gammon.state();
+  delete state.coachBusy;
+  return { line: ${LINE}, ids: g.line().map(n => n.id - root), at: g.current.id - root,
+    settings: JSON.parse(JSON.stringify(gammon.settings)), state };
+})()`;
 
 test('27. A turn by keys only: Tab to the board, Space rolls, the arrows and Enter move each checker, and the play is said for the ear', async () => {
   const p = await open();
@@ -86,19 +107,21 @@ test('27. A turn by keys only: Tab to the board, Space rolls, the arrows and Ent
     const { dice } = await p.state();
     assert.ok(dice, 'Space rolled');
     const words = dice[0] === dice[1] ? `double ${dice[0]}` : `${dice[0]} and ${dice[1]}`;
-    assert.match(rolled, new RegExp(`You rolled ${words}\\.`), 'the live region names the roll');
+    heard(rolled, new RegExp(`You rolled ${words}\\.`), 'the live region names the roll');
     assert.equal(await p.eval(`document.activeElement === document.querySelector('#board svg.board-svg')`), true, 'the board keeps the focus');
 
     // A checker at a time: to one that can move, Enter, to a destination, Enter; two or four times.
     // (A remark of the coach's, "Lucky roll for you.", may be said in the same moment: the patterns are not anchored.)
+    // The last checker put down says no "Moved": it ends the turn, and the play is said whole (?fast: at once).
     const at = await p.eval('gammon.game.current.id');
     const steps = dice[0] === dice[1] ? 4 : 2;
     for (let k = 0; k < steps; k++) {
       assert.match(await seek(p, /Can move\./, '"Can move"'), /\bYour \d+-point: \d+ of your checkers\. Can move\./, `checker ${k + 1}: a point readout`);
-      assert.match(await say(p, 'Enter'), /\bPicked up\. It can go to \d+/, `checker ${k + 1}: picked up`);
+      heard(await say(p, 'Enter'), /\bPicked up\. It can go to \d+/, `checker ${k + 1}: picked up`);
       assert.match(await seek(p, /Enter to move here/, '"Enter to move here"'), /-point: [^.]*\. Enter to move here( and hit)?\./, `checker ${k + 1}: a destination`);
       const put = await say(p, 'Enter');
-      if (k < steps - 1) assert.match(put, /\bMoved \d+ to \d+(, hitting)?\./, `checker ${k + 1}: moved, said for the ear`);
+      if (k < steps - 1) heard(put, /\bMoved \d+ to \d+(, hitting)?\./, `checker ${k + 1}: moved, said for the ear`);
+      else heard(put, new RegExp(`You rolled ${words} and played (\\d+|bar) to \\d+`), `checker ${k + 1}, the last: the play said whole`);
     }
 
     // The turn ends by itself: the play is made and said, the AI replies.
@@ -123,8 +146,8 @@ test('28. Keys that must do nothing: the player\'s keys during the AI\'s turn, l
     await p.eval('gammon.fast = true');
     await p.eval(fromStart(2, 7));
     await p.settle();
-    const alone = await p.eval(LINE);
-    assert.ok(alone.some(n => n.kind === 'play' && n.side === 2), 'the AI played its turn');
+    const alone = await p.eval(AFTER);
+    assert.ok(alone.line.some(n => n.kind === 'play' && n.side === 2), 'the AI played its turn');
     await p.eval('gammon.fast = false');
 
     // Again with pacing, and the player's keys while the AI is at work, sent to the board.
@@ -136,7 +159,7 @@ test('28. Keys that must do nothing: the player\'s keys during the AI\'s turn, l
     assert.deepEqual(keys, ['Enter', ' ', 'd', 'Backspace'].map(key => ({ key, aiThinking: true, target: 'board-svg' })),
       'each key reached the board while the AI was at work');
     await p.settle();
-    assert.deepEqual(await p.eval(LINE), alone, 'the record is what the AI\'s turn alone makes: no roll, play, double or put-back of the player\'s');
+    assert.deepEqual(await p.eval(AFTER), alone, 'the record, where it stands, the settings and the state are what the AI\'s turn alone makes: no roll, play, double or put-back of the player\'s');
 
     // The player's roll, a double in reach: letters typed into the AI strength select stay there.
     const s = await p.state();
@@ -152,7 +175,7 @@ test('28. Keys that must do nothing: the player\'s keys during the AI\'s turn, l
     const after = await p.state();
     assert.equal(after.mustAnswer, false, 'no double offered');
     assert.deepEqual(after.cube, s.cube, 'the cube as it was');
-    assert.deepEqual(await p.eval(LINE), alone, 'the record as it was');
+    assert.deepEqual(await p.eval(AFTER), alone, 'the record, the settings and the state as they were');
     // The same letter on the page itself does act: x shows the shots (and again hides them).
     await p.eval('document.activeElement.blur()');
     await p.press('x');

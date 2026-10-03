@@ -198,7 +198,11 @@ test('Chrome dying fails pending and later calls at once, naming its exit; close
     assert.equal(await b.cdp.evaluate('1'), 1);
     // Settled into a value at once: a rejection left unhandled during kill() would end the test early.
     const inFlight = message(b.cdp.evaluate('new Promise(() => {})'));
-    await b.kill();
+    // Gone: its exit seen (alive(), the driver's own check). On a busy machine the exit can
+    // come after kill() has stopped waiting (taskkill done, the exit 24 to 36 s later under
+    // twelve CPU burners), so it is waited for, with a deadline.
+    const killed = await b.kill();
+    await waitFor(() => !b.alive(), 'the browser process to be gone after kill()', { ms: 30000, context: () => `kill(): ${killed}` });
     assert.equal(b.alive(), false, 'the browser process is gone');
     assert.match(await inFlight, /Chrome exited/, 'the call in flight');
     const t0 = Date.now();

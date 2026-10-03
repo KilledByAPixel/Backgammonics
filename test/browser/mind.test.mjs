@@ -6,7 +6,7 @@
 // condition with a deadline, and then the same record and state.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { openBrowser, mouseClick, keystroke } from './page.mjs';
+import { openBrowser, mouseClick, keystroke, DICE } from './page.mjs';
 import { waitFor } from './chrome.mjs';
 
 let browser;
@@ -110,6 +110,34 @@ async function nothingLate(p, then, when) {
   assert.deepEqual(await snap(p), then, `${when}: ${LATE_MS / 1000} s later the record and state are as they were`);
 }
 
+// An input sent from here must land in a moment of the page's own that a test cannot make
+// longer without changing the game (the dice in the air, 0.5 s; the AI's checkers on their
+// way): the moment is waited for in the page (p.when), the input sent at once, and the probe
+// says what the page was doing when it arrived. A busy machine can still make it arrive
+// late: that is a missed window, not a fault, and the test tries once more with a fresh
+// game (twice()); a second miss fails it, saying so.
+class MissedWindow extends Error {}
+function inWindow(ok, what, seen) {
+  if (!ok) throw new MissedWindow(`missed the window: ${what} (the page when it arrived: ${JSON.stringify(seen)})`);
+}
+async function twice(t, attempt) {
+  try {
+    return await attempt();
+  } catch (e) {
+    if (!(e instanceof MissedWindow)) throw e;
+    t.diagnostic(`${e.message}; once more, with a fresh game`);
+  }
+  try {
+    return await attempt();
+  } catch (e) {
+    if (e instanceof MissedWindow) e.message += ' (the second try, with a fresh game, missed it too)';
+    throw e;
+  }
+}
+// A wait armed before the input that starts what it waits for; awaited afterwards (a
+// rejection in between is not left unhandled: the await still throws it).
+const armed = promise => { promise.catch(() => {}); return promise; };
+
 test('7. Backspace in the pause after the last checker calls off the end of the turn; held, it puts back one checker', async () => {
   const p = await open(PACED);
   try {
@@ -172,33 +200,37 @@ test('8. Take back after the turn ended returns to the same dice; another play t
   } finally { p.done(); }
 });
 
-test('9. Take back while the AI\'s dice are in the air, and while it moves its checkers: back at the player\'s roll, nothing late', async () => {
+test('9. Take back while the AI\'s dice are in the air, and while it moves its checkers: back at the player\'s roll, nothing late', async t => {
   const p = await open(PACED);
   try {
-    // Level 5 reads at 0-ply: its turn is mostly the page's own pauses (0.45 s, the 0.5 s roll effect, 0.42 s a checker).
-    await p.newGame({ human: 1, level: 5, cube: false, seed: 5 });
-    const mine = await toMyChoice(p);
-    const play = (await p.legal())[0];
+    await twice(t, async () => {
+      // Level 5 reads at 0-ply: its turn is mostly the page's own pauses (0.45 s, the 0.5 s roll effect, 0.42 s a checker).
+      await p.newGame({ human: 1, level: 5, cube: false, seed: 5 });
+      const mine = await toMyChoice(p);
+      const play = (await p.legal())[0];
 
-    // The AI's dice in the air.
-    await clickPlay(p, play);
-    await p.until(`(s => s.rolling && s.turn === 2)(gammon.state())`, 'the AI\'s dice in the air');
-    await p.press('u');
-    let key = await p.eval('__keys.at(-1)');
-    assert.ok(key.key === 'u' && key.rolling && key.aiThinking && key.turn === 2, `u came while the AI's dice were in the air: ${JSON.stringify(key)}`);
-    let then = await backAtMyRoll(p, mine, key.nodes, 'taken back during the AI\'s roll');
-    await nothingLate(p, then, 'taken back during the AI\'s roll');
+      // The AI's dice in the air (0.5 s): seen in the page, then u at once.
+      await clickPlay(p, play);
+      await p.when(`(s => s.rolling && s.turn === 2)(gammon.state())`, 'the AI\'s dice in the air');
+      await p.press('u');
+      let key = await p.eval('__keys.at(-1)');
+      assert.equal(key.key, 'u');
+      inWindow(key.rolling && key.aiThinking && key.turn === 2, 'u came after the AI\'s dice had landed', key);
+      let then = await backAtMyRoll(p, mine, key.nodes, 'taken back during the AI\'s roll');
+      await nothingLate(p, then, 'taken back during the AI\'s roll');
 
-    // The AI's roll on the record, and its first checker put down (heard): more are on their way.
-    await clickPlay(p, play);
-    await p.until(`(s => s.aiThinking && !s.rolling && s.kind === 'roll' && s.side === 2
-      && __sounds.some(x => x.node === s.at && (x.name === 'checker' || x.name === 'hit')))(__snap())`, 'the AI moving its checkers');
-    await p.press('u');
-    key = await p.eval('__keys.at(-1)');
-    assert.ok(key.key === 'u' && key.aiThinking && !key.rolling && key.kind === 'roll' && key.side === 2, `u came while the AI moved its checkers: ${JSON.stringify(key)}`);
-    then = await backAtMyRoll(p, mine, key.nodes, 'taken back during the AI\'s play');
-    assert.deepEqual(await children(p, mine.at), [{ kind: 'play', side: 1 }], 'the player\'s play is one node, made twice');
-    await nothingLate(p, then, 'taken back during the AI\'s play');
+      // The AI's roll on the record, and its first checker put down (heard): more are on their way (0.42 s each).
+      await clickPlay(p, play);
+      await p.when(`(s => s.aiThinking && !s.rolling && s.kind === 'roll' && s.side === 2
+        && __sounds.some(x => x.node === s.at && (x.name === 'checker' || x.name === 'hit')))(__snap())`, 'the AI moving its checkers');
+      await p.press('u');
+      key = await p.eval('__keys.at(-1)');
+      assert.equal(key.key, 'u');
+      inWindow(key.aiThinking && !key.rolling && key.kind === 'roll' && key.side === 2, 'u came after the AI had made its play', key);
+      then = await backAtMyRoll(p, mine, key.nodes, 'taken back during the AI\'s play');
+      assert.deepEqual(await children(p, mine.at), [{ kind: 'play', side: 1 }], 'the player\'s play is one node, made twice');
+      await nothingLate(p, then, 'taken back during the AI\'s play');
+    });
   } finally { p.done(); }
 });
 
@@ -207,6 +239,8 @@ test('10. New game while the dice are in the air and while the AI is at work: a 
   try {
     await p.newGame({ human: 1, level: 5, cube: false, seed: 5 });
     // Run in the page at the moment the condition holds: a new game, and the state right after it.
+    // Checked in the page between every two of its tasks (p.when), armed before the click that
+    // starts what it waits for, so the moment cannot pass unseen however slow the round trips.
     const newGameWhen = cond => `(() => { const was = __snap(); if (!(${cond})(was)) return null; gammon.newGame({ seed: 5 }); return { was, now: __snap() }; })()`;
     const fresh = (now, when) => {
       assert.deepEqual({ nodes: now.nodes, phase: now.phase, canRoll: now.canRoll, rolling: now.rolling, aiThinking: now.aiThinking, dice: now.dice },
@@ -214,61 +248,87 @@ test('10. New game while the dice are in the air and while the AI is at work: a 
     };
 
     // The player's own (opening) roll in the air.
+    let made = armed(p.when(newGameWhen('s => s.rolling'), 'the player\'s dice in the air'));
     await p.clickDice();
-    let r = await p.until(newGameWhen('s => s.rolling'), 'the player\'s dice in the air');
-    assert.equal(r.was.turn, 1);
+    let r = await made;
+    assert.ok(r.was.rolling && r.was.turn === 1, `the new game came while the player's dice were in the air: ${JSON.stringify(r.was)}`);
     fresh(r.now, 'during the player\'s roll');
     await nothingLate(p, r.now, 'during the player\'s roll');
 
     // The AI at work: it won the opening roll, or it replies to the player's first play.
+    made = armed(p.when(newGameWhen('s => s.aiThinking'), 'the AI at work'));
     await p.clickDice();
-    await p.until('!gammon.state().rolling', 'the opening roll to land');
-    const s = await snap(p);
-    if (s.turn === 1 && s.phase === 'play') await clickPlay(p, (await p.legal())[0]);
-    r = await p.until(newGameWhen('s => s.aiThinking'), 'the AI at work');
+    // The opening roll lands: the player's turn (to play), or the AI's (and the new game is made at once).
+    const s = await p.until(`(s => !s.rolling && (s.phase === 'opening' || s.turn === 1 && s.phase === 'play') && s)(gammon.state())`,
+      'the opening roll to land on the player\'s turn, or the new game made in the AI\'s');
+    if (s.phase === 'play') await clickPlay(p, (await p.legal())[0]);
+    r = await made;
+    assert.ok(r.was.aiThinking, `the new game came while the AI was at work: ${JSON.stringify(r.was)}`);
     fresh(r.now, 'during the AI\'s turn');
     await nothingLate(p, r.now, 'during the AI\'s turn');
   } finally { p.done(); }
 });
 
-test('11. The dice in the air show changing faces, then settle on the roll; a second click does nothing', async () => {
+test('11. The dice in the air show changing faces, then settle on the roll; a second click does nothing', async t => {
   const p = await open(PACED);
   try {
     const once = await oneRoll(p);
-    await p.eval(startPosition(5));
-    await p.settle();
-    const first = await snap(p);
     const FACES = `(() => [...document.querySelectorAll('.l-dice .die')].map(d => ({ v: +d.getAttribute('data-value'), rolling: d.classList.contains('rolling') })))()`;
-    const at = await p.clickDice();
-    await p.clickAt(at);   // the same place again, the dice in the air
-    assert.equal(await p.eval('__clicks.length'), 2);
-    assert.equal((await p.eval('__clicks[1]')).rolling, true, 'the second click came during the effect');
+    // Every read of the faces while the dice are in the air, taken in the page: between every
+    // two of its tasks and at every change to the board, so no pair shown is missed however
+    // slow the round trips from here. Armed before the click; __sampled once they land.
+    const SAMPLE = `(() => {
+      window.__sampled = null;
+      const me = window.__sampler = {};   // a sampler armed again (a second try) stops this one
+      const samples = [], board = document.querySelector('#board');
+      let seen = false;
+      const take = () => { const s = gammon.state(); if (s.rolling) { seen = true; samples.push({ s: { rolling: s.rolling, dice: s.dice }, faces: ${FACES} }); } return s.rolling; };
+      const watch = new MutationObserver(take);
+      watch.observe(board, { subtree: true, childList: true, attributes: true });
+      const end = Date.now() + 20000;
+      const f = () => {
+        if (window.__sampler !== me) watch.disconnect();
+        else if ((!take() && seen) || Date.now() > end) { watch.disconnect(); window.__sampled = { samples, seen }; }
+        else setTimeout(f, 0);
+      };
+      f();
+      return true;
+    })()`;
+    await twice(t, async () => {
+      await p.eval(startPosition(5));
+      await p.settle();
+      const first = await snap(p);
+      assert.equal(await p.eval(SAMPLE), true);
+      await p.eval(`document.querySelector(${JSON.stringify(DICE)}).scrollIntoView({ block: 'center' })`);
+      const at = await p.point(DICE);
+      // A click on the dice and one more at the same place (the dice in the air), in one burst.
+      await p.eval('__clicks.length = 0');
+      await p.burst(mouseClick(at), mouseClick(at));
+      const clicks = await p.eval('__clicks');
+      assert.equal(clicks.length, 2);
+      assert.equal(clicks[0].rolling, false, 'the first click came with the dice still to roll');
+      inWindow(clicks[1].rolling, 'the second click came after the dice had landed (0.5 s)', clicks[1]);
 
-    // Sampled as fast as the page answers, while the dice are in the air (0.5 s; the deadline is 5 s).
-    const samples = [];
-    for (const end = Date.now() + 5000; ;) {
-      const r = await p.eval(`({ s: gammon.state(), faces: ${FACES} })`);
-      if (!r.s.rolling) break;
-      samples.push(r);
-      if (Date.now() > end) throw new Error(`the dice were still in the air after 5 s; state: ${JSON.stringify(r.s)}`);
-    }
-    assert.ok(samples.length >= 5, `the faces were read at least five times in the air (${samples.length})`);
-    for (const { s, faces } of samples) {
-      assert.equal(s.dice, null, 'no roll while the dice are in the air');
-      assert.ok(faces.length === 2 && faces.every(f => f.rolling && f.v >= 1 && f.v <= 6), `two passing faces: ${JSON.stringify(faces)}`);
-    }
-    const pairs = new Set(samples.map(({ faces }) => faces.map(f => f.v).join('-')));
-    assert.ok(pairs.size >= 2, `the faces change: ${[...pairs].join(', ')}`);
+      const { samples, seen } = await p.until('window.__sampled', 'the dice to land');
+      assert.ok(seen, 'the dice were seen in the air');
+      inWindow(samples.length >= 5, `the faces were read ${samples.length} times in the air, not at least five`, samples.map(x => x.faces));
+      for (const { s, faces } of samples) {
+        assert.equal(s.dice, null, 'no roll while the dice are in the air');
+        assert.ok(faces.length === 2 && faces.every(f => f.rolling && f.v >= 1 && f.v <= 6), `two passing faces: ${JSON.stringify(faces)}`);
+      }
+      const pairs = new Set(samples.map(({ faces }) => faces.map(f => f.v).join('-')));
+      assert.ok(pairs.size >= 2, `the faces change: ${[...pairs].join(', ')}`);
 
-    await p.settle();
-    const s = await snap(p), d = s.dice;
-    assert.ok(d, 'the roll is on the record');
-    assert.deepEqual(d, once, 'the roll decided at the first click');
-    const faces = await p.eval(FACES);
-    assert.deepEqual(faces.map(f => f.v), d[0] === d[1] ? [d[0], d[0], d[0], d[0]] : d, 'the dice show the roll');
-    assert.ok(faces.every(f => !f.rolling));
-    assert.equal(s.nodes, first.nodes + 1, 'one node added');
-    assert.deepEqual(await children(p, first.at), [{ kind: 'roll', side: 1 }], 'a roll node, under the position rolled from');
+      await p.settle();
+      const s = await snap(p), d = s.dice;
+      assert.ok(d, 'the roll is on the record');
+      assert.deepEqual(d, once, 'the roll decided at the first click');
+      const faces = await p.eval(FACES);
+      assert.deepEqual(faces.map(f => f.v), d[0] === d[1] ? [d[0], d[0], d[0], d[0]] : d, 'the dice show the roll');
+      assert.ok(faces.every(f => !f.rolling));
+      assert.equal(s.nodes, first.nodes + 1, 'one node added');
+      assert.deepEqual(await children(p, first.at), [{ kind: 'roll', side: 1 }], 'a roll node, under the position rolled from');
+    });
   } finally { p.done(); }
 });
 

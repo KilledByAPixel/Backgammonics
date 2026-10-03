@@ -275,7 +275,8 @@ export async function launch({ chrome, headless = true, width = 1280, height = 9
     said: () => said.slice(),
     close,
     alive: () => !gone,
-    // Kills Chrome and nothing else (for the driver's own tests); resolves when it has gone.
-    kill: async () => { killTree(child); await within(exited, EXIT_MS); },
+    // Kills Chrome and nothing else (for the driver's own tests); resolves when it has gone, or
+    // after EXIT_MS, with what killTree said (for the error of a test that finds it still there).
+    kill: async () => { const said = killTree(child); await within(exited, EXIT_MS); return said; },
   };
 }
