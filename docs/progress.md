@@ -614,3 +614,26 @@ Not done here, to decide with the owner:
 - The opponent's worker is rebuilt on the next search whatever broke it, also after an exception inside a search; the page says so each time through `Engine.onError`.
 - When the storage is not durable from the start (site data blocked), the line and the status sentence appear when the page opens.
 - CLAUDE.md said the movable ring had a dark edge and a pulse; it is a plain yellow ring again (commit 2507a70). Corrected, with the Feel pass 2 notes.
+
+## Browser tests, Task 1: the driver and the runner
+
+Branch `tests-and-split`. A Chrome driver with no dependencies, a runner, and the driver's own tests; nothing in the page changed.
+
+- `test/browser/cdp.mjs`: the trailer rig's DevTools client, copied (header comment and time-out message only changed).
+- `test/browser/chrome.mjs`: `findChrome` (`CHROME` if the file exists, then the platform's usual places; `GAMMON_NO_DEFAULT_CHROME` skips those), `launch` (headless Chrome, `--remote-debugging-port=0`, a fresh `gammon-chrome-*` profile, the first page target, `Inspector`/`Page`/`Runtime` enabled, `said()`), `waitFor`, `killTree`, `onCleanup`. Adapted from the rig's `browser.mjs`, without the trailer parts.
+- `test/browser/server.mjs`: a static server on 127.0.0.1 and a free port, 403 for anything outside its root.
+- `test/browser/run.mjs`: `npm run test:browser` builds into a new temporary folder (`--no-zip`), serves it, runs `test/browser/*.test.mjs` one file at a time with `GAMMON_URL` and `CHROME`, and removes the folder. `--dev` serves the repository; other arguments are test files. Exit 0 / 1 / 3 (Chrome not found). With no test files it stops rather than letting `node --test` search the whole repository. `npm run test:all` runs both suites.
+
+Beyond the brief, each found while testing the driver:
+- A call that fails because the session ended carries the reason as it stands once Chrome's exit is known. Killing the tree on Windows can crash the renderer (`Inspector.targetCrashed`) or close the socket a moment before Node sees the browser exit, so such a failure waits up to 1 s for the exit, and an exit outranks an earlier reason ("Chrome exited (code 1), after: the page renderer crashed …").
+- `close()` waits for Chrome to be gone (5 s, then a plain kill and 2 s more); should it still be there, it lets go of the child handle (which would otherwise hold the test process open for good) and throws "did not exit when closed". A profile that cannot be removed also throws. The waits clear their timers, so a finished test file ends at once (a stray 5 s timer held it open at first).
+- `waitFor` cuts off a try that never settles at the deadline, names the last error a try threw, and awaits `context()` (it will be `gammon.state()` through the page).
+- `connect` is given the startup deadline (30 s), as are DevToolsActivePort and the page target.
+
+**Tests** (`test/browser/driver.test.mjs`, 7): `findChrome` order; `waitFor`'s message; the server's 404 and 403; a launch that evaluates, hears a `console.error`, times a call out, and closes twice leaving the process gone; the runner with no Chrome exits 3 with its message in under 5 s (given `--dev` and a missing file, so a broken guard fails at once instead of running this file again); Chrome killed under a call in flight: that call and a later one fail with "Chrome exited", the later one at once, and `close()` still resolves; no `gammon-chrome-*` profile from the run is left. Seen failing first for missing modules; the Review Focus tests were checked by mutation (no default-place skip, no exit reason, no profile removal, an unkillable Chrome): each makes a test fail, none hangs.
+
+`npm run test:browser`: 7 of 7 against the build, about 8 s, exit 0; with `--dev` likewise. `npm test`: unchanged count (the `.mjs` files are not picked up).
+
+**To know:**
+- Killing Chrome's tree by `taskkill /T /F` often crashes the page's renderer before the browser exits, so a test that kills Chrome may see either reason first; the driver reports the exit.
+- A test that starts a call and then kills Chrome must settle the call's promise at once (`.then(ok, e => e.message)`): a rejection left unhandled while awaiting `kill()` makes `node --test` end the test early, before its `finally` has closed Chrome.

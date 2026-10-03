@@ -12,6 +12,9 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
     npm test                           = node --test test/*.test.js  (329 tests, about 90 s, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
+    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (see Browser tests)
+    npm run test:browser -- --dev test/browser/driver.test.mjs    the source page instead of the build; one file
+    npm run test:all                   npm test, then npm run test:browser
     npm run build                      dist/: classic scripts, stamped files, backgammon.zip
     node tools/build.js --out <dir>    builds elsewhere: `<dir>` must be new, empty, or made by an earlier build (see below)
 
@@ -99,6 +102,38 @@ once. The time limit itself is tested with `maxTime: 0`. The seeded tools
 `test/client.test.js` loads `src/engine-client.js` in node with a `fetch` and a
 `Worker` of its own (a fresh copy of the module per test, by a stamp in the
 import address).
+
+## Browser tests
+
+`test/browser/` holds tests of the page in a real Chrome, with no dependencies:
+`cdp.mjs` (a DevTools-protocol client over Node's own WebSocket, copied from
+the trailer rig), `chrome.mjs` (`findChrome`, `launch`, `waitFor`, `killTree`),
+`server.mjs` (a static server on a free port) and `run.mjs` (the runner).
+The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
+
+- `npm run test:browser` builds the site into a new temporary folder
+  (`node tools/build.js --out <tmp> --no-zip`), serves it on a free port of
+  127.0.0.1 and runs every `test/browser/*.test.mjs`, one file at a time.
+  Test files get the page's address as `GAMMON_URL` (ending in `/`) and the
+  browser as `CHROME`. The folder and the server go away afterwards.
+- `--dev` serves the repository instead of a build (the page's modules as
+  they are); any other argument is a test file to run instead of all of them.
+- Chrome is `CHROME` from the environment if that file exists, otherwise the
+  usual places for the platform (`findChrome` in `chrome.mjs`).
+  `GAMMON_NO_DEFAULT_CHROME=1` skips the usual places (the driver's own test).
+- Exit code: 0 passed, 1 a test failed (or the build did), 3 Chrome was not
+  found and no test was run.
+- `launch()` starts a headless Chrome with a fresh profile
+  (`<tmp>/gammon-chrome-*`) and returns `{ cdp, said, close, alive, kill }`.
+  `close()` kills the process tree and removes the profile, and is safe to
+  call twice; the same teardown runs on Ctrl+C, SIGTERM and process exit.
+  Chrome exiting or the page's renderer crashing fails every call in flight
+  and every later one at once, with that reason. `said()` is the page's last
+  20 console errors and exceptions.
+- `waitFor(fn, what, { ms, context })` polls every 100 ms; at the deadline
+  (20 s by default) it throws `timed out waiting for <what>`, then
+  `context()` (which may be async) on a new line. A try that never settles
+  is cut off at the deadline. Browser tests never sleep for a fixed time.
 
 ## What the build may clear
 
