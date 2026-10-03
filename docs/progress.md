@@ -738,3 +738,31 @@ Not caught, because the outcome is still right (a second guard holds):
 No fault in the page was found by these tests.
 
 **To know:** in one early run of `play.test.mjs`, the file's `after` hook failed with "Chrome (pid …) did not exit when closed". Every test had passed. It did not happen again in any of the 16 later runs (each closes its Chrome).
+
+## Browser tests, Task 4: the cube and the score
+
+`test/browser/cube.test.mjs`: scenarios 13 to 16 of the spec, with `?fast`.
+
+The positions: a race with every checker home, the leader on 54 pips (`{0:2, 1:2, 2:3, 3:3, 4:3, 5:2}`) and the trailer on 71 (`{1:1, 2:2, 3:3, 4:3, 5:6}`). Read by the engine at 2-ply (level 7), cubeful, centred cube, the leader on roll: wins 0.902, no double 0.974, double/take 1.547. That is a double and a clear pass. Level 7 doubles there and passes. It doubles only while no-double is under 1. Other race leads were read on the way (a script in `local/`): with the trailer on 64 to 84 pips the engine says double/pass, but from 79 pips no-double reads 1.000 and level 7 would not double; from 93 pips it is too good.
+
+- **13.** The player on the leader's side, AI level 7, seed 13. Double is enabled; a click on it, a second click at the same place at once, and a third after `settle()`. The AI passes: `how: 'pass'`, one point, header `You 1 · AI 0`. The test accepts a take too (cube `{ value: 2, owner: 2 }`). One double node, one answer.
+- **14.** The AI on the leader's side, to roll (`turn: 2`), seed 14. The dialog is up and `mustAnswer` holds. Escape, a click on the board and a click on Roll (both at the element's centre, under the dialog's backdrop) change nothing. `t` takes: cube `{ value: 2, owner: 1 }`, the dialog closed. Again: `p` passes, header `You 0 · AI 1`. Again: two quick clicks on Take make one take node. Then a fresh page: seed 48 at level 2 (as play test 6) played by `playTurn` to the AI's first double (bound 80 turns), a reload, the dialog up again at the same record (same node count and kinds; node ids are given afresh by the reload), and `t` takes.
+- **15.** Seed 48 at level 2, coach Quick, finished by clicks, every double taken. The score after a reload is the same. `u` from the final position, then the game finished again: the score is unchanged and `game.root.scored` stays true.
+- **16.** The AI doubles in the clear-pass position, the player takes. After `settle({ coach: true })` the cube grade is `take`, right `pass`, with a loss. `tryCube()` ends the game on a tried line: header still `You 0 · AI 0`, the panel says "The line you tried", the root is not marked as counted. `backToMine()`, `u` to the dialog, `p`: the score is `You 0 · AI 1`, the panel says "Game over", and no "Back to my move" button is on the page.
+
+**Escape on the take-or-pass dialog.** The first runs of 14 failed 4 times in 5 at "Escape leaves it up". Chrome makes the dialog's `cancel` event cancelable only after a user activation since the dialog opened. The AI's double comes with none, so `preventDefault()` does nothing and the dialog closes. The page's `close` listener then opens it again, a task later. That is how the page is meant to work (the comment above the listener says so), so it is not a fault. The test now waits, with a deadline, for the `cancel` event to have come and the dialog to be up. A probe confirmed both cases: no activation, cancel not cancelable, closed then back; after a click, cancelable and never closed.
+
+**Checks that the tests can fail.** Each mutation was made to `src/` alone, run with `--dev`, then undone.
+
+Caught:
+- `scoreGame` without the `isTried` check: 16 fails.
+- `scoreGame` without the `root.scored` check: 15 fails.
+- `answered` without `keepLine` for the player's answer: 16 fails (the pass made again is still a tried line).
+
+Not caught, because the outcome is still right (a second guard holds):
+- The dialog's `cancel` listener removed: the browser closes the dialog and the `close` listener opens it again.
+- The `close` listener removed: `render()` also calls `syncDoubleDlg()`, and the coach's reading renders, so the dialog usually comes back within the deadline.
+
+**Tests.** `cube.test.mjs` 4 of 4, five runs running, 20 to 28 s a run. `npm run test:browser`: 36 of 36, exit 0, 80 s. `npm test`: 329 of 329.
+
+No fault in the page was found by these tests.

@@ -176,6 +176,14 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
   state at the moment each key and click arrived, so a test knows its key
   came while the dice were in the air. "Nothing arrives late" is 2.5 s of
   real time as a `waitFor` condition, then the same record and state.
+- `cube.test.mjs`: the player's double, the AI's double and the take-or-pass
+  dialog (Escape, the board and Roll do nothing; a reload asks again), a
+  game counted once, and a tried line (`tryCube`) that does not score.
+  Positions are a race at level 7 (double/pass), set with `setPosition`; the
+  reload and counting tests use seed 48 at level 2. Escape on the dialog:
+  Chrome lets the page refuse it only after a user activation, so without one
+  the dialog closes and the page's `close` listener opens it again a task
+  later; a test waits for that, it does not read at once.
 
 ## What the build may clear
 
