@@ -8,7 +8,8 @@
 // (the hooks below).
 //
 // Owns: which nodes the card is about (recentPlays, cardEntries, cubeShown,
-// feedbackNode, cubeFeedbackNode); the words of a verdict (sideCtx,
+// feedbackNode, cubeFeedbackNode); the coach badge beside the logo, for
+// narrow screens (badge, renderBadge; its tap from setupCoachCard); the words of a verdict (sideCtx,
 // reasonsFor, findIt, answerTexts, found, gradeSpeech, CUBE_DID, CUBE_TRY,
 // CUBE_BETTER, cubeWords, cubeSpeech); the card's markup (openingTip,
 // stakeHtml, hintHtml, moveEntry, cubeEntry) and renderCoach(); the card's
@@ -133,6 +134,42 @@ export function makeCoachCard({
     return ['Coach:', ...(w.wrong ? [`${w.shown.label}.`] : []), w.sentence, ...w.lines].join(' ');
   }
 
+  // Narrow screens put the coach's card below the board: a badge beside the
+  // logo shows the grade of the player's latest decision on the card (study
+  // mode: the latest one), and a tap scrolls to the card. Shown only by the
+  // one-column layout's rule in style.css. null: no badge, as the card would
+  // show no grade for that decision (not an older grade instead).
+  const BADGE_CUBE = { roll: 'no double', double: 'double', take: 'take', pass: 'pass' };
+  const BADGE_PENDING = { text: 'grading…', color: '', aria: 'Coach: still grading. Show the coach\'s comments.' };
+  function badge(node = vars.game.current) {
+    if (vars.coachOff || !vars.settings.show.grades) return null;
+    const human = vars.settings.human;
+    const n = cardEntries(node).reverse().find(e => !human || e.side === human);
+    if (!n || !isGraded(n)) return null;
+    const level = coachLevel();
+    let shown;
+    if (n.kind === 'play') {
+      if (!n.grade) return n.noGrade ? null : BADGE_PENDING;
+      shown = levelGrade(n.grade, level);
+    } else {
+      if (heldBack(n)) return null;
+      if (!n.cubeGrade) return n.cubeDone || n.kind === 'roll' ? null : BADGE_PENDING;
+      const w = cubeWords(n);
+      shown = { label: w.wrong ? w.shown.label : gradeLabel('best', level), color: w.shown.color };
+    }
+    const play = n.kind === 'play', short = play ? diceText(n.dice) : BADGE_CUBE[n.kind];
+    return { text: `${shown.label} · ${short}`, color: shown.color, aria: `Coach: ${shown.label}. ${who(n.side)} ${play ? `played ${short}` : CUBE_DID[n.kind]}. Show the coach's comments.` };
+  }
+  function renderBadge() {
+    const el = $('#coachBadge'), b = badge();
+    el.hidden = !b;
+    if (!b) return;
+    el.textContent = `${b.text} ↓`;
+    el.classList.toggle('pending', !b.color);
+    el.style.setProperty('--pill', b.color);
+    el.setAttribute('aria-label', b.aria);
+  }
+
   function openingTip() {
     if (!vars.settings.human) return 'Study mode: you play both sides, and you can set the dice by hand. Step through the game with ◀ ▶.';
     return `You play the ${SIDE_NAME[vars.settings.human].toLowerCase()} checkers, towards the bottom right. Click the dice to roll. The checkers that can move are ringed: click one to pick it up, then a ringed point to put it down. Your turn ends by itself when the dice are played. <kbd>Backspace</kbd> puts a checker back, and <b>Take back</b> (<kbd>U</kbd>) returns to your roll if you want to play it differently.`;
@@ -154,6 +191,7 @@ export function makeCoachCard({
   }
 
   function renderCoach() {
+    renderBadge();
     const node = vars.game.current;
     // coach.wants: not read yet, and not a position the engine failed on.
     $('#coachStatus').textContent = vars.coachOff ? 'off' : coach.wants(node) ? 'reading…' : '';
@@ -236,8 +274,13 @@ export function makeCoachCard({
     $('.coach').style.minHeight = '';
   }
   // A change of window width starts the held height afresh (once one is held).
+  // The badge's tap goes to the card.
   function setupCoachCard() {
     addEventListener('resize', () => { if (coachHeight) { resetCoachHeight(); renderCoach(); } });
+    $('#coachBadge').onclick = () => {
+      const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      $('.coach').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    };
   }
 
   // One play in the coach's card: who played what, its grade, the coach's
@@ -294,7 +337,7 @@ export function makeCoachCard({
   }
 
   return {
-    recentPlays, feedbackNode, cardEntries, cubeFeedbackNode, sideCtx, reasonsFor, answerTexts,
+    recentPlays, feedbackNode, cardEntries, cubeFeedbackNode, badge, sideCtx, reasonsFor, answerTexts,
     gradeSpeech, CUBE_DID, cubeSpeech, renderCoach, resetCoachHeight, setupCoachCard,
   };
 }

@@ -39,7 +39,15 @@ function reply(game, dice) {
 }
 
 // A stand-in for an element: what renderCoach sets on it.
-const element = () => ({ hidden: false, textContent: '', html: '', style: {}, offsetHeight: 0, classList: { toggle() {} }, setAttribute() {} });
+function element() {
+  const classes = new Set(), attrs = {};
+  return {
+    hidden: false, textContent: '', html: '', offsetHeight: 0, classes, attrs,
+    style: { setProperty(name, value) { this[name] = value; } },
+    classList: { toggle(name, on) { if (on) classes.add(name); else classes.delete(name); } },
+    setAttribute(name, value) { attrs[name] = value; },
+  };
+}
 
 // The card with a page of fakes: what it said, what its buttons called, its elements.
 function setup(game, { settings: over = {}, vars: more = {} } = {}) {
@@ -245,6 +253,60 @@ test('renderCoach: Find better moves yourself, a grade still to come, and the co
   assert.match(fresh.page.els.get('#feedback').html, /^<p class="tip">You play the light checkers/);
 });
 
+test('the badge: the grade of the player\'s latest decision on the card, drawn by renderCoach', () => {
+  const { game, mine } = opening();
+  const { card, page } = setup(game);
+  const blunder = { text: 'Blunder · 3-1', color: '#d2413a', aria: 'Coach: Blunder. You played 3-1. Show the coach\'s comments.' };
+  assert.deepEqual(card.badge(), blunder);
+  // The AI's reply, after it on the card: the badge is still about the player's play.
+  reply(game, [5, 2]);
+  assert.deepEqual(card.badge(), blunder);
+  card.renderCoach();
+  const el = page.els.get('#coachBadge');
+  assert.equal(el.hidden, false);
+  assert.equal(el.textContent, 'Blunder · 3-1 ↓');
+  assert.equal(el.style['--pill'], '#d2413a');
+  assert.equal(el.attrs['aria-label'], blunder.aria);
+  assert.ok(!el.classes.has('pending'));
+  // Still to be graded.
+  const g = mine.grade;
+  mine.grade = null;
+  card.renderCoach();
+  assert.equal(el.textContent, 'grading… ↓');
+  assert.ok(el.classes.has('pending'));
+  assert.equal(el.style['--pill'], '');
+  assert.equal(el.attrs['aria-label'], 'Coach: still grading. Show the coach\'s comments.');
+  // Nothing to grade (the only legal play): no badge, not an older grade.
+  mine.noGrade = true;
+  card.renderCoach();
+  assert.equal(el.hidden, true);
+  mine.noGrade = false;
+  mine.grade = g;
+  // Grades not shown, or the coach off: no badge.
+  page.settings.show.grades = false;
+  assert.equal(card.badge(), null);
+  page.settings.show.grades = true;
+  page.coachOff = true;
+  card.renderCoach();
+  assert.equal(el.hidden, true);
+  page.coachOff = false;
+  // Study mode: the latest decision, whichever side made it (here the reply, not graded yet).
+  page.settings.human = 0;
+  assert.equal(card.badge().text, 'grading…');
+  // Before any play: no badge.
+  assert.equal(setup(new Game()).card.badge(), null);
+});
+
+test('the badge for a cube decision: a missed double', () => {
+  const { game } = opening(POOR, { cube: true });
+  reply(game, [5, 2]);
+  const roll = game.roll([6, 6]);
+  roll.couldDouble = true;
+  roll.cubeGrade = gradeCube({ out: [0.8, 0.2, 0, 0.05, 0], cube: { mayDouble: true, nd: 0.5, dt: 0.9, dp: 1, double: 'take', take: true }, spread: 0 }, 'roll');
+  const { card } = setup(game);
+  assert.deepEqual(card.badge(), { text: 'Blunder · no double', color: '#d2413a', aria: 'Coach: Blunder. You rolled without doubling. Show the coach\'s comments.' });
+});
+
 test('the card\'s height only grows during a game; a resize starts it afresh, and only once it has been held', () => {
   // Node has no window: a stand-in addEventListener, for this test only. The card
   // listens from setupCoachCard() (setupControls calls it), not when it is made.
@@ -257,6 +319,13 @@ test('the card\'s height only grows during a game; a resize starts it afresh, an
     card.setupCoachCard();
   } finally { delete globalThis.addEventListener; }
   assert.deepEqual(listened.map(([type]) => type), ['resize']);
+  // setupCoachCard also gives the badge its click: to the card.
+  let scrolled = null;
+  page.els.set('.coach', { scrollIntoView: o => { scrolled = o; } });
+  globalThis.matchMedia = () => ({ matches: false });
+  try { page.els.get('#coachBadge').onclick(); } finally { delete globalThis.matchMedia; }
+  assert.deepEqual(scrolled, { behavior: 'smooth', block: 'start' });
+  page.els.clear();
   const resize = listened[0][1];
   resize();
   assert.equal(page.els.size, 0, 'nothing held yet: a resize draws nothing');

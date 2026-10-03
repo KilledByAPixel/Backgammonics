@@ -35,3 +35,47 @@ for (const [name, viewport] of [['a phone, 390 × 844', { width: 390, height: 84
     } finally { p.done(); }
   });
 }
+
+// The coach badge (src/page/coach-card.js renderBadge): where the coach's card is
+// below the board, the grade of the player's latest play beside the logo, and a
+// tap brings the card into view; where the card is beside the board, none.
+const BADGE = `(() => {
+  const box = sel => document.querySelector(sel).getBoundingClientRect().toJSON(), e = document.querySelector('#coachBadge'), b = e.getBoundingClientRect();
+  return { hidden: e.hidden, text: e.textContent, pending: e.classList.contains('pending'), w: b.width, top: b.top, bottom: b.bottom, right: b.right,
+    brand: box('.brand'), bar: box('.topbar'), board: box('#board') };
+})()`;
+// Plays the first legal play of each of the player's rolls until the badge holds a grade (a roll
+// with one legal play has none); returns the badge as BADGE reads it.
+async function graded(p) {
+  for (let turns = 0; turns < 6; turns++) {
+    await p.playTurn({ pick: 0 });
+    await p.settle({ coach: true, ms: 60000 });
+    const b = await p.eval(BADGE);
+    if (b.text && !b.pending) return b;
+  }
+  throw new Error(`the badge never held a grade: ${JSON.stringify(await p.eval(BADGE))}\n${await p.context()}`);
+}
+
+test('30. The coach badge on a phone, 390 × 844: the latest grade beside the logo; a tap shows the card', async () => {
+  await browser.withPage({ viewport: { width: 390, height: 844, mobile: true } }, async p => {
+    await p.newGame({ human: 1, level: 2, cube: false, seed: 11 });
+    assert.equal((await p.eval(BADGE)).hidden, true, 'no badge before a play');
+    const b = await graded(p);
+    assert.match(b.text, /^[A-Za-z ]+ · \d-\d ↓$/);
+    assert.ok(b.w > 0, `the badge is shown: ${JSON.stringify(b)}`);
+    assert.ok(b.top < b.brand.bottom && b.bottom > b.brand.top, `beside the logo: ${JSON.stringify(b)}`);
+    assert.ok(Math.abs(b.right - b.bar.right) <= 1, `at the right of the top bar: ${JSON.stringify(b)}`);
+    assert.ok(b.bottom <= b.board.top, `above the board: ${JSON.stringify(b)}`);
+    await p.clickSel('#coachBadge');
+    await p.until(`Math.abs(document.querySelector('section.card.coach').getBoundingClientRect().top) < 2`, 'the coach\'s card scrolled to the top');
+  });
+});
+
+test('31. The coach badge on a desktop, 1280 × 900: the card is beside the board, so no badge', async () => {
+  await browser.withPage({ viewport: { width: 1280, height: 900 } }, async p => {
+    await p.newGame({ human: 1, level: 2, cube: false, seed: 11 });
+    const b = await graded(p);
+    assert.equal(b.hidden, false, 'it holds a grade');
+    assert.equal(b.w, 0, `but the layout does not show it: ${JSON.stringify(b)}`);
+  });
+});
