@@ -8,6 +8,10 @@ import { APP_NAME } from '../src/name.js';
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const app = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+// The page controller's modules (src/page/*.js, split out of app.js): their ids are checked with app.js's.
+const pageDir = new URL('../src/page/', import.meta.url);
+const pageModules = fs.readdirSync(pageDir).filter(f => f.endsWith('.js')).sort()
+  .map(f => ({ file: `src/page/${f}`, code: fs.readFileSync(new URL(f, pageDir), 'utf8') }));
 const learn = html.slice(html.indexOf('class="card learn'), html.indexOf('<footer'));
 const text = s => s.replace(/<[^>]*>/g, ' ');
 
@@ -51,13 +55,16 @@ test('page: the Learn section keeps the facts right', () => {
   assert.ok(!t.includes('!'), 'no exclamation marks');
 });
 
-test('page: every id the code looks up is in the page', () => {
-  const ids = new Set();
-  // A whole literal id only: $('#p' + c) builds its id and is not one.
-  for (const m of app.matchAll(/(?:\$|querySelector)\(\s*['"`]#([\w-]+)['"`]\s*[,)]|getElementById\(\s*['"`]([\w-]+)['"`]\s*\)/g)) ids.add(m[1] || m[2]);
+// The literal ids a file looks up. A whole literal id only: $('#p' + c) builds its id and is not one.
+const idsIn = code => [...code.matchAll(/(?:\$|querySelector)\(\s*['"`]#([\w-]+)['"`]\s*[,)]|getElementById\(\s*['"`]([\w-]+)['"`]\s*\)/g)].map(m => m[1] || m[2]);
+
+test('page: every id the code looks up is in the page (app.js and src/page/*.js)', () => {
+  assert.ok(pageModules.some(m => m.file === 'src/page/timers.js'), 'src/page/ is read');
+  const ids = new Map();   // id -> the file that looks it up first
+  for (const { file, code } of [{ file: 'src/app.js', code: app }, ...pageModules]) for (const id of idsIn(code)) if (!ids.has(id)) ids.set(id, file);
   assert.ok(ids.size > 30, 'the pattern should find the ids');
   const have = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]));
-  const missing = [...ids].filter(id => !have.has(id));
+  const missing = [...ids].filter(([id]) => !have.has(id)).map(([id, file]) => `#${id} (${file})`);
   assert.deepEqual(missing, []);
 });
 

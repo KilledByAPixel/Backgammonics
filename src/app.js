@@ -19,6 +19,7 @@ import { initAnnouncer, announce as say, hush, setSpeech, repeatLast, speechAvai
 import { pickupPhrase, linkPoints, pointReadout, playPhrase, cubePhrase, cubeLabel, resultPhrase, positionPhrase, rollPhrase, stepWords, boardLabel, forEar } from './access.js';
 import { renderGraph } from './graph.js';
 import { checkerSound, playSound, setSoundEnabled, SOUNDS, ZZFXSound } from './sound.js';
+import { makeTimers } from './page/timers.js';
 
 const $ = s => document.querySelector(s);
 // Everything announced is said for the ear: plays and rolls in words, not notation (access.js forEar).
@@ -102,6 +103,46 @@ let locatePt = null;         // a point the player is hovering in the coach's te
 let prompted = null;         // the node whose "what to do now" was said
 let notSaved = false;        // the game and the score are not reaching the browser's storage (kept())
 
+// ------------------------------------------------------------------ page
+// The page as its modules (src/page/*.js) see it: one object, shared by all.
+// - Live state, as getters over the variables above (and the engines and the
+//   view below), so this file still reads and writes the variables themselves:
+//   game, settings, turn and turnNode (the play on the board and its roll
+//   node), live, fast, aiNode, rolling, coachOff, storage; opponent, coach, view.
+// - Callbacks a module calls back into the page with: render, afterChange,
+//   announce, flash.
+// - One entry per module moved out of this file, made by its make<Name>():
+//   page.timers (src/page/timers.js). Later steps of the split add theirs
+//   (page.persist, …), and a getter gains a setter only when a module that
+//   writes the variable moves out.
+// A module reaches another module's functions only through here (page.timers.later), never by importing it.
+const page = {
+  get game() { return game; },
+  get settings() { return settings; },
+  get turn() { return turn; },
+  get turnNode() { return turnNode; },
+  get live() { return live; },
+  get fast() { return fast; },
+  get aiNode() { return aiNode; },
+  get rolling() { return rolling; },
+  get coachOff() { return coachOff; },
+  get storage() { return storage; },
+  get opponent() { return opponent; },
+  get coach() { return coach; },
+  get view() { return view; },
+  render, afterChange, announce, flash,
+  // Everything the page does by itself after a pause (src/page/timers.js):
+  // settle() waits for it, as for the AI's turn; settle({ coach: true }) for the coach as well.
+  timers: makeTimers({
+    isFast: () => fast,
+    isBusy: () => !!aiNode,
+    isCoachBusy: () => coach.busy,
+    onCheck: () => announceLuck(),
+    onCoachIdle: () => flushCoachRender(),
+  }),
+};
+const { later, drop, runTimers, idleCheck, settle } = page.timers;
+
 const COACHES = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2));
 const opponent = new Engine('opponent');
 const coach = new CoachQueue(new EnginePool('coach', COACHES).engines, {
@@ -166,44 +207,6 @@ function nodeText(n, short = false) {
   if (n.kind === 'roll') return short ? diceText(n.dice) : `${name}rolled ${diceText(n.dice)}`;
   if (n.kind === 'play') return `${name}${short ? '' : diceText(n.dice) + ': '}${formatPlay(n.steps)}`;
   return name + { double: 'doubled', take: 'took', pass: 'passed', resign: 'resigned' }[n.kind];
-}
-
-// ------------------------------------------------------------------ timers
-
-// Everything the page does by itself after a pause goes through later(), so
-// tests can wait for it (gammon.settle) or run it now (gammon.step). With ?fast
-// nothing waits on the clock: a hidden pane throttles its timers.
-const pending = new Set();
-let waiters = [], coachWaiters = [];
-
-function later(fn, ms) {
-  const t = { id: 0 };
-  t.run = () => { if (pending.delete(t)) { clearTimeout(t.id); fn(); idleCheck(); } };
-  pending.add(t);
-  if (fast || ms <= 0) Promise.resolve().then(t.run); else t.id = setTimeout(t.run, ms);
-  return t;
-}
-function drop(t) { if (t && pending.delete(t)) clearTimeout(t.id); }
-function runTimers() { for (const t of [...pending]) t.run(); }
-
-const busy = () => pending.size > 0 || !!aiNode;
-// Lets go of settle() once no AI search, AI animation, roll or pass is on its
-// way; of settle({ coach: true }) once the coach has nothing left to read either.
-function idleCheck() {
-  announceLuck();
-  if (busy()) return;
-  const w = waiters;
-  waiters = [];
-  for (const done of w) done();
-  if (!coachWaiters.length || coach.busy) return;
-  flushCoachRender();
-  const c = coachWaiters;
-  coachWaiters = [];
-  for (const done of c) done();
-}
-// The game never waits for the coach: only a caller who asks for it does.
-function settle({ coach: withCoach = false } = {}) {
-  return new Promise(done => { (withCoach ? coachWaiters : waiters).push(done); idleCheck(); });
 }
 
 // ------------------------------------------------------------------ game flow

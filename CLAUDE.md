@@ -57,7 +57,8 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `sound.js`, `zzfx.js` | sound effects, synthesised |
 | `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); the data download has a deadline (`DOWNLOAD_MS`, 30 s), a worker that broke is replaced by the next `search()`; `?noweights` simulates missing data |
 | `engine-worker.js` | the worker: one job at a time, progress streamed, pip-count fallback when the data fails |
-| `app.js` | the page controller (about 1,900 lines, due for a split) and the `window.gammon` hooks |
+| `app.js` | the page controller (about 2,050 lines, being split into `src/page/`) and the `window.gammon` hooks; `page`, the object its modules share |
+| `page/timers.js` | `makeTimers(hooks)`: the tracked timers (`later`, `drop`, `runTimers`) and `settle` / `idleCheck` |
 
 `src/engine/` (ported from gnubg; every ported block names its source function):
 
