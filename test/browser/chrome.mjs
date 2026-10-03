@@ -159,6 +159,8 @@ export async function launch({ chrome, headless = true, width = 1280, height = 9
     ...(headless ? ['--headless=new'] : []),
     '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check',
+    // Silent: the game plays sound effects, and a test run should not.
+    '--mute-audio',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows',
     `--window-size=${width},${height}`, 'about:blank',
