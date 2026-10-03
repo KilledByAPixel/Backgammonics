@@ -1148,3 +1148,7 @@ The owner asked for a pass over the look, the board first ("muted, not popping")
 **Fixed on the way.** The graph's lower band was a grey block in dark mode: the dark rule for `.g-bottom` stood before the light one, which then won. The dark bands now come after it.
 
 **Runs.** `node --test test/view.test.js test/graph.test.js test/build.test.js` 42 of 42. `npm run test:browser` 58 of 58 (280 s on a busy machine, exit 0). Looked at in a headless Chrome, light and dark, 1400 wide (`local/shot.sh`).
+
+## No Undo move button (2026-10-03)
+
+The owner's call: the turn ends by itself and the AI replies at once, so there is no moment between turns where Undo move and Take back differ in a way that matters, and the sibling apps have only Take back. The `#btnUndoStep` button is gone (`index.html`, its `disabled` and `onclick` lines in `src/app.js`). Take back covers it: in the middle of a turn it puts back every checker moved and calls off the end-of-turn pause; afterwards it returns to the roll. Backspace still puts back the last checker (`undoStep`, the key and the `gammon.undoStep()` hook unchanged), for keyboard play.

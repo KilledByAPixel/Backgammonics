@@ -431,8 +431,8 @@ The preview pane pauses animation and times out screenshots while hidden. So:
   play is made after `PACE.done` (350 ms; `PACE.only`, 900 ms, for a roll with
   one legal play) on the tracked flow timer, so `settle()` waits for it. A
   script that clicks the last checker with `step(slot)` awaits `settle()`;
-  `play(text)` and `done()` make the play at once. Undo move in the pause
-  calls it off. A forced play at an earlier position being stepped through is
+  `play(text)` and `done()` make the play at once. Take back (or Backspace)
+  in the pause calls it off. A forced play at an earlier position being stepped through is
   not made by itself.
 - "Roll for me" (`settings.autoRoll`) is **off** by default since feel pass 1:
   the player clicks the dice on the board (or Roll, or Space), and a script

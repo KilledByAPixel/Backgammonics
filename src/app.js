@@ -270,8 +270,8 @@ function proceed() {
 
 // The turn on the board is complete: after a pause, so the last checker is
 // seen landing (longer for a play nobody chose), it is made by itself. There
-// is no Done: Undo move during the pause calls it off, Take back afterwards
-// returns to the roll. On the tracked timer: settle() waits for it.
+// is no Done: Take back (or Backspace) during the pause calls it off, Take back
+// afterwards returns to the roll. On the tracked timer: settle() waits for it.
 function endTurnSoon(node) {
   drop(flowTimer);
   flowTimer = later(() => { flowTimer = null; if (game.current === node && turnNode === node) done(true); }, turn.forced ? PACE.only : PACE.done);
@@ -911,7 +911,6 @@ function renderNav() {
   const mine = !page.aiNode && !!turn && turnNode === node;
   $('#btnRoll').disabled = !canRoll(node);
   syncDoubleBtn(node);
-  $('#btnUndoStep').disabled = !mine || turn.forced || !turn.steps.length;
   $('#btnUndo').disabled = !(mine && !turn.forced && turn.steps.length) && !takeBackTarget();
   // A double is the AI's to answer once: not again when it has (stepping back onto it).
   $('#btnAI').disabled = !!page.aiNode || !!page.rolling || (node.phase !== 'roll' && node.phase !== 'play' && !(node.phase === 'answer' && actor(node) === aiSide() && tookBefore(node) === null));
@@ -1139,7 +1138,6 @@ function setupControls() {
   const keep = fn => (...a) => { const r = fn(...a); if (r) focusBoard(); return r; };
   $('#btnRoll').onclick = keep(() => roll());
   setupCubeControls(keep);
-  $('#btnUndoStep').onclick = keep(undoStep);
   $('#btnUndo').onclick = keep(takeBack);
   $('#btnHint').onclick = toggleHint;
   $('#btnThreat').onclick = toggleThreat;

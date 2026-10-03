@@ -17,7 +17,7 @@ A five-minute tour:
 1. **Play a few turns.** The default is you as Light against Sprout (level 3 of
    9), cube on. Click the dice to roll. The checkers that can move are ringed:
    click one, then a ringed destination (also when there is only one place
-   to go: see Feel pass 1). Undo move puts a checker back; the turn ends by itself when the
+   to go: see Feel pass 1). Backspace puts a checker back; the turn ends by itself when the
    dice are played (see Feel pass 2), and Take back returns to the roll. There is no dragging.
 2. **Make a poor play on purpose**, for example break your 8-point to bury two
    checkers deep in your home board, or leave a lone checker where the AI's back
@@ -508,7 +508,7 @@ The owner tried pass 1 and liked it. Two more requests, on `feel-1`:
    the last checker is put down the play is made 350 ms later (`PACE.done`),
    so the checker is seen landing, and the AI goes on. The Done button and
    Enter-as-Done are removed (Enter on the board still picks up and puts
-   down). Undo move (Backspace) in that pause calls it off. Take back (U)
+   down). Take back (U) or Backspace in that pause calls it off. Take back (U)
    afterwards returns to the same roll with the same dice, also while the AI
    is rolling or moving, and after it has replied. A roll with one legal play
    is shown and made by itself after 900 ms (`PACE.only`): "Only one play:
