@@ -6,7 +6,7 @@
 // (app.js for the page, engine-worker.js for the search workers), so the
 // result does not rely on module workers. The engine's data files (the nets
 // and the bearoff table) are copied alongside, and every file is addressed
-// with a stamp of its contents (see "build" below). dist/backgammon.zip is the
+// with a stamp of its contents (see "build" below). dist/backgammonics.zip is the
 // same thing for hosts that take an upload, such as itch.io.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -239,7 +239,7 @@ for (const [name, data] of files) {
 const kb = n => `${(n / 1024).toFixed(1)} KB`;
 for (const [name, data] of files) console.log(`  ${name.padEnd(36)} ${kb(data.length)}`);
 if (archive) {
-  fs.writeFileSync(path.join(dist, 'backgammon.zip'), archive);
-  console.log(`  ${'backgammon.zip'.padEnd(36)} ${kb(archive.length)}`);
+  fs.writeFileSync(path.join(dist, 'backgammonics.zip'), archive);
+  console.log(`  ${'backgammonics.zip'.padEnd(36)} ${kb(archive.length)}`);
 }
 console.log(`Built ${path.relative(root, dist) || dist} (${files.size} files${noZip ? '' : ' + zip'}), version ${version}`);

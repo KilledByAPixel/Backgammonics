@@ -36,7 +36,6 @@
 //   nav(where), roll(), focusBoard(), undoStep(), double(), takeBack()   the keys' actions on the game
 //   toggleHint(), toggleThreat(), clearCoachViews()   page.coachActions': the hint, Their idea, put away
 //   render(), syncOptions(), save()   redrawn, the options shown again, saved
-import { APP_NAME } from '../name.js';
 import { repeatLast } from '../announce.js';
 import { pointReadout, rollPhrase, boardLabel } from '../access.js';
 
@@ -134,7 +133,7 @@ export function makeKeys({
   function labelBoard() {
     const node = vars.game.current, c = node.pos.turn, d = shownDice();
     view.setLabel(boardLabel({
-      intro: `${APP_NAME} board.`,
+      intro: 'Backgammon board.',
       over: vars.game.isOver(node), phase: node.phase, name: name(node.phase === 'answer' ? 3 - c : c), other: name(c),
       dice: node.dice, left: d ? d.used.filter(u => !u).length : 0,
     }));

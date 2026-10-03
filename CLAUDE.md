@@ -1,4 +1,4 @@
-# Backgammon with a coach
+# Backgammonics: backgammon with a coach
 
 A browser backgammon game with a teaching coach, sibling to GoYomi and
 Reversiology. GNU Backgammon's neural nets, evaluated by our own JavaScript
@@ -15,7 +15,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
     npm run test:browser               the browser tests in a headless Chrome, against a fresh build (58 tests, about 3 to 4 minutes; see Browser tests)
     npm run test:browser -- --dev test/browser/driver.test.mjs    the source page instead of the build; one file
     npm run test:all                   npm test, then npm run test:browser
-    npm run build                      dist/: classic scripts, stamped files, backgammon.zip
+    npm run build                      dist/: classic scripts, stamped files, backgammonics.zip
     node tools/build.js --out <dir>    builds elsewhere: `<dir>` must be new, empty, or made by an earlier build (see below)
 
     node tools/selfplay.js [games=50] [seed=1]     soak: whole cube games through the game record

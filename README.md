@@ -1,9 +1,7 @@
-# Backgammon
+# Backgammonics
 
 Learn backgammon by playing. Take on an opponent from nine levels while a coach
 grades every move and says why.
-
-"Backgammon" is a working name. The public name is not chosen yet.
 
 ## [Play it in your browser](#)
 

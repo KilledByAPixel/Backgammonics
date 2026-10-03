@@ -1,4 +1,4 @@
-# Backgammon with a coach: notes for the morning
+# Backgammonics: notes for the morning
 
 Written 2026-10-02 at the end of the unattended build. Everything is on branch
 `build` (cut from `master`). Nothing was merged, pushed or published.
@@ -266,9 +266,10 @@ Most important first.
 
 1. **No dragging of checkers.** Click or tap only (ruling 12). The spec asked
    for both.
-2. **The name, icon and share image are placeholders.** "Backgammon" is in
-   `src/name.js`, `index.html`, `README.md` and `package.json`. The icons are
-   Reversiology's. There is no share image and no canonical address.
+2. **The icon and share image are placeholders.** The name is chosen:
+   Backgammonics (2026-10-03), in `src/name.js`, `index.html`, `README.md` and
+   `package.json`. The icons are Reversiology's. There is no share image and no
+   canonical address.
 3. **Nothing is published, and the workflow is not set up for this repo.**
    `.github/workflows/pages.yml` is copied from the sibling apps and publishes
    on a push to `main`; this repo's branches are `master` and `build`.

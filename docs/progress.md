@@ -1129,6 +1129,14 @@ Also: `CLAUDE.md` (the counts, the module rule on `sound.js` and node loading, `
 
 **Runs.** `node --test test/aiturn.test.js test/coachcard.test.js test/keys.test.js test/page.test.js` 31 of 31. `npm test` 399 of 399 (134 s), no warning. `npm run build` passes. `npm run test:browser` 58 of 58 (165 s, exit 0), first run, no missed window. `src/app.js` 1,282 lines before, 1,267 after.
 
+## The name: Backgammonics (2026-10-03)
+
+The owner chose the name. `APP_NAME` in `src/name.js` is `'Backgammonics'`, so the page title, the saved game's header and AI name, and the export's file name (`backgammonics-<date>.txt`) follow it. Changed by hand: `index.html` (title, `og:site_name`, the noscript line, the brand), `README.md` (heading; the "working name" line removed), `package.json` (`backgammonics`), the ZIP (`dist/backgammonics.zip`, `tools/build.js` and `test/build.test.js`), the headings of `CLAUDE.md` and `docs/morning-notes.md` (gap 2 now names only the icon and share image).
+
+**Runs.** `npm test` 399 of 399 (147 s). `npm run test:browser` 58 of 58 (170 s, exit 0). `npm run build` passes and writes `dist/backgammonics.zip`.
+
+Kept: the storage keys `backgammon.v1` and `backgammon.score.v1` (renaming them would lose every saved game and score). The board's accessible name keeps its plain words, "Backgammon board." (`src/page/keys.js` no longer builds it from `APP_NAME`): it names the thing, not the app. Old exports still import (`Game.fromText` drops `#` lines).
+
 ## Look pass 1: the board's colours and the page palette (2026-10-03)
 
 The owner asked for a pass over the look, the board first ("muted, not popping"). Styling only: no behaviour, no layout sizes, no hooks changed.

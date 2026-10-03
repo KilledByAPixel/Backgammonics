@@ -47,7 +47,7 @@ test('build: everything the page needs is there, and no zip when asked not to', 
   // The notices for GNU Backgammon's weights and ported code go wherever they go: as they are, and linked from the page.
   assert.deepEqual(read('THIRD_PARTY_NOTICES.txt'), readFileSync('THIRD_PARTY_NOTICES.txt'));
   assert.ok(text('index.html').includes('href="THIRD_PARTY_NOTICES.txt"'), 'the footer links the notices');
-  assert.ok(!existsSync(join(out, 'backgammon.zip')));
+  assert.ok(!existsSync(join(out, 'backgammonics.zip')));
   // the speed bench is a development page
   assert.ok(!existsSync(join(out, 'bench.html')), 'bench.html is not published');
   assert.ok(existsSync('bench.html'), 'bench.html is at the repo root, where the dev server serves it');
@@ -196,7 +196,7 @@ test('build: the ZIP holds the whole site, the licence and the notices included'
   const { repo } = copyOfRepo();
   const r = spawnSync(process.execPath, ['tools/build.js'], { cwd: repo, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  const names = zipNames(readFileSync(join(repo, 'dist', 'backgammon.zip')));
+  const names = zipNames(readFileSync(join(repo, 'dist', 'backgammonics.zip')));
   for (const f of ['index.html', 'app.js', 'engine-worker.js', 'style.css', 'version.json', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'weights/nets.bin.gz', 'weights/bearoff.bin.gz']) assert.ok(names.includes(f), `${f} is in the ZIP`);
   assert.ok(!names.includes(MARKER), 'the build\'s marker is not part of the game');
   assert.ok(existsSync(join(repo, 'dist', 'THIRD_PARTY_NOTICES.txt')));
