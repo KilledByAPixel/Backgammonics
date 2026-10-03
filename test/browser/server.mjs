@@ -10,17 +10,22 @@ const TYPES = {
 
 export function serve(root, port = 0) {
   const base = path.resolve(root);
+  const answer = (res, code, text) => { if (!res.headersSent) res.writeHead(code); res.end(text); };
+  // No request may throw out of here: an uncaught throw would end the test process.
   const server = http.createServer((req, res) => {
-    let file;
-    try { file = path.join(base, decodeURIComponent(req.url.split('?')[0])); }
-    catch { res.writeHead(400); res.end('Bad request'); return; }
-    if (file !== base && !file.startsWith(base + path.sep)) { res.writeHead(403); res.end('Forbidden'); return; }
-    if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
-    fs.readFile(file, (err, data) => {
-      if (err) { res.writeHead(404); res.end('Not found'); return; }
-      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
-      res.end(data);
-    });
+    try {
+      let name;
+      try { name = decodeURIComponent(req.url.split('?')[0]); } catch { answer(res, 400, 'Bad request'); return; }
+      if (name.includes('\0')) { answer(res, 400, 'Bad request'); return; }
+      let file = path.join(base, name);
+      if (file !== base && !file.startsWith(base + path.sep)) { answer(res, 403, 'Forbidden'); return; }
+      if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+      fs.readFile(file, (err, data) => {
+        if (err) { answer(res, 404, 'Not found'); return; }
+        res.writeHead(200, { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+        res.end(data);
+      });
+    } catch { answer(res, 500, 'Server error'); }
   });
   return new Promise((resolve, reject) => {
     server.on('error', reject);

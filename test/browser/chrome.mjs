@@ -71,36 +71,79 @@ export function killTree(child) {
   }
 }
 
+// fn() (may be async), or LATE once ms have passed; the timer is cleared either way.
+const LATE = Symbol('late');
+const MAX_TIMER = 2 ** 31 - 1;   // setTimeout fires at once for anything longer
+const settleWithin = (fn, ms) => {
+  let timer;
+  return Promise.race([
+    Promise.resolve().then(fn),
+    new Promise((r) => { timer = setTimeout(r, Math.min(MAX_TIMER, Math.max(0, ms)), LATE); }),
+  ]).finally(() => clearTimeout(timer));
+};
+
+export const CONTEXT_MS = 2000;   // context() is most needed when the page hangs: it gets this long
+
 // Polls fn every 100 ms until it returns something truthy, and returns that.
 // A try that throws counts as "not yet" (the last error is in the time-out
-// message); a try that never settles is cut off at the deadline. `context`
-// (may be async) adds a line to the time-out message, e.g. the page's state;
-// `fatal` returns a reason to stop at once, e.g. Chrome having exited.
-const LATE = Symbol('late');
+// message); a try that never settles is cut off at the deadline. `ms` must be
+// finite: every wait has a deadline (a negative one allows a single try).
+// `context` (may be async) adds a line to the time-out message, e.g. the
+// page's state; it gets CONTEXT_MS, and a context that throws or hangs says
+// so instead. `fatal` returns a reason to stop at once, e.g. Chrome having exited.
 export async function waitFor(fn, what, { ms = 20000, context = null, fatal = null } = {}) {
+  if (!Number.isFinite(ms)) throw new TypeError(`waitFor(${what}): ms must be a finite number of milliseconds, not ${ms}`);
   const end = Date.now() + ms;
   let last = null;
   for (;;) {
     const dead = fatal && fatal();
     if (dead) throw new Error(`${dead} (while waiting for ${what})`);
-    let timer;
     try {
-      const v = await Promise.race([
-        Promise.resolve().then(fn),
-        new Promise((r) => { timer = setTimeout(r, Math.max(0, end - Date.now()), LATE); }),
-      ]);
+      const v = await settleWithin(fn, end - Date.now());
       if (v && v !== LATE) return v;
       if (v !== LATE) last = null;
-    } catch (e) { last = e; } finally { clearTimeout(timer); }
+    } catch (e) { last = e; }
     if (Date.now() >= end) {
       let extra = '';
-      if (context) { try { extra = String((await context()) ?? ''); } catch (e) { extra = 'context: ' + e.message; } }
+      if (context) {
+        try {
+          const c = await settleWithin(context, CONTEXT_MS);
+          extra = c === LATE ? `context: unavailable (timed out after ${CONTEXT_MS}ms)` : String(c ?? '');
+        } catch (e) { extra = 'context: unavailable (' + e.message + ')'; }
+      }
       throw new Error('timed out waiting for ' + what
         + (last ? ` (the last try threw: ${last.message})` : '')
         + (extra ? '\n' + extra : ''));
     }
     await sleep(Math.min(100, Math.max(0, end - Date.now())));
   }
+}
+
+// Why a session ended, for the calls that fail because it did. cdp.mjs fails
+// every call with the FIRST reason it is given, but the first is not always
+// the real one: killing Chrome's tree can crash the page's renderer, or close
+// the socket, a moment before Node sees the browser exit. So every reason
+// given is remembered, a failure carrying any of them (or the socket closing)
+// is the session ending, and it is reported as the reason stands once the
+// exit has had `settle()` to arrive. An exit outranks an earlier reason and keeps it.
+const CLOSED = /^cdp: (connection closed|.* on a socket that is not open)/;
+export function ending({ settle = async () => {} } = {}) {
+  const given = new Set();
+  let reason = null, cdp = null;
+  const tell = () => { given.add(reason); if (cdp) cdp.fail(new Error(reason)); };
+  return {
+    reason: () => reason,
+    attach(c) { cdp = c; if (reason) tell(); },
+    // A crash, a detach, close(): the first reason stands.
+    die(msg) { given.add(msg); reason = reason || msg; tell(); },
+    // Chrome's exit.
+    exit(msg) { reason = reason ? `${msg}, after: ${reason}` : msg; tell(); },
+    async why(e) {
+      if (!given.has(e.message) && !CLOSED.test(e.message)) throw e;
+      await settle();
+      throw reason && reason !== e.message ? new Error(reason) : e;
+    },
+  };
 }
 
 const STARTUP_MS = 30000;   // Chrome writing DevToolsActivePort, and its page target
@@ -120,27 +163,21 @@ export async function launch({ chrome, headless = true, width = 1280, height = 9
     '--disable-backgrounding-occluded-windows',
     `--window-size=${width},${height}`, 'about:blank',
   ];
-  const child = spawn(chrome, args, { stdio: 'ignore' });
-
-  let fatalMsg = null, cdp = null, torn = false, gone = false;
-  const fatal = () => fatalMsg;
-  const die = (msg) => { fatalMsg = fatalMsg || msg; if (cdp) cdp.fail(new Error(fatalMsg)); };
-  let markGone;
-  const exited = new Promise((r) => { markGone = () => { gone = true; r(); }; });
-  child.on('error', (e) => { markGone(); if (!torn) die('Chrome failed to start: ' + e.message); });
-  // Chrome exiting outranks a reason seen on the way: killing the tree can
-  // crash the page's renderer a moment before the browser itself goes.
-  child.on('exit', (code, sig) => {
-    markGone();
-    if (torn) return;
-    const msg = `Chrome exited (${sig ? 'signal ' + sig : 'code ' + code})`;
-    fatalMsg = fatalMsg ? `${msg}, after: ${fatalMsg}` : msg;
-    if (cdp) cdp.fail(new Error(fatalMsg));
-  });
-
   const removeProfile = () => {
     try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* tried */ }
   };
+  let child;
+  try { child = spawn(chrome, args, { stdio: 'ignore' }); } catch (e) { removeProfile(); throw e; }
+
+  let cdp = null, torn = false, gone = false;
+  let markGone;
+  const exited = new Promise((r) => { markGone = () => { gone = true; r(); }; });
+  const end = ending({ settle: () => (gone || torn ? null : within(exited, 1000)) });
+  const fatal = end.reason;
+  const die = end.die;
+  child.on('error', (e) => { markGone(); if (!torn) die('Chrome failed to start: ' + e.message); });
+  child.on('exit', (code, sig) => { markGone(); if (!torn) end.exit(`Chrome exited (${sig ? 'signal ' + sig : 'code ' + code})`); });
+
   // The part of the teardown that needs no waiting: later calls fail with
   // the reason, the socket closes, the process tree is killed.
   const stop = () => {
@@ -170,16 +207,6 @@ export async function launch({ chrome, headless = true, width = 1280, height = 9
   const said = [];
   const heard = (s) => { said.push(s); if (said.length > SAID) said.shift(); };
 
-  // A call that failed because the session ended reports why it ended, as
-  // it stands once Chrome's exit is known: the socket closing or the renderer
-  // crashing can come a moment before Node sees the exit, so give that a moment.
-  const why = async (e) => {
-    const ended = e.message === fatalMsg || /^cdp: (connection closed|.* on a socket that is not open)/.test(e.message);
-    if (!ended) throw e;
-    if (!gone && !torn) await within(exited, 1000);
-    throw fatalMsg && fatalMsg !== e.message ? new Error(fatalMsg) : e;
-  };
-
   try {
     const devPort = await waitFor(() => {
       const f = path.join(profile, 'DevToolsActivePort');
@@ -192,13 +219,13 @@ export async function launch({ chrome, headless = true, width = 1280, height = 9
       return list.find((t) => t.type === 'page');
     }, 'a page target', { ms: STARTUP_MS, fatal });
     const raw = await within(connect(target.webSocketDebuggerUrl), STARTUP_MS);
-    if (!raw) throw new Error(fatalMsg || `timed out connecting to Chrome's page after ${STARTUP_MS}ms`);
+    if (!raw) throw new Error(fatal() || `timed out connecting to Chrome's page after ${STARTUP_MS}ms`);
     cdp = {
       ...raw,
-      send: (method, params, opts) => raw.send(method, params, opts).catch(why),
-      evaluate: (expression, opts) => raw.evaluate(expression, opts).catch(why),
+      send: (method, params, opts) => raw.send(method, params, opts).catch(end.why),
+      evaluate: (expression, opts) => raw.evaluate(expression, opts).catch(end.why),
     };
-    if (fatalMsg) raw.fail(new Error(fatalMsg));
+    end.attach(raw);
     raw.on('Inspector.targetCrashed', () => die('the page renderer crashed (Inspector.targetCrashed)'));
     raw.on('Inspector.detached', (p) => die(`DevTools detached from the page: ${p.reason}`));
     raw.on('Runtime.exceptionThrown', (p) => {

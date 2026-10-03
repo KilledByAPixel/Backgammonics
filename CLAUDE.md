@@ -121,8 +121,14 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
 - Chrome is `CHROME` from the environment if that file exists, otherwise the
   usual places for the platform (`findChrome` in `chrome.mjs`).
   `GAMMON_NO_DEFAULT_CHROME=1` skips the usual places (the driver's own test).
-- Exit code: 0 passed, 1 a test failed (or the build did), 3 Chrome was not
-  found and no test was run.
+- Exit code: 0 passed, 1 a test failed (or the build did, or an option is
+  unknown: `--dev` is the only one), 3 Chrome was not found and no test was
+  run, 130 stopped by a signal (the test child is given 5 s to close its
+  Chrome, then its process tree is killed).
+- `test/browser/fixtures/` holds files for the driver's own tests (a test
+  file that fails on purpose); the runner never picks them up by itself.
+- `server.mjs` answers 400 to a path it cannot decode or that holds a NUL,
+  403 outside its root, and 500 rather than throw for anything else.
 - `launch()` starts a headless Chrome with a fresh profile
   (`<tmp>/gammon-chrome-*`) and returns `{ cdp, said, close, alive, kill }`.
   `close()` kills the process tree and removes the profile, and is safe to
@@ -130,10 +136,19 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
   Chrome exiting or the page's renderer crashing fails every call in flight
   and every later one at once, with that reason. `said()` is the page's last
   20 console errors and exceptions.
+- The reason is kept by `ending()` in `chrome.mjs`: `cdp.mjs` fails calls
+  with the first reason it is given, but killing Chrome's tree can crash the
+  renderer or close the socket a moment before the exit is seen. Every
+  reason given is remembered; a failure carrying any of them waits up to 1 s
+  for the exit and then reports "Chrome exited (…), after: <earlier reason>".
+  Tested without Chrome, in a fixed order, through a fake session.
 - `waitFor(fn, what, { ms, context })` polls every 100 ms; at the deadline
-  (20 s by default) it throws `timed out waiting for <what>`, then
-  `context()` (which may be async) on a new line. A try that never settles
-  is cut off at the deadline. Browser tests never sleep for a fixed time.
+  (20 s by default) it throws `timed out waiting for <what>`, with the last
+  error a try threw, then `context()` (which may be async) on a new line.
+  A try that never settles is cut off at the deadline; `context()` gets
+  `CONTEXT_MS` (2 s), else the line says "context: unavailable (…)". `ms`
+  must be finite (a non-finite one is refused: every wait has a deadline).
+  Browser tests never sleep for a fixed time.
 - `page.mjs`: `openBrowser()` launches one Chrome for a test file (`before` /
   `after`); its `open({ query = '?fast', storage, expectErrors, viewport })`
   clears the origin's storage (on `THIRD_PARTY_NOTICES.txt`: the server sends

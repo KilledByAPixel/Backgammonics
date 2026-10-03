@@ -655,3 +655,39 @@ Branch `tests-and-split`. What every later browser test plays with, and the firs
 - The page saves a fresh game as soon as it opens, so "storage empty before the game starts" is checked as: no key but `backgammon.v1`, and that one a game not yet started (empty path), the board at the opening, the header 0 to 0.
 - "Board, bar and borne off add up to 30" holds by construction in the position (`off()` is 15 minus the rest), so the test also checks no side has more than 15 on the board and that the board draws 30 checkers.
 - No fault in the page was found by these tests.
+
+## Browser tests, Task 1, fix round 1
+
+The review's findings on the driver, all fixed. Task 2's files (`page.mjs`, `play.test.mjs`, `src/app.js`) are untouched.
+
+- **The reason when Chrome dies** (could flake). `cdp.mjs` keeps the first reason it is given. If the renderer crash came before the exit, later calls still carried the crash message, and `why()` let it through because it matched only the current reason. The reason now lives in `ending()` (`chrome.mjs`, exported). It remembers every reason given. A failure carrying any of them, or the socket closing, counts as the session ending: it waits up to 1 s for the exit, then reports the reason as it stands ("Chrome exited (code 1), after: the page renderer crashed …"). Four tests drive it in a fixed order through a fake session that fails like `cdp.mjs`, with no Chrome:
+  - crash, then exit;
+  - socket closed, then exit;
+  - a crash with no exit, and errors of other kinds passed through untouched;
+  - a reason given before the session is attached.
+- **`waitFor`'s context has a deadline.** `context()` gets `CONTEXT_MS` (2 s). After that, or if it throws, the line reads "context: unavailable (…)".
+- **`waitFor` and non-finite `ms`.** `Infinity` and `NaN` are refused with a `TypeError`. The rule is that every wait has a deadline, and `Infinity` used to make the per-try timer fire at once. A negative `ms` still allows a single try. Timers are capped at 2^31-1 ms.
+- **`waitFor` is pinned** for a try that never settles, a try that throws every time (the message names the last error), a context that throws, a context that hangs, and a non-finite `ms`.
+- **`server.mjs`.** A NUL in the decoded path answers 400; before, `fs.readFile` threw out of the handler and ended the process. The whole handler sits in a try, so anything else answers 500 rather than throw. Also tested: a broken escape answers 400, and the server keeps serving afterwards.
+- **`launch`.** If `spawn` throws synchronously (a NUL in the path, for instance), the profile is removed before the error goes on.
+- **`run.mjs`.**
+  - An unknown option exits 1 with "Unknown option … The options are: --dev; …", before Chrome is looked for.
+  - A signal stops the test child too. On POSIX the signal is passed on; on Windows, Ctrl+C and Ctrl+Break already reach the child through the console. The child gets 5 s to close its Chrome, then its tree is killed, and the runner exits 130.
+  - Cleanup runs once.
+  - A failing test file gives exit 1, now pinned with `test/browser/fixtures/fails.fixture.mjs` (outside the runner's default list).
+- The runner tests start the runner without `NODE_TEST_CONTEXT`, so its `node --test` acts as a top-level run.
+
+**Tests.** `driver.test.mjs` has 18 tests, all passing. Each fix was undone on its own, and the test for it failed:
+- `why` matching only the current reason;
+- no deadline on `context`;
+- non-finite `ms` accepted (the file hangs and is cancelled);
+- no NUL check (500 instead of 400);
+- no cleanup when `spawn` throws (a profile is left);
+- unknown options ignored;
+- the runner always exiting 0.
+
+`npm run test:browser` (driver and play): 26 of 26, exit 0, 38 s. `npm test`: 329 of 329.
+
+**To know:**
+- The signal handling in `run.mjs` is not covered by a test. On Windows a signal cannot be sent to a node process so that its handlers run (`process.kill` terminates it).
+- The server's outer try is shown to work (the no-NUL-check mutation answered 500 instead of crashing), but no request reaches it while the NUL check is in place.
