@@ -4,18 +4,18 @@ import { APP_NAME } from './name.js';
 import { Position, legalPlays, applySteps, formatPlay, parsePlay } from './board.js';
 import { Game } from './game.js';
 import { Turn } from './turn.js';
-import { loadScore, saveScore, resetScore, SETTINGS_VERSION } from './session.js';
-import { tookBefore, offerText, isTried, keepLine, scoreGame } from './cube-flow.js';
+import { loadScore, resetScore, SETTINGS_VERSION } from './session.js';
+import { tookBefore, offerText, keepLine } from './cube-flow.js';
 import { Engine, EnginePool } from './engine-client.js';
-import { LEVELS, nextLevel } from './levels.js';
-import { GRADES, gradesNode, gradeOf, luckLabel, keyMoments, totals } from './coach.js';
+import { LEVELS } from './levels.js';
+import { GRADES, gradesNode, gradeOf, luckLabel } from './coach.js';
 import { CoachQueue } from './coach-queue.js';
 import { shots, makeable } from './concepts.js';
-import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, lossText, verdict, describeCube, luckText, hideAnswer } from './wording.js';
+import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, verdict, luckText } from './wording.js';
 import { rng, rollDice, openingRoll } from './dice.js';
 import { BoardView, slotOf, pointOf } from './view.js';
 import { initAnnouncer, announce as say, hush, setSpeech, repeatLast, speechAvailable } from './announce.js';
-import { pickupPhrase, linkPoints, pointReadout, playPhrase, cubePhrase, cubeLabel, resultPhrase, positionPhrase, rollPhrase, stepWords, boardLabel, forEar } from './access.js';
+import { pickupPhrase, pointReadout, playPhrase, cubePhrase, cubeLabel, resultPhrase, positionPhrase, rollPhrase, stepWords, boardLabel, forEar } from './access.js';
 import { renderGraph } from './graph.js';
 import { checkerSound, playSound, setSoundEnabled, SOUNDS, ZZFXSound } from './sound.js';
 import { makeTimers } from './page/timers.js';
@@ -24,6 +24,7 @@ import { makeAITurn } from './page/ai-turn.js';
 import { makeDiceRoll } from './page/dice-roll.js';
 import { makeCoachActions } from './page/coach-actions.js';
 import { makeCoachCard } from './page/coach-card.js';
+import { makeReview } from './page/review.js';
 
 const $ = s => document.querySelector(s);
 // Everything announced is said for the ear: plays and rolls in words, not notation (access.js forEar).
@@ -106,15 +107,18 @@ let prompted = null;         // the node whose "what to do now" was said
 //   in the dice in the air section below), page.ai (src/page/ai-turn.js, in
 //   the AI opponent section below), page.coachActions (src/page/coach-actions.js)
 //   and page.coachCard (src/page/coach-card.js), at the end of the coach
-//   section below, and page.persist (src/page/persist.js, in the persistence
-//   section below). Later steps of the split add theirs.
+//   section below, page.review (src/page/review.js, in the game over section
+//   below; it has no state of its own: the score and overShown stay here),
+//   and page.persist (src/page/persist.js, in the persistence section below).
+//   Later steps of the split add theirs.
 //   A getter over a module's state (page.aiNode, page.rolling, page.peek and
 //   the coach's other views, the timers' isBusy, any page.<module>.<getter>)
 //   throws if read before that module is made: nothing that runs at load reads
 //   one before its section.
 //   Each factory is given only the hooks it needs; a module that reads or
 //   writes the variables is given accessors for them in its hooks, an object
-//   of its own named `vars` (persist, ai, diceRoll, coachActions, coachCard);
+//   of its own named `vars` (persist, ai, diceRoll, coachActions, coachCard,
+//   review);
 //   its own state it keeps and shows through getters (page.ai.node,
 //   page.diceRoll.rolling, page.coachActions.peek). The card writes one of
 //   the actions' (armed, on a first tap of Try) through their setter.
@@ -711,7 +715,7 @@ page.coachActions = makeCoachActions({
   },
   coach, whoIn, diceText, coachLevel, canRoll, cubeHint,
   feedbackNode: () => feedbackNode(), sideCtx: side => sideCtx(side), cubeSpeech: node => cubeSpeech(node),
-  cancelAI, afterChange, goTo, gameOver, render, renderBoard, renderStatus, announce, flash, playSound,
+  cancelAI, afterChange, goTo, gameOver: () => gameOver(), render, renderBoard, renderStatus, announce, flash, playSound,
 });
 const {
   clearCoachViews, hintsFor, hintsWanted, toggleHint, threatPlay, toggleThreat, threatHtml,
@@ -745,54 +749,23 @@ const {
 } = page.coachCard;
 
 // ------------------------------------------------------------------ game over
-
-function gameOver() {
-  const node = game.current, r = game.result(node);
-  if (!r || overShown === node) return;
-  overShown = node;
-  // A game counts once, however it is taken back and finished again.
-  const added = scoreGame(game, node, score, settings.human);
-  if (added) { score = added; kept(saveScore(storage, score)); }
-  // A line only being tried is not the game's result: no score, no ladder, no fanfare.
-  if (isTried(node)) announce(`The line you tried ends here. ${resultText(r)} It doesn't count.`);
-  else {
-    announce(`Game over. ${resultText(r)} ${ladderSentence()}`.trim());
-    playSound(settings.human && r.winner !== settings.human ? 'lose' : 'win');
-  }
-  save(); render();
-  $('#scorePanel').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // stacked below the board on phones
-}
-
-const resultText = r => resultPhrase(r, name);
-
-// The finished game's result for the player: 1 won, -1 lost, null when
-// there's no finished game against the AI (still playing, study mode).
-function gameOutcome() {
-  if (!settings.human) return null;
-  const end = game.line().at(-1), r = game.result(end);
-  return !r || isTried(end) ? null : r.winner === settings.human ? 1 : -1;   // a tried line is not the game's result
-}
-
-// The level the next game starts at: one step along the ladder from a finished game.
-function ladderLevel() {
-  const o = settings.ladder ? gameOutcome() : null;
-  return o === null ? settings.level : nextLevel(settings.level, o).level;
-}
-
-// What the ladder does after this game, as a sentence ('' with it off or no finished game).
-function ladderSentence() {
-  const o = settings.ladder ? gameOutcome() : null;
-  if (o === null) return '';
-  const { level: n, step } = nextLevel(settings.level, o);
-  const name = `level ${n + 1} · ${LEVELS[n].name}`;
-  return {
-    up: `Next game: ${name}, one step up.`,
-    down: `Next game: ${name}, one step down.`,
-    same: `Next game: ${name} again.`,
-    top: `You beat ${LEVELS[n].name}, the strongest level!`,
-    bottom: `Next game: ${name} again.`,
-  }[step];
-}
+// Game over, the result and the ladder, and the score panel with the totals
+// and the key moments (src/page/review.js). Its hooks are made above, or
+// hoisted; save and kept are page.persist's, made further down: reached when
+// called.
+page.review = makeReview({
+  vars: {
+    get game() { return game; },
+    get settings() { return settings; },
+    get coachOff() { return coachOff; },
+    get storage() { return storage; },
+    get score() { return score; }, set score(s) { score = s; },
+    get overShown() { return overShown; }, set overShown(n) { overShown = n; },
+  },
+  $, coach, SIDE_NAME, name, diceText, plural, turnOf, coachLevel, reasonsFor, answerTexts, sideCtx, CUBE_DID,
+  setHTML, announce, flash, playSound, save: () => save(), kept: written => kept(written), render, goTo, openNewGame,
+});
+const { gameOver, resultText, ladderLevel, renderScorePanel } = page.review;
 
 // ------------------------------------------------------------------ navigation
 
@@ -1053,70 +1026,6 @@ function turnOf(node) {
   let turns = node.kind === 'double' || node.kind === 'take' || node.kind === 'pass' ? 1 : 0;
   for (let n = node; n.parent; n = n.parent) if (n.kind === 'roll') turns++;
   return turns;
-}
-
-// After a game: what each side's decisions cost and what the dice gave it, in
-// points (coach.js totals: at the cube's value when each happened), so the
-// result reads as skill plus luck, and the few plays most worth another look
-// (coach.js keyMoments) as links, cube decisions among them. A key moment says how big it was and why,
-// without naming the coach's play: that is on the play's own card.
-function afterGameHtml() {
-  if (coachOff) return '';
-  const line = game.line(), level = coachLevel(), waiting = coach.queue().length;
-  const signed = x => `${x < 0 ? '−' : '+'}${Math.abs(x).toFixed(2)}`;
-  const total = c => {
-    const t = totals(line, c), mine = !!settings.human && c === settings.human;
-    const whose = !settings.human ? `${SIDE_NAME[c]}'s` : mine ? 'Your' : 'The AI\'s';
-    return `<li>${whose} mistakes cost ${t.errors.toFixed(2)}; the dice gave ${!settings.human ? SIDE_NAME[c] : mine ? 'you' : 'it'} ${signed(t.luck)}.</li>`;
-  };
-  const sides = settings.human ? [settings.human, 3 - settings.human] : [1, 2];
-  const item = n => {
-    const play = n.kind === 'play', g = gradeOf(n), shown = levelGrade(g, level);
-    const why = play ? hideAnswer(reasonsFor(n, { race: false }), answerTexts(n))[0] : describeCube(g.facts, { ...sideCtx(n.side), level })[0];
-    const what = play ? `${diceText(n.dice)}: ${formatPlay(n.steps)}` : CUBE_DID[n.kind];
-    return `<li><button class="chip" data-id="${n.id}" title="Jump to this ${play ? 'play' : 'decision'}">Turn ${turnOf(n)} · ${settings.human ? '' : `${SIDE_NAME[n.side]} `}${what}</button> ` +
-      `${level === 'beginner' ? shown.label : `${shown.label} ${lossText(g, level)}`}.${why ? ` <span class="muted">${linkPoints(why, n.side)}</span>` : ''}</li>`;
-  };
-  const picks = keyMoments(line, settings.human);
-  const moments = picks.length ? `<ul>${picks.map(item).join('')}</ul>` : !waiting ? '<p>No big mistakes this game. Nicely played.</p>' : '';
-  return `<ul class="totals">${sides.map(total).join('')}</ul>` +
-    '<p class="muted">In points: what each side\'s decisions gave away against the coach\'s best, and what the dice added.</p>' +
-    `<div class="key-moments"><h3>Key moments</h3>${moments}` +
-    (waiting ? `<p class="muted">The coach is still reading ${plural(waiting, 'position')}…</p>` : '') + '</div>';
-}
-
-// Below the result: where the ladder goes next, or with the ladder off, a
-// better-matched opponent to try.
-function nextGameNote() {
-  const o = gameOutcome();
-  if (o === null) return '';
-  if (settings.ladder) return `<p class="advice">${ladderSentence()}</p>`;
-  const { level: n, step } = nextLevel(settings.level, o);
-  if (step === 'up') return `<p class="advice">Well played! Try level ${n + 1} · ${LEVELS[n].name} next (Settings → AI strength).</p>`;
-  if (step === 'down') return `<p class="advice">A tough one. Level ${n + 1} · ${LEVELS[n].name} may be more fun for learning (Settings → AI strength).</p>`;
-  return '';
-}
-
-// Shown whenever the line on the board ends in a finished game, not only at
-// its last position: a jump to a key moment keeps the list in reach.
-function renderScorePanel() {
-  const el = $('#scorePanel');
-  const r = game.result(game.line().at(-1));
-  // Hidden, it keeps nothing of the game before (its "still reading" line, its key moments).
-  if (!r) { el.hidden = true; setHTML(el, ''); return; }
-  el.hidden = false;
-  setHTML(el, `<h2>${isTried(game.line().at(-1)) ? 'The line you tried' : 'Game over'}</h2><p class="big">${resultText(r)}${settings.human && r.winner === settings.human ? ' 🎉' : ''}</p>` +
-    (settings.human ? `<p class="muted">The score so far: You ${score.you} · AI ${score.ai}${isTried(game.line().at(-1)) ? '. A line you tried doesn\'t count' : ''}</p>` : '') +
-    nextGameNote() + afterGameHtml() +
-    '<div class="fb-actions"><button data-act="review">Review the game</button><button data-act="new" class="primary">New game</button></div>');
-  el.onclick = e => {
-    const act = e.target.dataset && e.target.dataset.act;
-    const moment = !act && e.target.closest && e.target.closest('[data-id]');
-    const node = moment && game.line().find(n => n.id === +moment.dataset.id);
-    if (node) { goTo(node); return; }
-    if (act === 'review') { goTo(game.root); flash('Review: step through the game with ◀ ▶, or click the graph. Dots mark mistakes.'); }
-    if (act === 'new') openNewGame();
-  };
 }
 
 function renderNav() {

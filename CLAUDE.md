@@ -9,7 +9,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 ## Commands
 
     node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
-    npm test                           = node --test test/*.test.js  (381 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
+    npm test                           = node --test test/*.test.js  (388 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
     npm run test:browser               the browser tests in a headless Chrome, against a fresh build (53 tests, 3 to 4.5 minutes; see Browser tests)
@@ -57,12 +57,13 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `sound.js`, `zzfx.js` | sound effects, synthesised |
 | `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); the data download has a deadline (`DOWNLOAD_MS`, 30 s), a worker that broke is replaced by the next `search()`; `?noweights` simulates missing data |
 | `engine-worker.js` | the worker: one job at a time, progress streamed, pip-count fallback when the data fails |
-| `app.js` | the page controller (about 1,510 lines, being split into `src/page/`) and the `window.gammon` hooks; `page`, the object its modules share |
+| `app.js` | the page controller (about 1,420 lines, being split into `src/page/`) and the `window.gammon` hooks; `page`, the object its modules share |
 | `page/timers.js` | `makeTimers(hooks)`: the tracked timers (`later`, `drop`, `runTimers`) and `settle` / `idleCheck` |
 | `page/ai-turn.js` | `makeAITurn(hooks)`: the AI opponent's turn (`aiMove`), `cancelAI`, and the AI's state behind getters (`page.ai.node`, which `app.js` reads as `page.aiNode`; `thinking`; `anim`, its play as far as shown); every `await` is followed by its token check |
 | `page/dice-roll.js` | `makeDiceRoll(hooks)`: the dice in the air (`rollEffect`, `cancelRoll`, `ROLL`, the reduced-motion check) and `rolling` behind a getter (`page.diceRoll.rolling`, which `app.js` reads as `page.rolling`) |
 | `page/coach-actions.js` | `makeCoachActions(hooks)`: what the coach shows and does on request: the hint (`toggleHint`, `hintsFor`), Their idea (`toggleThreat`, `threatPlay`, `threatHtml`), the Try preview (`peekAt`, `disarm`), `tryInstead`, `backToMine`, `retry`, `reveal`, `clearCoachViews`; their state behind getters (`hintOn`, `threat`, `peek`, `armed`, `ending`, which `app.js` reads as `page.hintOn` and so on; `armed` also has a setter, for the card's first tap) |
 | `page/coach-card.js` | `makeCoachCard(hooks)`: the coach's card (`renderCoach`: win bar, stake line, luck, the last two plays and the cube's part in their turns with their buttons, hint and Their idea boxes, the coach-off note; its height, which only grows), which plays and cube decisions it is about (`cardEntries`, `feedbackNode`, `cubeFeedbackNode`, `recentPlays`), and the coach's words (`reasonsFor`, `gradeSpeech`, `cubeSpeech`, `sideCtx`, `CUBE_DID`) |
+| `page/review.js` | `makeReview(hooks)`: after a game: `gameOver` (said once, the score counted once through `cube-flow.js` `scoreGame`, never on a tried line), `resultText`, the ladder (`gameOutcome`, `ladderLevel`, `ladderSentence`, `nextGameNote`), and the score panel (`renderScorePanel`; `afterGameHtml`: the totals line and the key moments); no state of its own (the score and `overShown` stay in `app.js`) |
 | `page/persist.js` | `makePersist(hooks)`: the page's `storage`, `save` / `load` (key `STORE`, `pathOf`, `readSettings`), the "not being saved" line (`kept`, `notSaved`), `exportGame` / `importGame` |
 
 `src/engine/` (ported from gnubg; every ported block names its source function):
