@@ -57,7 +57,7 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `sound.js`, `zzfx.js` | sound effects, synthesised |
 | `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); the data download has a deadline (`DOWNLOAD_MS`, 30 s), a worker that broke is replaced by the next `search()`; `?noweights` simulates missing data |
 | `engine-worker.js` | the worker: one job at a time, progress streamed, pip-count fallback when the data fails |
-| `app.js` | the page controller (about 1,320 lines, being split into `src/page/`) and the `window.gammon` hooks; `page`, the object its modules share |
+| `app.js` | the page controller (about 1,270 lines, split into `src/page/`) and the `window.gammon` hooks; `page`, the object its modules share |
 | `page/timers.js` | `makeTimers(hooks)`: the tracked timers (`later`, `drop`, `runTimers`) and `settle` / `idleCheck` |
 | `page/ai-turn.js` | `makeAITurn(hooks)`: the AI opponent's turn (`aiMove`), `cancelAI`, and the AI's state behind getters (`page.ai.node`, which `app.js` reads as `page.aiNode`; `thinking`; `anim`, its play as far as shown); every `await` is followed by its token check |
 | `page/dice-roll.js` | `makeDiceRoll(hooks)`: the dice in the air (`rollEffect`, `cancelRoll`, `ROLL`, the reduced-motion check) and `rolling` behind a getter (`page.diceRoll.rolling`, which `app.js` reads as `page.rolling`) |
@@ -65,6 +65,7 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `page/coach-card.js` | `makeCoachCard(hooks)`: the coach's card (`renderCoach`: win bar, stake line, luck, the last two plays and the cube's part in their turns with their buttons, hint and Their idea boxes, the coach-off note; its height, which only grows), which plays and cube decisions it is about (`cardEntries`, `feedbackNode`, `cubeFeedbackNode`, `recentPlays`), and the coach's words (`reasonsFor`, `gradeSpeech`, `cubeSpeech`, `sideCtx`, `CUBE_DID`) |
 | `page/review.js` | `makeReview(hooks)`: after a game: `gameOver` (said once, the score counted once through `cube-flow.js` `scoreGame`, never on a tried line), `resultText`, the ladder (`gameOutcome`, `ladderLevel`, `ladderSentence`, `nextGameNote`), and the score panel (`renderScorePanel`; `afterGameHtml`: the totals line and the key moments); no state of its own (the score and `overShown` stay in `app.js`) |
 | `page/cube-ui.js` | `makeCubeUI(hooks)`: the doubling cube on the page: the player's `double` and `answer`, the double and the answer on the record by either side (`offer`, `answered`), the take-or-pass dialog (`syncDoubleDlg`; T and P; Escape refused, and a dialog the browser closes all the same opened again by its `close` listener), the Double button (`syncDoubleBtn`, from `renderNav`) and the cube's listeners (`setupCubeControls(keep)`, from `setupControls`), `cubeHint`, `tryCube`; the cube's rules stay in `cube-flow.js` |
+| `page/keys.js` | `makeKeys(hooks)`: the page's keys (`setupKeys`, from `setupControls`: the document's keydown listener, a held key acting once) and `TOGGLES`, the show toggles with their letters (`app.js` imports it for their markup), the board's cursor readout (`onCursor`) and name (`labelBoard`), the prompt for what to do now (`sayPrompt`) and the roll said (`sayRoll`); the board's own keys are `view.js`'s, T and P on the take-or-pass dialog `page/cube-ui.js`'s |
 | `page/persist.js` | `makePersist(hooks)`: the page's `storage`, `save` / `load` (key `STORE`, `pathOf`, `readSettings`), the "not being saved" line (`kept`, `notSaved`), `exportGame` / `importGame` |
 
 `src/engine/` (ported from gnubg; every ported block names its source function):
@@ -227,7 +228,7 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   own roll node). "Nothing arrives late" is 3.5 s of real time (the AI's
   whole turn by `PACE` and `ROLL`, rounded up) as a `waitFor` condition,
   then the same record, state, checkers drawn and count of sounds. Held
-  Backspace and held `u` act once (the `e.repeat` guard in `app.js`).
+  Backspace and held `u` act once (the `e.repeat` guard in `src/page/keys.js`).
   The moments are waited for in the page: 10 makes its new game inside the
   page task that sees the dice in the air or the AI at work (armed before
   the click); 11 reads the faces in the page, between tasks and on every

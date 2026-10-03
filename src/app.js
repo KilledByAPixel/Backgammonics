@@ -14,8 +14,8 @@ import { shots, makeable } from './concepts.js';
 import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, verdict, luckText } from './wording.js';
 import { rng, rollDice, openingRoll } from './dice.js';
 import { BoardView, slotOf, pointOf } from './view.js';
-import { initAnnouncer, announce as say, hush, setSpeech, repeatLast, speechAvailable } from './announce.js';
-import { pickupPhrase, pointReadout, playPhrase, cubeLabel, resultPhrase, positionPhrase, rollPhrase, stepWords, boardLabel, forEar } from './access.js';
+import { initAnnouncer, announce as say, hush, setSpeech, speechAvailable } from './announce.js';
+import { pickupPhrase, playPhrase, cubeLabel, resultPhrase, positionPhrase, stepWords, forEar } from './access.js';
 import { renderGraph } from './graph.js';
 import { checkerSound, playSound, setSoundEnabled, SOUNDS, ZZFXSound } from './sound.js';
 import { makeTimers } from './page/timers.js';
@@ -26,23 +26,13 @@ import { makeCoachActions } from './page/coach-actions.js';
 import { makeCoachCard } from './page/coach-card.js';
 import { makeReview } from './page/review.js';
 import { makeCubeUI } from './page/cube-ui.js';
+import { makeKeys, TOGGLES } from './page/keys.js';
 
 const $ = s => document.querySelector(s);
 // Everything announced is said for the ear: plays and rolls in words, not notation (access.js forEar).
 const announce = (text, opts) => say(forEar(text), opts);
 
 document.title = `${APP_NAME} · Learn backgammon`;
-
-const TOGGLES = [
-  ['pips', 'Pip counts', 'How far each side still has to travel, beside the tray.', 'P'],
-  ['shots', 'Shots', 'A badge on every checker that stands alone and can be hit, with how many of the 36 rolls hit it.', 'X'],
-  ['make', 'Points to make', 'While you choose your play: the points this roll lets you make.', 'M'],
-  ['targets', 'Destinations', 'Rings where the checker you picked up can land.', 'V'],
-  ['last', 'Last play', 'Arrows along the play just made.', 'L'],
-  ['hints', 'Best play', 'Always show the coach\'s best play for your roll. Press H for a one-off hint instead.', 'B'],
-  ['grades', 'Grades', 'After every play the coach says how good it was and what it would have played.', 'G'],
-  ['numbers', 'Point numbers', 'The points numbered from the side to move, as plays are written.', 'N'],
-];
 
 // Coach depth: plies read for every position of the game (engine options).
 const COACH_DEPTHS = {
@@ -111,9 +101,10 @@ let prompted = null;         // the node whose "what to do now" was said
 //   section below, page.review (src/page/review.js, in the game over section
 //   below; it has no state of its own: the score and overShown stay here),
 //   page.cubeUI (src/page/cube-ui.js, in the cube section below; its one
-//   piece of state, dlgFrom, nothing else reads), and page.persist
-//   (src/page/persist.js, in the persistence section below).
-//   Later steps of the split add theirs.
+//   piece of state, dlgFrom, nothing else reads), page.persist
+//   (src/page/persist.js, in the persistence section below), and page.keys
+//   (src/page/keys.js, in the keys section below; no state of its own: prompted
+//   and picked stay here, and TOGGLES, the toggle-key table, is imported).
 //   A getter over a module's state (page.aiNode, page.rolling, page.peek and
 //   the coach's other views, the timers' isBusy, any page.<module>.<getter>)
 //   throws if read before that module is made: nothing that runs at load reads
@@ -121,7 +112,7 @@ let prompted = null;         // the node whose "what to do now" was said
 //   Each factory is given only the hooks it needs; a module that reads or
 //   writes the variables is given accessors for them in its hooks, an object
 //   of its own named `vars` (persist, ai, diceRoll, coachActions, coachCard,
-//   review, cubeUI);
+//   review, cubeUI, keys);
 //   its own state it keeps and shows through getters (page.ai.node,
 //   page.diceRoll.rolling, page.coachActions.peek). The card writes one of
 //   the actions' (armed, on a first tap of Try) through their setter.
@@ -177,7 +168,7 @@ Engine.onError = (name, msg) => {
 };
 // Every worker reports the same failed download: say it once.
 Engine.onWarning = () => coachFailed();
-const view = new BoardView($('#board'), { onPoint, onCursor, onDice });
+const view = new BoardView($('#board'), { onPoint, onCursor: slot => onCursor(slot), onDice });
 
 // ------------------------------------------------------------------ helpers
 
@@ -193,8 +184,6 @@ const whoIn = c => !settings.human ? SIDE_NAME[c] : c === settings.human ? 'you'
 const capital = s => s[0].toUpperCase() + s.slice(1);
 // The two sides as speech names them, from the one place that knows: "You", "The AI", "Light".
 const name = c => capital(whoIn(c));
-// A side's possessive, for the cursor's readouts: "your", "their", "Light's".
-const owns = c => !settings.human ? `${SIDE_NAME[c]}'s` : c === settings.human ? 'your' : 'their';
 const plural = (n, w) => `${n} ${n === 1 ? w : w + 's'}`;
 const diceText = d => `${d[0]}-${d[1]}`;
 
@@ -291,16 +280,6 @@ function endTurnSoon(node) {
 // The turn is no longer complete (a checker put back): the play is not made.
 function holdTurn() { drop(flowTimer); flowTimer = null; }
 
-// What to do now, said once when it is the player's turn: a roll to make.
-function sayPrompt(node) {
-  if (prompted === node || flowTimer || page.aiNode || game.isOver(node) || !humanActs(node.pos.turn)) return;
-  let text = '';
-  if (canRoll(node)) text = `${name(node.pos.turn)}${node.phase === 'opening' ? ': roll the opening dice' : ' to roll'}. Press Space to roll${canDouble(node) ? ', or D to double' : ''}.`;
-  if (!text) return;
-  prompted = node;
-  announce(text);
-}
-
 function canRoll(node = game.current) {
   if (page.aiNode || page.rolling) return false;   // dice in the air: the roll is already made
   return node.phase === 'opening' || (node.phase === 'roll' && humanActs(node.pos.turn));
@@ -317,10 +296,6 @@ function replayDice(node) {
   return c ? c.dice : null;
 }
 const freshDice = node => replayDice(node) || (node.phase === 'opening' ? openingRoll(diceRand) : rollDice(diceRand));
-
-function sayRoll(node) {
-  announce(rollPhrase(name(node.side), node.dice, node.parent.phase === 'opening'));
-}
 
 // ------------------------------------------------------------------ the dice in the air
 // The roll effect, the dice in the air (page.rolling) and cancelRoll()
@@ -437,13 +412,6 @@ function onPoint(slot) {
   render();
 }
 
-// The keyboard cursor moved: say what's there.
-function onCursor(slot) {
-  const { pos } = shown();
-  const mine = !page.aiNode && turn && turnNode === game.current ? turn : null;
-  announce(pointReadout(pos, settings.human || pos.turn, slot, mine, { whose: owns }), { cursor: true });
-}
-
 // Keyboard users keep their place: the board takes focus back when a button they pressed is done with.
 const focusBoard = () => { if (lastPointer === '') view.focusBoard(); };
 
@@ -516,7 +484,7 @@ page.ai = makeAITurn({
     set live(on) { live = on; },
   },
   opponent, coach, PACE, later, drop, idleCheck, cancelRoll, rollEffect,
-  isAITurn, level, actor, aiSide, who, diceText, freshDice, sayRoll, syncTurn, save: () => save(), coachFailed,
+  isAITurn, level, actor, aiSide, who, diceText, freshDice, sayRoll: node => sayRoll(node), syncTurn, save: () => save(), coachFailed,
   answered: (take, mine) => answered(take, mine), offer: mine => offer(mine), commitPlay, render, renderBoard, renderPlayers, flash,
 });
 const { cancelAI, aiMove } = page.ai;
@@ -845,16 +813,6 @@ function boardMarks(node, pos) {
   return [...marks].map(([slot, m]) => ({ slot, ...m }));
 }
 
-// The board's name says whose turn it is and the dice.
-function labelBoard() {
-  const node = game.current, c = node.pos.turn, d = shownDice();
-  view.setLabel(boardLabel({
-    intro: `${APP_NAME} board.`,
-    over: game.isOver(node), phase: node.phase, name: name(node.phase === 'answer' ? 3 - c : c), other: name(c),
-    dice: node.dice, left: d ? d.used.filter(u => !u).length : 0,
-  }));
-}
-
 function renderBoard() {
   const sh = settings.show;
   labelBoard();
@@ -1041,6 +999,29 @@ page.persist = makePersist({
 });
 const { storage, save, kept, load, exportGame, importGame } = page.persist;
 
+// ------------------------------------------------------------------ keys
+// The page's keys (setupKeys, from setupControls) and the toggle-key table
+// (TOGGLES, imported above), the board's cursor readout (onCursor) and its
+// name (labelBoard), the prompt for what to do now (sayPrompt) and the roll
+// said (sayRoll) (src/page/keys.js). Made after persistence, whose save it
+// takes; the board's view and the AI's turn, made before it, reach onCursor
+// and sayRoll when they call them.
+page.keys = makeKeys({
+  vars: {
+    get game() { return game; },
+    get settings() { return settings; },
+    get turn() { return turn; },
+    get turnNode() { return turnNode; },
+    get aiNode() { return page.aiNode; },
+    get flowTimer() { return flowTimer; },
+    get prompted() { return prompted; }, set prompted(n) { prompted = n; },
+    set picked(p) { picked = p; },
+  },
+  $, view, SIDE_NAME, name, humanActs, canRoll, canDouble, shown, shownDice, announce,
+  nav, roll, focusBoard, undoStep, double, takeBack, toggleHint, toggleThreat, clearCoachViews, render, syncOptions, save,
+});
+const { sayPrompt, sayRoll, onCursor, labelBoard, setupKeys } = page.keys;
+
 // ------------------------------------------------------------------ dialogs & controls
 
 function openNewGame() {
@@ -1173,42 +1154,7 @@ function setupControls() {
   };
   document.querySelectorAll('[data-nav]').forEach(btn => { btn.onclick = () => nav(btn.dataset.nav); });
 
-  const toggleKey = Object.fromEntries(TOGGLES.map(([key, , , k]) => [k.toLowerCase(), key]));
-  document.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    let onButton = false;
-    if (e.target instanceof Element) {
-      // Leave typing alone, but a focused toggle or select must not swallow the game shortcuts.
-      if (e.target.closest('textarea, dialog, input:not([type=checkbox]):not([type=radio])')) return;
-      if (e.target.closest('select')) return;   // its own keys, and typeahead
-      onButton = !!e.target.closest('button, summary, a, input');
-    }
-    const k = e.key.toLowerCase();
-    // A held key does not act again, the navigation keys included.
-    if (e.repeat) { if (e.key === ' ' || e.key === 'Enter') e.preventDefault(); return; }
-    if (e.key === 'ArrowLeft') nav('prev');
-    else if (e.key === 'ArrowRight') nav('next');
-    else if (e.key === 'Home') nav('first');
-    else if (e.key === 'End') nav('last');
-    else if (e.key === 'PageUp') nav('prev');
-    else if (e.key === 'PageDown') nav('next');
-    // Space on a focused button presses that button, not Roll as well.
-    else if (e.key === ' ' && !onButton) { if (roll()) focusBoard(); }
-    else if (e.key === 'Backspace') undoStep();
-    else if (k === 's') { if (!$('#optSpeak').disabled) $('#optSpeak').click(); }
-    else if (k === 'r') repeatLast();
-    else if (k === 'd') { if (double()) focusBoard(); }
-    else if (k === 'u') takeBack();   // deliberate, also while the AI is thinking: it cancels the AI and says where it went back to
-    else if (k === 'h') toggleHint();
-    else if (k === 'o') toggleThreat();
-    else if (e.key === 'Escape') { if (turn && turn.selected !== null) announce('Selection cleared.'); if (turn) turn.selected = null; picked = [0, 0]; clearCoachViews(); render(); }
-    else if (toggleKey[k]) {
-      const key = toggleKey[k];
-      settings.show[key] = !settings.show[key];
-      syncOptions(); save(); render();
-    } else return;
-    e.preventDefault();
-  });
+  setupKeys();
 }
 
 // ------------------------------------------------------------------ boot

@@ -1058,3 +1058,15 @@ From the review. `src/` is untouched.
 **Runs.** `npm run test:browser -- test/browser/cube.test.mjs test/browser/keys.test.mjs` 6 of 6 (40 s), the same with `--dev` 6 of 6; the whole browser suite 55 of 55 (160 s), first run; `npm test` 391 of 391 (127 s). No node test: nothing that moved is pure (the cube's logic is `cube-flow.js`'s).
 
 **`src/app.js`:** 1,417 lines before, 1,319 after. `src/page/cube-ui.js`: 179 lines.
+
+## Task 16: the keyboard into src/page/keys.js (2026-10-03)
+
+**The plain move.** `src/page/keys.js` exports `makeKeys(hooks)` and `TOGGLES`. What moved, unchanged: the toggle-key table `TOGGLES` (from the top of `app.js`; at the module's top level, `export const`, and imported by `app.js`, whose `setupControls` builds the toggles' markup from it); `owns` (the cursor readouts' possessive, used only by `onCursor`) from the helpers; `sayPrompt` and `sayRoll` from the game flow section; `onCursor`; `labelBoard` from the rendering section; and from `setupControls` the `toggleKey` table and the document's keydown listener, wrapped in `setupKeys()` and called where those lines were (last in `setupControls`, so the listener is added at the same moment, after the same ones). There is no `onActivate` in `app.js`: the board is given `onPoint`, `onCursor` and `onDice`, and Enter on the cursor is a click (view.js's default), so `onPoint` stays with the game flow. The capture-phase keydown listener that clears `lastPointer` stays with the pointer listeners it pairs with in `setupControls`.
+
+**Seam.** `page.keys` is made in a new section after persistence (whose `save` it takes). The board's view (`onCursor: slot => onCursor(slot)`) and the AI's turn (`sayRoll: node => sayRoll(node)`), made before it, reach it through arrows. Its `vars`: `game`, `settings`, `turn`, `turnNode`, `aiNode` (page.ai's) and `flowTimer` read; `prompted` read and written; `picked` written. No state of its own. Imports `app.js` no longer uses were removed: `repeatLast`, `pointReadout`, `rollPhrase`, `boardLabel`.
+
+**Mechanical check.** `local/t16-verify.mjs`: the seven blocks cut from HEAD's `app.js` against the module, both trimmed, blank lines dropped, `export ` taken off `TOGGLES`, `vars.` taken off the body (`vars.aiNode` read as `page.aiNode`), after taking out the wrapper's 3 added lines and its closing brace: 75 lines against 75, 0 differ; `TOGGLES` at the same indent, every other line two spaces in. The substitution (`local/t13-subst.mjs`, code only) changed 8 lines, every one printed and read.
+
+**Runs.** `npm run test:browser -- test/browser/keys.test.mjs test/browser/mind.test.mjs` 8 of 8, the same with `--dev` 8 of 8; the whole browser suite 55 of 55 (170 s), first run; `npm test` 391 of 391 (137 s).
+
+**`src/app.js`:** 1,319 lines before, 1,265 after. `src/page/keys.js`: 128 lines.
