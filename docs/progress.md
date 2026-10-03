@@ -989,3 +989,17 @@ The move is about 450 lines, so it is made in two steps, as the plan allows: the
 **Runs.** `npm run test:browser -- test/browser/coach.test.mjs` 3 of 3; the same with `--dev` 3 of 3; the whole browser suite 55 of 55 (150 s); `npm test` 375 of 375 (103 s).
 
 **`src/app.js`:** 1,849 lines before, 1,627 after. `src/page/coach-card.js`: 294 lines.
+
+## Task 13 (2 of 2): the coach on request into src/page/coach-actions.js (2026-10-03)
+
+`src/page/coach-actions.js` exports `makeCoachActions(hooks)`. What moved, unchanged, from the coach section: the state `hintOn`, `threat`, `peek`, `armed`, `ending`; `clearCoachViews`; `hintsFor`, `hintsWanted`, `toggleHint`; `threatPlay`, `toggleThreat`, `orList`, `threatHtml`; `disarm`, `peekAt`; `tryInstead`, `backToMine`, `retry`, `reveal`. `cubeHint`, `tryCube` and `nodeById` (used only by the Try preview's pointer handlers in `setupControls`) stay in `app.js`.
+
+**Seam.** `page.coachActions` is made at the end of the coach section, just before the card (the card calls into it, so it gets its functions as plain values); what the actions need from the card (`feedbackNode`, `sideCtx`, `cubeSpeech`) is passed as small arrow functions, reached when called. One `const { … } = page.coachActions;` keeps every call site in `app.js` as it was. The moved state is read through new page getters with the names `app.js` already used: the bare reads became `page.hintOn`, `page.threat`, `page.peek`, `page.armed` and `page.ending` (in `onPoint`, `movableSlots`, `boardMarks`, `renderBoard`, `renderNav`, `renderStatus`, `setupControls` and `gammon.state()`); nothing in `app.js` writes them any more. The card's `vars` read them through the page and write `armed` (its first tap on Try) through the actions' setter. Its own `vars`: `game`, `settings`, `coachOff`, `turn`, `turnNode`, `aiNode` (read), `live`, `overShown` (written). `playSound` is a hook, not an import: importing `sound.js` makes an `AudioContext` at load, which node has not. Imports `app.js` no longer used were removed: `hintList`, `positionNotes`.
+
+**Mechanical check.** `local/t13-verify.mjs`: 144 lines against 144 lines, 0 differ (the five state lines and the five blocks from the step-1 commit's `app.js`, against the module body unindented with `vars.` taken off and `page.aiNode` read as `aiNode`). The card's comparison still gives 230 against 230, 0 differ.
+
+**Node test.** `test/coachactions.test.js`, 6 tests, real games and grades: `hintsFor` (null with no turn, the AI at work, the coach off, no read, nothing to choose); `toggleHint` (on and off, the cube's hint, roll first, nothing to choose, coach off); Their idea (make a play first, the rolls most and least wanted, still reading, off again); the Try preview (`peekAt`, `disarm` with `ending` set during its redraw, `clearCoachViews`); Try it instead and Back to my move; Try again and Show answer, for a play and a cube decision. Seven mutations of the module were each caught.
+
+**Runs.** `npm run test:browser -- test/browser/coach.test.mjs` 3 of 3; the whole browser suite 55 of 55 (200 s); `npm test` 381 of 381 (147 s); coach, play and cube with `--dev` 15 of 15.
+
+**`src/app.js`:** 1,627 lines before, 1,508 after (1,849 before Task 13). `src/page/coach-actions.js`: 203 lines; `src/page/coach-card.js`: 296.

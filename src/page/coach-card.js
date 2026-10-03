@@ -18,15 +18,17 @@
 // Needs from the page (makeCoachCard's argument):
 //   vars           the page's variables, as accessors (read): game, settings,
 //                  turn, turnNode, aiNode, coachOff, coachNote, lastPointer,
-//                  threat, peek; armed (read and written: a first tap on Try)
+//                  threat, peek; armed (read and written: a first tap on Try);
+//                  the last three are page.coachActions'
 //   $(selector)    the page's elements
 //   coach          the coach's queue: coach.wants(node), whether a position is still to be read
 //   SIDE_NAME, who(side), whoIn(side), diceText(dice)   names and dice in words
 //   isGraded(node), coachLevel(), heldBack(node)   whose grades are shown, at what level, and what is kept back
 //   setHTML(el, html), announce(text)   the page's drawing and speech
 //   hintsWanted(), hintsFor(node), cubeHint(node), threatHtml()   the hint box and Their idea
+//                  (page.coachActions'; cubeHint is app.js's, the cube's)
 //   peekAt(node), tryInstead(node), tryCube(node), backToMine(node), retry(node), reveal(node)
-//                  what the card's buttons do
+//                  what the card's buttons do (page.coachActions'; tryCube app.js's)
 import { formatPlay } from '../board.js';
 import { luckLabel, stakeLine } from '../coach.js';
 import { playFacts, holds } from '../explain.js';
