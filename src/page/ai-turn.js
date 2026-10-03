@@ -21,18 +21,20 @@
 //   cancelRoll(), rollEffect(side, settled)   the dice in the air
 //   isAITurn(node), level(), actor(node), aiSide(), who(side), diceText(dice)
 //   freshDice(node), sayRoll(node), syncTurn(), save(), coachFailed()
-//   answered(take), offer(), commitPlay(steps)   the decision made, on the record
+//   answered(take, mine), offer(mine), commitPlay(steps)   the decision made, on the
+//                  record (the AI's own: it passes no `mine`)
 //   render(), renderBoard(), renderPlayers(), flash(text, kind, quiet)
+//   playSound(name), checkerSound(hit, opponent)   the sound effects (sound.js's, as
+//                  hooks: sound.js makes an AudioContext at load, which node has not)
 import { legalPlays, applySteps } from '../board.js';
 import { aiDoubles, aiTakes, doubledBefore, tookBefore } from '../cube-flow.js';
 import { levelSearch, pickLevelPlay } from '../levels.js';
 import { jobOf } from '../coach-queue.js';
-import { checkerSound, playSound } from '../sound.js';
 
 export function makeAITurn({
   vars, opponent, coach, PACE, later, drop, idleCheck, cancelRoll, rollEffect,
   isAITurn, level, actor, aiSide, who, diceText, freshDice, sayRoll, syncTurn, save, coachFailed,
-  answered, offer, commitPlay, render, renderBoard, renderPlayers, flash,
+  answered, offer, commitPlay, render, renderBoard, renderPlayers, flash, playSound, checkerSound,
 }) {
   let aiNode = null, aiToken = 0;     // the node the AI is acting on, from its roll to its last checker
   let aiTimer = null;          // the pause the AI is in

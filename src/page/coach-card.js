@@ -13,7 +13,8 @@
 // CUBE_BETTER, cubeWords, cubeSpeech); the card's markup (openingTip,
 // stakeHtml, hintHtml, moveEntry, cubeEntry) and renderCoach(); the card's
 // height, which only grows during a game (coachHeight, holdCoachHeight,
-// resetCoachHeight, and the window's resize listener).
+// resetCoachHeight, and the window's resize listener, registered by
+// setupCoachCard(), which setupControls calls).
 //
 // Needs from the page (makeCoachCard's argument):
 //   vars           the page's variables, as accessors (read): game, settings,
@@ -230,10 +231,13 @@ export function makeCoachCard({
     coachHeight = Math.max(coachHeight, card.offsetHeight);
     card.style.minHeight = `${coachHeight}px`;
   }
-  addEventListener('resize', () => { if (coachHeight) { resetCoachHeight(); renderCoach(); } });
   function resetCoachHeight() {
     coachHeight = 0;
     $('.coach').style.minHeight = '';
+  }
+  // A change of window width starts the held height afresh (once one is held).
+  function setupCoachCard() {
+    addEventListener('resize', () => { if (coachHeight) { resetCoachHeight(); renderCoach(); } });
   }
 
   // One play in the coach's card: who played what, its grade, the coach's
@@ -291,6 +295,6 @@ export function makeCoachCard({
 
   return {
     recentPlays, feedbackNode, cardEntries, cubeFeedbackNode, sideCtx, reasonsFor, answerTexts,
-    gradeSpeech, CUBE_DID, cubeSpeech, renderCoach, resetCoachHeight,
+    gradeSpeech, CUBE_DID, cubeSpeech, renderCoach, resetCoachHeight, setupCoachCard,
   };
 }

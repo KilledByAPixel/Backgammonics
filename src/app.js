@@ -99,61 +99,43 @@ let locatePt = null;         // a point the player is hovering in the coach's te
 let prompted = null;         // the node whose "what to do now" was said
 
 // ------------------------------------------------------------------ page
-// The page as its modules (src/page/*.js) see it: one object, shared by all.
-// - Live state, as getters over the variables above (and the engines and the
-//   view below), so this file still reads and writes the variables themselves:
-//   game, settings, turn and turnNode (the play on the board and its roll
-//   node), live, fast, aiNode (page.ai's: this file reads it as page.aiNode),
-//   rolling (page.diceRoll's: this file reads it as page.rolling), coachOff,
-//   hintOn, threat, peek, armed and ending (page.coachActions': what the coach
-//   shows on request, read here as page.hintOn and so on), storage
-//   (page.persist's); opponent, coach, view.
-// - Callbacks a module calls back into the page with: render, afterChange,
-//   announce, flash.
-// - One entry per module moved out of this file, made by its make<Name>(hooks):
-//   page.timers (src/page/timers.js, here), page.diceRoll (src/page/dice-roll.js,
-//   in the dice in the air section below), page.ai (src/page/ai-turn.js, in
-//   the AI opponent section below), page.coachActions (src/page/coach-actions.js)
-//   and page.coachCard (src/page/coach-card.js), at the end of the coach
-//   section below, page.review (src/page/review.js, in the game over section
-//   below; it has no state of its own: the score and overShown stay here),
-//   page.cubeUI (src/page/cube-ui.js, in the cube section below; its one
-//   piece of state, dlgFrom, nothing else reads), page.persist
-//   (src/page/persist.js, in the persistence section below), and page.keys
-//   (src/page/keys.js, in the keys section below; no state of its own: prompted
-//   and picked stay here, and TOGGLES, the toggle-key table, is imported).
-//   A getter over a module's state (page.aiNode, page.rolling, page.peek and
-//   the coach's other views, the timers' isBusy, any page.<module>.<getter>)
-//   throws if read before that module is made: nothing that runs at load reads
-//   one before its section.
-//   Each factory is given only the hooks it needs; a module that reads or
-//   writes the variables is given accessors for them in its hooks, an object
-//   of its own named `vars` (persist, ai, diceRoll, coachActions, coachCard,
-//   review, cubeUI, keys);
-//   its own state it keeps and shows through getters (page.ai.node,
-//   page.diceRoll.rolling, page.coachActions.peek). The card writes one of
-//   the actions' (armed, on a first tap of Try) through their setter.
-// A module reaches another module's functions only through here (page.timers.later), never by importing it.
+// The page's modules (src/page/*.js), one entry each, made by its
+// make<Name>(hooks): page.timers (src/page/timers.js, here), page.diceRoll
+// (src/page/dice-roll.js, in the dice in the air section below), page.ai
+// (src/page/ai-turn.js, in the AI opponent section below), page.coachActions
+// (src/page/coach-actions.js) and page.coachCard (src/page/coach-card.js), at
+// the end of the coach section below, page.review (src/page/review.js, in the
+// game over section below; it has no state of its own: the score and
+// overShown stay here), page.cubeUI (src/page/cube-ui.js, in the cube section
+// below; its one piece of state, dlgFrom, nothing else reads), page.persist
+// (src/page/persist.js, in the persistence section below), and page.keys
+// (src/page/keys.js, in the keys section below; no state of its own: prompted
+// and picked stay here, and TOGGLES, the toggle-key table, is imported).
+// Beside them, getters of the old names over the module state this file and
+// other modules read: aiNode (page.ai's), rolling (page.diceRoll's), hintOn,
+// threat, peek, armed and ending (page.coachActions': what the coach shows on
+// request). A getter over a module's state (these, the timers' isBusy, any
+// page.<module>.<getter>) throws if read before that module is made: nothing
+// that runs at load reads one before its section.
+// Each factory is given only the hooks it needs, never `page`; a module that
+// reads or writes this file's variables is given accessors for them in an
+// object of its own named `vars` (persist, ai, diceRoll, coachActions,
+// coachCard, review, cubeUI, keys); its own state it keeps and shows through
+// getters (page.ai.node, page.diceRoll.rolling, page.coachActions.peek). The
+// card writes one of the actions' (armed, on a first tap of Try) through
+// their setter. Two hooks reach the same thing by another road and are
+// equivalent: the timers' isFast() and the dice's vars.fast both read `fast`,
+// and persist's stopCoach() is the coach.stop() of the queue others get whole.
+// A module reaches another module's functions only through the hooks made
+// here (page.timers.later), never by importing it.
 const page = {
-  get game() { return game; },
-  get settings() { return settings; },
-  get turn() { return turn; },
-  get turnNode() { return turnNode; },
-  get live() { return live; },
-  get fast() { return fast; },
   get aiNode() { return page.ai.node; },
   get rolling() { return page.diceRoll.rolling; },
-  get coachOff() { return coachOff; },
   get hintOn() { return page.coachActions.hintOn; },
   get threat() { return page.coachActions.threat; },
   get peek() { return page.coachActions.peek; },
   get armed() { return page.coachActions.armed; },
   get ending() { return page.coachActions.ending; },
-  get storage() { return storage; },
-  get opponent() { return opponent; },
-  get coach() { return coach; },
-  get view() { return view; },
-  render, afterChange, announce, flash,
   // Everything the page does by itself after a pause (src/page/timers.js):
   // settle() waits for it, as for the AI's turn; settle({ coach: true }) for the coach as well.
   timers: makeTimers({
@@ -503,6 +485,7 @@ page.ai = makeAITurn({
   opponent, coach, PACE, later, drop, idleCheck, cancelRoll, rollEffect,
   isAITurn, level, actor, aiSide, who, diceText, freshDice, sayRoll: node => sayRoll(node), syncTurn, save: () => save(), coachFailed,
   answered: (take, mine) => answered(take, mine), offer: mine => offer(mine), commitPlay, render, renderBoard, renderPlayers, flash,
+  playSound, checkerSound,
 });
 const { cancelAI, aiMove } = page.ai;
 
@@ -601,7 +584,8 @@ const {
 } = page.coachActions;
 
 // ------------------------------------------------------------------ the coach's card
-// The card (renderCoach), the words of the coach's verdicts and which plays
+// The card (renderCoach, and its resize listener: setupCoachCard, from
+// setupControls), the words of the coach's verdicts and which plays
 // and cube decisions the card is about (src/page/coach-card.js). Its hooks are
 // made above, or hoisted; cubeHint and tryCube are page.cubeUI's, made
 // further down: reached when called.
@@ -624,7 +608,7 @@ page.coachCard = makeCoachCard({
 });
 const {
   recentPlays, feedbackNode, cardEntries, cubeFeedbackNode, sideCtx, reasonsFor, answerTexts,
-  gradeSpeech, CUBE_DID, cubeSpeech, renderCoach, resetCoachHeight,
+  gradeSpeech, CUBE_DID, cubeSpeech, renderCoach, resetCoachHeight, setupCoachCard,
 } = page.coachCard;
 
 // ------------------------------------------------------------------ game over
@@ -1080,6 +1064,7 @@ function syncOptions() {
 }
 
 function setupControls() {
+  setupCoachCard();
   $('#toggles').innerHTML = TOGGLES.map(([key, label, help, k]) =>
     `<label class="toggle"><input type="checkbox" data-key="${key}" aria-label="${label}" aria-keyshortcuts="${k}" aria-describedby="help-${key}"><span class="sw" aria-hidden="true"></span>` +
     `<span class="tl">${label} <kbd>${k}</kbd></span><small id="help-${key}">${help}</small></label>`).join('');

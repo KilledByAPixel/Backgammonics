@@ -11,10 +11,6 @@ import { annotate, gradePlay, gradeCube, gradesNode } from '../src/coach.js';
 import { holds } from '../src/explain.js';
 import { resolveLevel, levelGrade, describe, cubeVerdict } from '../src/wording.js';
 
-// The module listens for the window's resize; node has no window. Each card's listener, in the order made.
-const resized = [];
-globalThis.addEventListener = (type, fn) => { if (type === 'resize') resized.push(fn); };
-
 const SIDE_NAME = { 1: 'Light', 2: 'Dark' };
 const BEST = '8/5 6/5', POOR = '24/23 24/21';
 const playOf = (node, text) => legalPlays(node.pos, node.dice).find(p => formatPlay(p.steps) === text);
@@ -250,9 +246,18 @@ test('renderCoach: Find better moves yourself, a grade still to come, and the co
 });
 
 test('the card\'s height only grows during a game; a resize starts it afresh, and only once it has been held', () => {
-  const { game } = opening();
-  const { card, page } = setup(game);
-  const resize = resized.at(-1);
+  // Node has no window: a stand-in addEventListener, for this test only. The card
+  // listens from setupCoachCard() (setupControls calls it), not when it is made.
+  const listened = [];
+  globalThis.addEventListener = (type, fn) => { listened.push([type, fn]); };
+  let card, page;
+  try {
+    ({ card, page } = setup(opening().game));
+    assert.equal(listened.length, 0, 'making the card listens to nothing');
+    card.setupCoachCard();
+  } finally { delete globalThis.addEventListener; }
+  assert.deepEqual(listened.map(([type]) => type), ['resize']);
+  const resize = listened[0][1];
   resize();
   assert.equal(page.els.size, 0, 'nothing held yet: a resize draws nothing');
   const box = () => page.els.get('.coach');

@@ -68,7 +68,8 @@ const LETTERS = new Map([
 ]);
 // The player's moves on the game that wait while the AI plays (each would do
 // nothing then). Not Take back: deliberate, also while the AI is thinking, it
-// cancels the AI and says where it went back to.
+// cancels the AI and says where it went back to. roll(), undoStep() and
+// double() refuse during the AI's turn as well: this guard repeats theirs.
 const NOT_IN_AI_TURN = new Set(['roll', 'undoStep', 'double']);
 
 // The key is the page's to look at: no Ctrl, Meta or Alt. Leave typing alone,
