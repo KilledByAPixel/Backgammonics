@@ -11,6 +11,12 @@ const WAIT_MS = 20000;
 // The dice waiting to be rolled (view.js: the "Roll the dice" button, drawn while state.rollable).
 export const DICE = 'g.roll-dice[role="button"] rect.roll-hit';
 const ALIVE = '!!(window.gammon && window.gammon.game)';
+const RECORD = `(() => {
+  const kinds = {}; let nodes = 0;
+  const walk = n => { nodes++; kinds[n.kind] = (kinds[n.kind] || 0) + 1; n.children.forEach(walk); };
+  walk(gammon.game.root);
+  return { nodes, kinds, at: gammon.game.current.id };
+})()`;
 
 // One Chrome for a test file; open() gives each test a fresh page.
 export async function openBrowser() {
@@ -110,6 +116,8 @@ export async function openBrowser() {
       visible: selector => ev(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return false; const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; })()`),
       count: selector => ev(`document.querySelectorAll(${JSON.stringify(selector)}).length`),
       storage: () => ev('Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]))'),
+      // The game record: how many nodes of each kind, and the id of the node it stands at.
+      record: () => ev(RECORD),
       async reload() { await goto(URL + query); await started('the game to start after a reload'); },
 
       async newGame(opts = {}) {

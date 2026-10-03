@@ -798,3 +798,21 @@ The review's findings, all fixed.
 - Still caught: Backspace not handled (7), `cancelAI` without `cancelRoll` (9, 10), Take back aimed at the AI (8, 9), `canRoll` ignoring `rolling` (12), faces that never change (11).
 
 **Tests.** `npm run test:browser`: 39 of 39, exit 0, 100 s. `npm test`: 329 of 329. The Chrome teardown flake was not seen again, so the new exit check has not yet met the case it is for.
+
+## Browser tests, Task 5: the coach
+
+`test/browser/coach.test.mjs`, scenarios 17 to 19. Each page sets Coach depth Normal and "Coach explains for" Strong player through the page's own selects. A probe records every text the live region (`#announcer`) holds, and the state at each key as it arrives.
+
+- **17. A poor play graded at one depth.** Seed 1 at level 3, cube off: the last legal play of the player's first roll (the opening 4-1, 6/5 6/2) is a blunder at 2-ply (seeds 1 to 6 tried: 1, 3, 4 and 5 give a poor play on the first turn, 2 and 6 on the second). Up to five turns, else it fails with the grades seen. Asserts `grade().played.plies === grade().best.plies` (both 2, not shallow), the card names the better play ("better was …", "Try … instead"), and the verdict is said once in the live region, in words for the ear ("Coach: Blunder: 6 to 5, 6 to 2 — better was 24 to 23, 13 to 9.").
+- **18. Try it instead, Back to my move, Find better moves yourself.** `tryInstead()` makes a second play node under the same roll, with the same dice and the coach's steps; read in the same script, before the AI replies, the board draws that position checker for checker. `backToMine()` returns to the node the player was at, with the tried line kept. Then `#optFindYourself` is clicked on, and the next poor play's card does not hold the better play's text until the Show answer button (`button[data-act="reveal"]`) is clicked. Last, the coach's first hint is played by clicks, graded best, and `tryInstead()` returns false with the record unchanged.
+- **19. Take back while the coach is reading.** The play is made by clicks as soon as the dice land and `u` is pressed at once. The probe shows the key came after the play, with the coach reading and the play not yet graded. After `settle({ coach: true })`: the coach has graded the abandoned play, no grade off the line to the board's position is announced (`node.announced`), the live region said "Taken back." and never "Coach:", `coachBusy` is false, and the console is clean.
+
+`page.mjs` gains `record()` (the record's size by kind and where it stands), which `cube.test.mjs` had for itself; that file now uses it.
+
+**Seen, not a fault.** After Show answer, the Try button that takes its place lies under the pointer, and Chrome's pointerover on it previews the coach's play on the board: the dice are hidden until the pointer leaves the card. Test 18 moves the pointer off the card, as a player would.
+
+**Mutations on `src/app.js` (then undone):** `announceGrade` without its `cardEntries().includes(node)` guard: 19 fails (the abandoned play announced). `findIt` always false: 18 fails.
+
+**Tests.** `coach.test.mjs` 3 of 3 in 22 s. `npm run test:browser`: 42 of 42, exit 0, 170 s. `npm test`: 329 of 329.
+
+No fault in the page was found by these tests.

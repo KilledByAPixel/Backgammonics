@@ -27,13 +27,7 @@ const CUBE_GAME = { human: 1, level: 2, cube: true, seed: 48 };
 const WHOLE_GAME_MS = 60000;
 
 // The record: how many nodes of each kind, where it stands.
-const RECORD = `(() => {
-  const kinds = {}; let nodes = 0;
-  const walk = n => { nodes++; kinds[n.kind] = (kinds[n.kind] || 0) + 1; n.children.forEach(walk); };
-  walk(gammon.game.root);
-  return { nodes, kinds, at: gammon.game.current.id };
-})()`;
-const record = p => p.eval(RECORD);
+const record = p => p.record();
 const dialogOpen = p => p.eval(`document.querySelector('#doubleDlg').open`);
 // The centre of an element on screen, whatever covers it (the dialog's backdrop does).
 const centre = (p, selector) => p.eval(`(b => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 }))(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`);

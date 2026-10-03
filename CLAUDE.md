@@ -167,7 +167,8 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
   `press(key, { hold })`, `burst(...inputs)` (several inputs sent without
   waiting for each answer, e.g. `burst(mouseClick(point), keystroke('Backspace'))`
   for a key that must land in a 350 ms pause; `mouseClick` and `keystroke`
-  are exported), `text`, `visible`, `count`, `storage`, `reload`,
+  are exported), `text`, `visible`, `count`, `storage`, `record` (the
+  record's node count by kind, and the id it stands at), `reload`,
   `newGame`, `legal`, `playTurn({ pick })` (rolls by the dice, then clicks
   each step's checker and ring, checking each click did its part), `errors`,
   and `done()`, which every test calls in a `finally`: it fails on any
@@ -199,6 +200,15 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
   Chrome lets the page refuse it only after a user activation, so without one
   the dialog closes and the page's `close` listener opens it again a task
   later; a test waits for that, it does not read at once.
+- `coach.test.mjs` (Coach depth Normal, "Coach explains for" Strong, set by
+  the selects): a poor play graded with both plays at 2-ply (seed 1, level 3,
+  cube off: the last legal play of the first roll is a blunder), Try it
+  instead / Back to my move / Find better moves yourself, and a take-back
+  while the coach reads, whose play is graded but never announced. A probe
+  records every text of the live region (`#announcer`: verdicts are said in
+  words for the ear, "Coach: Blunder: 6 to 5, 6 to 2 — better was …").
+  After Show answer the Try button lies under the pointer and previews the
+  coach's play (the dice hidden): the test moves the pointer off the card.
 
 ## What the build may clear
 
