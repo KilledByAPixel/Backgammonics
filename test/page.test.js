@@ -27,12 +27,18 @@ test('page: the title names the app', () => {
   assert.ok(title.includes(APP_NAME), title);
 });
 
-test('page: the share tags are there, with no image and no address', () => {
-  for (const p of ['og:title', 'og:description', 'twitter:title', 'twitter:description']) {
+test('page: the share tags are there, with the published address and the share image', () => {
+  for (const p of ['og:title', 'og:description', 'og:image:alt', 'twitter:title', 'twitter:description', 'twitter:image:alt']) {
     assert.ok(new RegExp(`(property|name)="${p}" content="[^"]{20,}"`).test(html), p);
   }
   assert.ok(html.includes('Learn backgammon with a coach that explains every move'));
-  assert.ok(!/og:image|twitter:image|rel="canonical"|og:url/.test(html), 'nothing published yet');
+  const ADDRESS = 'https://killedbyapixel.github.io/Backgammonics/';
+  assert.ok(html.includes(`<link rel="canonical" href="${ADDRESS}">`), 'canonical');
+  assert.ok(html.includes(`<meta property="og:url" content="${ADDRESS}">`), 'og:url');
+  for (const p of ['property="og:image"', 'name="twitter:image"']) assert.ok(html.includes(`<meta ${p} content="${ADDRESS}social.png">`), p);
+  // The size the tags give is the image's own.
+  const png = fs.readFileSync(new URL('../social.png', import.meta.url));
+  assert.ok(html.includes(`og:image:width" content="${png.readUInt32BE(16)}"`) && html.includes(`og:image:height" content="${png.readUInt32BE(20)}"`), 'og:image size');
 });
 
 test('page: the Learn section has its eight parts, each with some text', () => {

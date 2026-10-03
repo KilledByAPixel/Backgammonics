@@ -180,7 +180,7 @@ files.set('app.js', Buffer.from(bundle(path.join(src, 'app.js'), {
 })));
 files.set('style.css', fs.readFileSync(path.join(root, 'style.css')));
 // The licence, and the notices for what came from GNU Backgammon (the weights and the ported code), go with the game.
-for (const f of ['icon-32.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'LICENSE', 'THIRD_PARTY_NOTICES.txt']) files.set(f, fs.readFileSync(path.join(root, f)));
+for (const f of ['social.png', 'icon-32.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'LICENSE', 'THIRD_PARTY_NOTICES.txt']) files.set(f, fs.readFileSync(path.join(root, f)));
 
 let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const swap = (from, to) => {

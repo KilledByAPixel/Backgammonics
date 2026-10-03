@@ -43,7 +43,7 @@ test('build: the page knows its version and checks for a newer one', () => {
 });
 
 test('build: everything the page needs is there, and no zip when asked not to', () => {
-  for (const f of ['icon-32.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'weights/nets.bin.gz', 'weights/bearoff.bin.gz']) assert.ok(existsSync(join(out, f)), f);
+  for (const f of ['social.png', 'icon-32.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'weights/nets.bin.gz', 'weights/bearoff.bin.gz']) assert.ok(existsSync(join(out, f)), f);
   // The notices for GNU Backgammon's weights and ported code go wherever they go: as they are, and linked from the page.
   assert.deepEqual(read('THIRD_PARTY_NOTICES.txt'), readFileSync('THIRD_PARTY_NOTICES.txt'));
   assert.ok(text('index.html').includes('href="THIRD_PARTY_NOTICES.txt"'), 'the footer links the notices');
@@ -115,7 +115,7 @@ test('build: an older page reloads once; a late answer after starting changes no
 // anything else. The refusals are tried on a copy of the repository in a
 // temporary directory (the build takes its root from where its script is):
 // a guard that failed would delete the copy, not the work.
-const ROOT_FILES = ['package.json', 'index.html', 'style.css', 'icon-32.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'LICENSE', 'THIRD_PARTY_NOTICES.txt'];
+const ROOT_FILES = ['package.json', 'index.html', 'style.css', 'social.png', 'icon-32.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'LICENSE', 'THIRD_PARTY_NOTICES.txt'];
 function copyOfRepo() {
   const base = tempDir('backgammon-copy-');
   const repo = join(base, 'parent', 'repo');

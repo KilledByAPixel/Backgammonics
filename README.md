@@ -1,95 +1,78 @@
-<img src="icon-512.png" alt="" width="128" height="128">
-
 # Backgammonics
 
-Learn backgammon by playing. Pick an opponent that suits you, from someone who
-has just learned the rules to a world-class player, while a coach watches every
-move you make and tells you, in plain words, what was good and what was better.
+Learn backgammon by playing. Games against an AI that scales from someone who
+has just learned the rules to world class, with a coach that grades every
+move, explains what happened, and shows you what it would have played.
 
-![A game in progress: the board, and the coach's card on the right grading a move as a blunder, naming the better play and saying why](docs/screenshot.png)
+## ▶ [Play Backgammonics in your browser](https://killedbyapixel.github.io/Backgammonics/)
 
-## [Play it in your browser](#)
-
-Not published yet, so the link goes nowhere for now. It will run in any
-current browser, on a computer or a phone, with nothing to install.
+![Backgammonics: a game in progress with the coach panel and game graph](social.png)
 
 ## What you get
 
-- **An opponent at your level.** Nine levels, from Pebble to Phoenix. Win and
-  the next game can step up a level; lose and it can step down.
-- **A coach for every move.** Each move is graded, from Best to Blunder, with
-  a short reason: a hit you missed, a shot you left, a point you could have
-  made. It also tells you when you were simply lucky or unlucky with the dice,
-  so you can tell a bad move from a bad roll.
-- **The doubling cube**, if you want it. The coach grades your doubles, takes
-  and passes too. Or switch the cube off and just play.
-- **Learn by trying.** Take back a move and play it again with the same dice.
-  Try the coach's move instead and see how it goes. Ask for a hint. Or turn on
-  Find better moves yourself, and after a mistake the coach waits for you to
-  find the better move before showing it.
-- **A look back at each game.** A graph of how the game swung, and the few
-  moments most worth a second look.
-- **Your games are kept.** The game in progress and your score carry over to
-  your next visit, and you can save a game to a file.
-- **The rules and a short guide to strategy**, in the game itself.
-- **Keyboard and screen reader** play, with every roll, move and comment
-  spoken.
+- **An opponent at your level.** Nine AI levels from Pebble to Phoenix, all
+  played by GNU Backgammon's neural network. Win and your next game is a
+  level up; lose and it steps down. Play Light, Dark, or both sides in study
+  mode, where you can also set the dice by hand.
+- **A coach that watches every move.** Win bar, expected result, and a grade
+  for each move, from Best to Blunder, with a plain-language reason: a hit you
+  missed, a shot you left, a point you could have made, the race, the gammon
+  risk. It runs right in your browser. Set **Coach explains for** to match
+  your experience: beginners hear games won and lost out of 100, stronger
+  players get the equity. Point at **Try it instead** to see the coach's move
+  on the board, click to play it, and **Back to my move** to return. Turn on
+  **Find better moves yourself** to get another try after a mistake before
+  the coach shows its move.
+- **The doubling cube.** The coach grades your doubles, takes and passes, and
+  tells you when you should have doubled. Or switch the cube off and just
+  play.
+- **Luck kept apart from skill.** The coach tells you when a roll was very
+  lucky or unlucky, so you can tell a bad move from bad dice.
+- **Accessible: play by keyboard or by ear.** Tab to the board and play with
+  the arrow keys and Enter; every point you move to is described. Screen
+  readers hear every roll, move and coach comment, or turn on **Speak
+  announcements** to have them read aloud.
+- **Hints when you want them.** Ask for the coach's best moves for your roll,
+  or press **Their idea** to see what your opponent hopes to roll next and
+  what it could hit.
+- **See the board like a stronger player.** Overlays for pip counts, shots
+  (how many rolls hit each blot), points to make, where a checker can land,
+  the last play, the best play and point numbers.
+- **Take back freely.** Undo your move and play the same roll again, or step
+  back through the whole game.
+- **Review your games.** A game graph with mistakes and lucky rolls marked.
+  Click to jump to any move. After each game, **Key moments** picks the few
+  decisions most worth a look. Save and load games; your current game and
+  your score are saved automatically.
+
+A one-minute guide to the rules, a short guide to strategy and the keyboard
+shortcuts are in the game itself.
 
 ## How strong is it?
 
-The opponent and the coach both think with the neural network of
-[GNU Backgammon](https://www.gnu.org/software/gnubg/), one of the strongest
-backgammon programs there is, rebuilt to run in your browser. It was checked
-against GNU Backgammon itself: on 300 test positions they choose the same move
-in all but one, and they make the same doubling decisions in every case tried.
+Every level is GNU Backgammon's neural network, rebuilt to run in your
+browser and checked against GNU Backgammon itself: on 300 test positions they
+pick the same move in all but one, and make the same cube decision in every
+case tried.
 
-**At the top, it is as strong as the best human players.** Dragon plays like
-GNU Backgammon on its "World Class" setting, which its makers describe as
-playing close to the best human players in the world. Phoenix looks at more
-moves and plays a little better still. The one program generally rated stronger is
-[eXtreme Gammon](https://www.extremegammon.com/), a paid program that came out
-on top in published comparisons of backgammon programs.
+At the top, it plays as well as the best human players. Dragon plays like GNU
+Backgammon's "World Class" setting, which its makers describe as close to the
+best players in the world, and Phoenix, looking at more moves, a little better
+still. Of the backgammon programs, only
+[eXtreme Gammon](https://www.extremegammon.com/) is generally rated
+stronger. Phoenix thinks for at most 10 seconds a move, so on slow devices it
+reads less.
 
-**The lower levels are held back on purpose**, so there is always one you can
-beat and one just above it. As a rough guide (the levels have been measured
-against each other, not against people):
+Below Dragon the levels are held back on purpose: they look less far ahead,
+choose among their moves more loosely, and the lowest ones fall back on a
+beginner's habits, hitting whenever they can or running for home. River plays
+like GNU Backgammon's "Expert" setting, a strong club player; Pebble has just
+learned the rules. In self-play each of the lower levels beat the one below
+it about 7 games out of 10. Dice are dice, so the weaker side still wins
+about 3 in 10.
 
-| Level | Plays like |
-|---|---|
-| Pebble | someone who has just learned the rules |
-| Seedling | a beginner: sensible-looking moves, many mistakes |
-| Sprout | a casual player who knows the basics |
-| Reed | a regular social player |
-| Stream | a decent club player |
-| River | a strong club player: never careless, but doesn't look ahead (GNU Backgammon's "Expert" setting) |
-| Mountain | a strong tournament player: looks one move ahead |
-| Dragon | a world-class player: looks two moves ahead (GNU Backgammon's "World Class") |
-| Phoenix | a little stronger again (GNU Backgammon's "Supremo") |
-
-In head-to-head games each of the lower levels beats the one below it about
-seven games in ten. Dice are dice, though: the weaker side still wins about
-three in ten. At the top the steps are smaller and less well measured.
-
-The top levels have a time limit on each move, so on a slow phone, in a very
-complicated position, they may settle for a slightly less thorough look.
-
-## Not in this version
-
-Match play (it plays single games for points, called money play), puzzles,
-online play against people, and importing games from other programs.
-
-## For developers
-
-No packages to install; Node 22 is needed for the tests and the build.
-
-    node serve.js 8135    play it locally at http://localhost:8135/
-    npm test              run the tests
-    npm run build         build the site into dist/
-
-## Credits and licence
-
-© 2026 Frank Force. Free software under the [GPL-3.0](LICENSE).
-
+© 2026 Frank Force. Free and open source under the [GPL-3.0 license](LICENSE).
 The AI and the coach use the neural network of
-[GNU Backgammon](https://www.gnu.org/software/gnubg/), and the evaluation code
-is ported from its source. See [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+[GNU Backgammon](https://www.gnu.org/software/gnubg/), and its evaluation
+code is ported from GNU Backgammon's source
+([notices](THIRD_PARTY_NOTICES.txt)).

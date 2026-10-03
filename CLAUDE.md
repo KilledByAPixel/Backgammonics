@@ -27,8 +27,11 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 For JavaScript longer than one line, write a script file (in `local/`, which is
 git-ignored) and run it; do not use `node -e`.
 
-Never push, merge or publish without being asked. `.github/workflows/pages.yml`
-publishes on a push to `main`; this repo's branches are `master` and `build`.
+Never push, merge or publish without being asked. **A push to `master` is a
+release**: GitHub Pages serves the `master` branch as it is (the source, not
+the build) at https://killedbyapixel.github.io/Backgammonics/ (repository
+`KilledByAPixel/Backgammonics`). `.github/workflows/pages.yml` publishes on a
+push to `main`, which this repo does not have, so it never runs.
 
 ## Module map
 

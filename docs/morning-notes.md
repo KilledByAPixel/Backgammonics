@@ -266,13 +266,19 @@ Most important first.
 
 1. **No dragging of checkers.** Click or tap only (ruling 12). The spec asked
    for both.
-2. **There is no share image and no canonical address.** The name is chosen:
-   Backgammonics (2026-10-03), in `src/name.js`, `index.html`, `README.md` and
-   `package.json`. The icon is the owner's `icon-512.png` (2026-10-03); the
-   smaller icons are made from it.
-3. **Nothing is published, and the workflow is not set up for this repo.**
-   `.github/workflows/pages.yml` is copied from the sibling apps and publishes
-   on a push to `main`; this repo's branches are `master` and `build`.
+2. **Name, icon, share image: done** (2026-10-03). Backgammonics, in
+   `src/name.js`, `index.html`, `README.md` and `package.json`; the owner's
+   `icon-512.png`, the smaller icons made from it; `social.png` (1800 × 900)
+   is both the README's screenshot and the share image, with the canonical
+   address in `index.html`.
+3. **Published from `master` as it is** (2026-10-03): the repository is
+   `KilledByAPixel/Backgammonics`, and GitHub Pages serves the `master`
+   branch directly at https://killedbyapixel.github.io/Backgammonics/ (the
+   source, not the build: `index.html` loads `src/app.js` as modules). A push
+   to `master` is a release. `.github/workflows/pages.yml` (from the sibling
+   apps, on a push to `main`) never runs here; switched to `master` it would
+   need Pages' source set to "GitHub Actions", and it would then publish the
+   build (stamped files) instead.
 4. **The top of the ladder is unmeasured.** Mountain to Dragon has 36 games,
    Dragon to Phoenix none, River to Mountain 100. `node tools/levels.js 7 8 200`
    overnight would settle one step.
