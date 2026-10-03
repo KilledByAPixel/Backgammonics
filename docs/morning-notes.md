@@ -7,7 +7,8 @@ Written 2026-10-02 at the end of the unattended build. Everything is on branch
 
     cd C:\dev\claude\backgammon
     node serve.js 8135        (launch name "gammon"), then http://localhost:8135/
-    npm test                  329 tests, about 90 seconds
+    npm test                  398 tests, about 2 minutes (329 before the browser-tests branch)
+    npm run test:browser      the page in a headless Chrome: 55 tests, 3 to 4 minutes
     npm run build             writes dist/ (classic scripts, stamped files, a zip)
 
 A five-minute tour:
@@ -278,7 +279,7 @@ Most important first.
    reasons turn on at the top of `src/explain.js`, the sentences in
    `src/wording.js`.
 6. **Pacing.** The pauses are four numbers in `src/app.js` (`PACE`), and the
-   roll effect two more (`ROLL`: 500 ms, a face every 60 ms). With "Roll for
+   roll effect two more (`ROLL` in `src/page/dice-roll.js`: 500 ms, a face every 60 ms). With "Roll for
    me" on (it is off by default now), the AI's dice show for only 400 ms
    before yours replace them. Checker speed is CSS (180 ms a step).
 7. **Not tested on a real phone or with a real screen reader.** Layout was
@@ -295,6 +296,7 @@ Most important first.
    one worker for 2 to 4 seconds.
 10. **`src/app.js` is about 1,900 lines** and due for a split (coach card,
     cube flow on the page, settings and storage, keyboard are natural seams).
+    *Done since: see "Browser tests and the page split" at the end.*
 11. **A game ended on a "Try it instead" line is not scored** until you play on
     or go back; a tried line the AI finishes with no later decision of yours
     stays unscored until you go back. Deliberate, but it may surprise.
@@ -330,7 +332,8 @@ Most important first.
 13. **Nothing in the test suite exercises `src/app.js`.** Take-back during
     the AI's work, a double pressed twice and clicks during the AI's animation
     were checked by hand through the `window.gammon` hooks. Add a scripted
-    page test before splitting `app.js` (ruling 32).
+    page test before splitting `app.js` (ruling 32). *Done since: see
+    "Browser tests and the page split" at the end.*
 14. **After a reload, a line finished under "Try it instead" reads as a normal
     finished game and stays unscored** (ruling 33).
 15. **After a take-back from a finished, already-counted game, the panel can
@@ -560,6 +563,9 @@ folder, serves it on a free port and runs every `test/browser/*.test.mjs`.
 `npm test` is unchanged and never starts Chrome. **After a change to
 `src/app.js` or `src/page/*`, run `npm run test:browser`.**
 
+(Written when the suite was finished, before the page split; the numbers
+as they stand at the end of the run are in the next section.)
+
 **What is covered** (53 tests; `CLAUDE.md`, "Browser tests", says what each file proves):
 
 - the driver itself (`driver.test.mjs`, `page.test.mjs`): Chrome found,
@@ -621,3 +627,189 @@ games and lower levels in those tests (no assertion need go).
 2. After "Show answer" (Find better moves yourself), the Try button takes
    its place right under the pointer, so it starts previewing the coach's
    play on the board (the dice hidden) until the pointer leaves the card.
+
+## Browser tests and the page split
+
+Written 2026-10-03 at the end of the unattended run on branch
+`tests-and-split` (cut from `master` at `e63ef67`; spec
+`docs/superpowers/specs/2026-10-02-browser-tests-and-app-split-design.md`,
+plan `docs/superpowers/plans/2026-10-02-browser-tests-and-app-split.md`).
+Nothing was merged, pushed or published; the merge is yours. Each task's
+detail is in `docs/progress.md`, from "Browser tests, Task 1" on.
+
+### What was done
+
+1. **A browser test suite** (`npm run test:browser`, no dependencies): a
+   Chrome driver over the DevTools protocol, a runner that builds the site
+   and serves it, and the page's tests: play by clicks, changing your mind,
+   the dice in the air, the cube and the dialog, the coach, saving, missing
+   data and a broken worker, the keyboard, layout on a phone and a desktop.
+   The section above says what each file covers; `CLAUDE.md`, "Browser
+   tests", is the full reference. Chrome runs headless and muted.
+2. **Notes for GoYomi and Reversiology**, `docs/for-the-sibling-apps.md`:
+   14 items, each with what it is, whether each sibling has the same problem
+   (with file, line and the quoted line), how to port it and how to prove
+   it. Read it before working on either sibling. Nothing in either was
+   edited, built or run.
+3. **`src/app.js` split** into nine modules in `src/page/`, one area at a
+   time, each step its own commit and held by both suites. Behaviour and
+   `window.gammon` are unchanged. `CLAUDE.md`, "Module map" and "How the
+   page's modules are made", describes the result.
+4. Small things on the way: `gammon.legal()` (read only, for tests); the
+   node build test no longer prints a `MaxListenersExceededWarning` (one
+   exit listener for all its temporary folders, instead of one each).
+
+### The numbers
+
+| | Before | After |
+|---|---|---|
+| Node tests (`npm test`) | 329, about 2 minutes | 398, 134 s on the last run |
+| Browser tests (`npm run test:browser`) | none | 55, 189 s and 187 s on two runs in a row, both clean |
+| `src/app.js` | 2,053 lines | 1,265 after the split; 1,282 with the header comment that now lists what stays |
+
+| Module | Lines | Node tests |
+|---|---|---|
+| `src/page/timers.js` | 59 | 10 |
+| `src/page/persist.js` | 158 | 24 |
+| `src/page/ai-turn.js` | 147 | none (browser suite) |
+| `src/page/dice-roll.js` | 64 | 5 |
+| `src/page/coach-card.js` | 296 | 9 |
+| `src/page/coach-actions.js` | 203 | 7 |
+| `src/page/review.js` | 154 | 7 |
+| `src/page/cube-ui.js` | 179 | none (browser suite) |
+| `src/page/keys.js` | 184 | 7 |
+
+The spec aimed at `app.js` under about 500 lines; it is about 1,280. The
+plan moved the areas it named and no more; what stays is the game flow, the
+board's rendering and the status line, the controls' set-up,
+`window.gammon`, and about 120 lines of wiring. The next seams, if you want
+it smaller, are the board's rendering (`renderBoard` and its helpers, about
+250 lines) and the game flow.
+
+### Faults found, and what the reviews strengthened
+
+**Faults the browser tests found in the game: none.** Every test passed
+against the page as it was (once each test's own assumptions were right),
+and the breaks made on purpose in the page's code to check the tests (dozens
+over the run, each undone) were each caught by a test or shown harmless by a
+second guard that still held.
+
+What the reviews found were tests too weak to see a fault, each
+strengthened: page errors that were not heard (a failed resource load), a
+favicon exemption wide enough to hide a real 404, held keys and late AI
+steps not tested (the late step is heard, not drawn, so the check counts
+sounds), loops with no cap, the wrong reason when Chrome died, a teardown
+that could flake on Windows, a stale-path test that could only show "falls
+back to the start" (now also a path valid for two steps, which must stop at
+depth 2), a no-roll save not really read back, and in the split's node
+tests, a check of the coach's reasons that passed whatever grade they
+followed. Then a hardening task made the tests that could fail on a busy
+machine wait for the page's own moment instead of a real-time window
+(`when` in `page.mjs`; a key's announcements collected until the page goes
+quiet; a missed window retried once with a fresh game, and said).
+
+### Split steps reverted or skipped
+
+None. Every step was made as planned, its moved lines compared with the old
+ones by a script (0 differ, each step), and both suites passed after it.
+The coach's step was made as two modules (card, then actions), as the plan
+allowed; the keys' step as two commits (the plain move, then the key handler
+as a table, run side by side with the old one over 51,850 combinations, 0
+different; the reviewer's own run: 564,928).
+
+### Decisions made for you
+
+Every ruling of the run, in order, with what it costs if wrong.
+
+1. *The read-only test hooks (`gammon.legal()`, and `open({ blockStorage })`
+   in the test helpers) are not behaviour changes*: they add a way to look,
+   not a feature. Cost if wrong: a few extra lines in the shipped page.
+2. *The browser suite's time is accepted at about 3 to 4 minutes*, not the
+   spec's 2. The spread is the machine's load (the same game took 6 s on one
+   run and 29 s on another); trimming would mean shorter games and lower
+   levels in the very tests that prove the page's guards. Cost if wrong:
+   every check of the page takes a few minutes longer.
+3. *Each module's factory takes the narrowest hooks object it needs*, built
+   in `app.js`, not the whole `page` object the plan named: each module can
+   be tested with a small fake. Cost if wrong: a signature style to change
+   later.
+4. *During the split, one implementer at a time, and no heavy work beside a
+   browser run; the few tests known to be sensitive to load are run once
+   more before a failure counts.* Cost if wrong: a real regression in those
+   paths is noticed one run later.
+5. *Each module gets its own `vars` object* (getters and setters for the
+   `app.js` variables it uses) rather than setters on `page`. Cost if wrong:
+   some duplicated accessors to fold together later.
+6. *A hardening task was put in before the fourth split step* to fix the
+   browser tests that failed under load, since every remaining step runs the
+   suite. Cost: one extra task.
+7. *The test driver waits longer only once something has already gone
+   wrong*: up to 30 s for Chrome's exit after a crash or a closed
+   connection, and up to 30 s of retries to remove Chrome's profile. A
+   healthy run never waits on it. Cost if wrong: a dying Chrome takes up to
+   30 s longer to be reported.
+8. *Two short real-time spots were left in the tests* (keys 28's four keys
+   sent in one burst while the AI works, about 2 s of room; mind 12's second
+   click, which proves less if it lands after the dice). Neither failed
+   under twelve CPU burners. Cost if wrong: an occasional re-run.
+9. *During the AI's turn, Space, Backspace and D do nothing; U (Take back)
+   still acts*, as a deliberate cancel; the arrows and other navigation, H,
+   O, R, S, Esc and the show toggles act as before. This is what the page
+   already did; reading "action keys" as every key would have changed
+   behaviour, which the split forbids. Cost if wrong: none.
+
+Also decided by the controller: Chrome runs with `--mute-audio`, after you
+heard the tests' sound effects.
+
+### For you to look at (not faults)
+
+1. **The take-or-pass dialog flickers closed and reopens on Escape** when no
+   click came before the AI's double. Chrome lets a page refuse Escape on a
+   dialog only after a user activation; without one it closes, and the
+   page's `close` listener opens it again a moment later. It is never
+   really dismissed.
+2. **After "Show answer" the Try button lands under the pointer** and starts
+   previewing the coach's play on the board (the dice hidden) until the
+   pointer leaves the card.
+3. **The browser suite takes about 3 to 4 minutes, and a few tests are
+   sensitive to heavy machine load.** Under ordinary load they pass; under
+   very heavy load (a dozen CPU burners) a test that must land an input
+   inside the half second the dice are in the air can miss it (it then
+   says "missed the window" and tries once more), and the driver can wait up
+   to 30 s for a dying Chrome to be seen exiting.
+
+### What is left
+
+- **The browser suite is not in CI.** The Pages workflow is untouched, as
+  the spec asked; running the suite there needs Chrome on the runner. A
+  later decision.
+- **Nothing is marked `todo`.**
+- **Deferred minors from the reviews**, none blocking. By theme:
+  - *Browser tests that could prove more*: in the player's double, the
+    second click usually lands on a button already disabled, and the take
+    branch never runs with that position; clicks on the board and Roll
+    during the take-or-pass dialog land on the dialog's backdrop, so they
+    test the browser more than the page; the coach's take-back test can be
+    satisfied by "Taken back." alone (its announced-flag check still holds
+    it); the Try-it-instead test depends on the engine's choice of play (it
+    fails with a clear message if that changes), and so does the cube game
+    on seed 48; the player on side 2 is not tested by clicks; the layout
+    test checks sizes, not positions; the dice-in-the-air test now takes
+    fewer samples and lost one cover check; the Try button's first touch tap
+    (`armed`) is not covered (no touch in the suite).
+  - *Driver*: after the renderer alone crashes, each later failing call
+    waits the full 30 s; `page.mjs` has no helper to move the pointer.
+  - *Node tests*: one `settle()` promise in the timers test is never
+    awaited; the `importGame` test checks the order of the hooks it calls
+    but not against the state changes; the page test that keeps storage to
+    one place does not forbid a `storage` hook from `app.js`; no test checks
+    that every action `keyAction` can return has an entry in the key
+    handler's table.
+  - *The split*: `page`'s getters over the `app.js` variables (`game`,
+    `settings`, …) and its callbacks (`render`, …) are read by nothing now
+    that each module gets its own hooks; five modules are given the whole
+    coach queue though each calls only one of its methods (so the moved
+    lines stayed identical); `app.js` is about 1,280 lines against the 500 aimed at.
+
+The siblings: `docs/for-the-sibling-apps.md` (item 8 now describes the
+split as it was done, for copying there).

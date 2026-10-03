@@ -1,5 +1,22 @@
 // Page controller: wires the game record, the turn in progress, the opponent
-// engine, the coach and the board view together.
+// engine, the coach and the board view together. Its areas are modules in
+// src/page/, each made below by its make<Name>(hooks) in the section it came
+// from; what stays here, in order: the imports; the settings' defaults, the
+// page's constants (COACH_DEPTHS, MARK, PACE) and its state variables; the
+// `page` object the modules share (with page.timers); the engines (the
+// opponent, the coach's queue) and the board's view; small helpers (the
+// sides' names, whose turn it is, flash); the game flow (newGame,
+// afterChange, proceed, roll, commitPlay, done, onPoint, undoStep, takeBack,
+// resign), with the dice in the air (page.diceRoll) made in it; the AI
+// opponent (page.ai); what the coach's reads and grades do on the page
+// (coachFailed, onRead, announceLuck, announceGrade), then the coach on
+// request (page.coachActions), the coach's card (page.coachCard), game over
+// (page.review) and the cube (page.cubeUI); navigation (goTo, nav); the
+// top-level render and what it draws itself (the board, the players, the
+// graph's label, the flagged counts, the buttons and variations, the status
+// line); persistence (page.persist) and the keys (page.keys); the dialogs'
+// and controls' set-up; the boot; and window.gammon, the hooks for tests and
+// the console.
 import { APP_NAME } from './name.js';
 import { Position, legalPlays, applySteps, formatPlay, parsePlay } from './board.js';
 import { Game } from './game.js';

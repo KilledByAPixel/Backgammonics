@@ -188,7 +188,7 @@ export class BoardView {
       if (e.repeat && e.key.startsWith('Arrow')) { e.preventDefault(); e.stopPropagation(); return; }   // a held arrow moves once
       const d = { ArrowLeft: { dx: -1, dy: 0 }, ArrowRight: { dx: 1, dy: 0 }, ArrowUp: { dx: 0, dy: -1 }, ArrowDown: { dx: 0, dy: 1 } }[e.key];
       if (d) this.moveCursor(d);
-      // Enter acts once however long it is held. Space is not the board's: it rolls (app.js).
+      // Enter acts once however long it is held. Space is not the board's: it rolls (src/page/keys.js).
       else if (e.key === 'Enter' && this.cursor !== null) { if (!e.repeat) this.onActivate(this.cursor); }
       else return;
       e.preventDefault();

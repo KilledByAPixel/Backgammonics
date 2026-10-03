@@ -132,7 +132,10 @@ finding 1, rated it High).
 **Here.** `tools/build-guard.js`, `tools/build.js`, tests in
 `test/build.test.js` ("refuses to clear the repository…", "a directory that
 holds something else is refused…", "a build that fails leaves the last one as
-it was", "build guard: what it says about a directory"). Commit `09d73c3`.
+it was", "build guard: what it says about a directory"). Commit `09d73c3`:
+`git -C C:\dev\claude\backgammon show 09d73c3` shows the whole change (the
+guard, the build reordered, the tests) in one diff, the best thing to port
+from.
 Backgammon `tools/build.js:27` `const refusal = outputRefusal(root, dist);`
 and the clearing moved to the end, Backgammon `tools/build.js:231` `fs.rmSync(dist, { recursive: true, force: true });`.
 
@@ -151,7 +154,11 @@ and the clearing moved to the end, Backgammon `tools/build.js:231` `fs.rmSync(di
    (`.goyomi-build`, `.reversiology-build`). Set `INPUT_DIRS` to what the
    build reads and what must never be lost: GoYomi `src`, `tools`, `test`,
    `vendor`, `nets`, `docs`, `.git`, `local`, `node_modules`;
-   Reversiology `src`, `tools`, `test`, `weights`, `.git`, `local`.
+   Reversiology `src`, `tools`, `test`, `weights`, `.git`, `local`. A
+   candidate to add to Reversiology's list: `.github` (its Pages workflow);
+   `weights` (the evaluation weights the build reads) must stay in it. Look
+   at what its root holds before settling the list (GoYomi's too: `.github`
+   is a candidate there as well).
 2. In `tools/build.js`, call `outputRefusal(root, dist)` right after `dist`
    is resolved; on a refusal print `Not building into <dist>: <reason>.` and
    `process.exit(1)`.
@@ -160,7 +167,20 @@ and the clearing moved to the end, Backgammon `tools/build.js:231` `fs.rmSync(di
    `const archive = noZip ? null : zip([...files]);`, written after the
    files). Write the marker file into the new output.
 4. The siblings' build tests already build into a fresh `mkdtempSync`
-   directory, which the guard allows (an empty directory).
+   directory, which the guard allows (an empty directory). The new tests
+   need a copy of the repository to build in, so that a guard that fails
+   deletes the copy and not the work: this app's `copyOfRepo()` in
+   `test/build.test.js` makes one in a temporary directory, as
+   `<tmp>/parent/repo` with a `keep.txt` in `parent` (to see that `--out ..`
+   touched nothing above), copies the root files the page needs and the
+   directories the build reads (here `src` and `weights`; in a sibling,
+   whatever its build reads, e.g. GoYomi's `vendor`, cited above), copies only `tools/build.js` and `tools/build-guard.js` into
+   `tools/`, and gives every other directory in `INPUT_DIRS` a `keep.txt`;
+   the build is then run with `cwd` set to the copy (the build takes its root
+   from where its script is). Register each temporary directory in one list
+   removed by a single `process.on('exit')` listener: one listener per
+   directory passes Node's limit of ten and prints a
+   `MaxListenersExceededWarning`.
 5. Tell the owner: an `--out` directory left by an older build is refused
    once (it has files and no marker); empty it and build again. `dist/` is
    not affected.
@@ -640,14 +660,84 @@ still in the game on the page,
 Backgammon `src/coach-queue.js:96` `const mine = () => token === this.token && this.jobs[i] === node;`
 and Backgammon `src/coach-queue.js:118` `if (!this.inGame(node)) { if (!res) this.failed.add(node); return; }`.
 
-Splitting the rest of `app.js` is planned here but not done yet:
-`docs/superpowers/plans/2026-10-02-browser-tests-and-app-split.md`, Tasks 9
-to 16, moves one area at a time into `src/page/<name>.js` (timers and a
-shared `page` object first, then persistence, the AI's turn, the roll effect,
-the coach card, the review, the cube UI, the keys), each step held by the
-browser suite. **Update this section once that split is finished**: say
-which modules exist, how the `page` object is shaped, and what the split
-cost, before anyone copies it.
+**The split of `app.js`, done here** (2026-10-03, branch `tests-and-split`,
+Tasks 9 to 16 of `docs/superpowers/plans/2026-10-02-browser-tests-and-app-split.md`).
+One area at a time moved into `src/page/<name>.js`, each its own commit;
+none was reverted or skipped. `src/app.js` went from 2,053 lines to 1,265
+(1,282 with the header comment written afterwards, which lists what stays).
+
+| Module (in the order made) | Lines | What moved | Node test (tests) |
+|---|---|---|---|
+| `page/timers.js` | 59 | the tracked timers, `settle`, `idleCheck` | `test/timers.test.js` (10) |
+| `page/persist.js` | 158 | storage, save and load, settings read back, the not-saved line, Save / Load game | `test/persist.test.js` (24) |
+| `page/ai-turn.js` | 147 | the AI's turn and its cancel token | none (nothing pure); browser suite |
+| `page/dice-roll.js` | 64 | the dice in the air | `test/diceroll.test.js` (5) |
+| `page/coach-card.js` | 296 | the coach's card and its words | `test/coachcard.test.js` (9) |
+| `page/coach-actions.js` | 203 | Hint, Their idea, Try it instead and its preview, Find better moves yourself | `test/coachactions.test.js` (7) |
+| `page/review.js` | 154 | game over, the ladder, the score panel | `test/review.test.js` (7) |
+| `page/cube-ui.js` | 179 | Double, Take / Pass, the take-or-pass dialog, the cube's hint and Try | none (the rules are `cube-flow.js`'s); browser suite |
+| `page/keys.js` | 184 | the key handler (then made a pure table, `keyAction` / `keyKept`), the cursor readout, the prompts | `test/keys.test.js` (7) |
+
+The coach's step was planned as one module and made as two (card, then
+actions), as the plan allowed. The spec aimed at `app.js` under about 500
+lines; it is about 1,280. What stays is what the plan left there: the game
+flow (`newGame`, `afterChange`, `proceed`, `roll`, `commitPlay`, `onPoint`,
+`takeBack`, …), the board's rendering and the status line, the controls'
+set-up, `window.gammon`, and about 120 lines of wiring (the hooks each
+module is made with, and the lines that take its functions out). Moving the game flow or the board's rendering would be
+the next steps if the size matters.
+
+**The pattern.** Each module exports a factory, `make<Name>(hooks)`, and
+keeps no state at module level. `app.js` calls it once, in the section the
+code came from, and keeps the result on one `page` object (`page.timers`,
+`page.ai`, …), then takes out the functions it calls by name
+(`const { cancelAI, aiMove } = page.ai;`), so no call site changed. Rulings
+made on the way, worth keeping in a sibling:
+
+- A factory gets the narrowest hooks object it needs, built in `app.js`, not
+  the whole `page`: a node test then passes a small fake.
+- The `app.js` variables a module reads or writes come as getters and setters
+  in an object of its own, `vars` (`vars: { get game() { return game; }, set live(on) { live = on; } }`).
+- A function made further down `app.js` (another module's) is passed as an
+  arrow, `save: () => save()`: passing the name reads a `const` in its
+  temporal dead zone.
+- A module's own state is shown through getters (`page.ai.node`), and `page`
+  has getters of the old names over them (`page.aiNode`), so the rest of
+  `app.js` changed only from `aiNode` to `page.aiNode`.
+- A module never imports another page module. `sound.js` is passed in as a
+  hook (`playSound`), because importing it makes an `AudioContext`, which
+  node has not.
+- The build's inliner needed no change for the sub-folder (module ids come
+  from the path, `__page_timers`, as `src/engine/` already did); this was
+  checked with a one-function module first. The page id test (item 12) was
+  extended to read `src/page/*.js`.
+
+**How each step was proven.** (1) The moved lines were compared with the old
+section by a script (unindented, `vars.` taken off, the few rewritten access
+paths read back): 0 lines differ in every step, and each step's reviewer
+repeated the comparison. (2) Node tests written first for what can run
+without a page, and mutations of the module each caught by one. (3) The
+browser suite (item 6): the step's own test files against the build and with
+`--dev` (the modules as real ES imports), then the whole suite, clean after
+every step (53 tests, 55 from the fourth step); in two early steps a run on a
+busy machine first failed tests that were then hardened against load (none
+was a fault in the page), and from the fourth step on the first run was
+clean every time. (4) `npm test` and the build. The key
+handler's rewrite as a table was also run side by side with the old chain in
+node over 51,850 combinations of key, focus, modifiers and page state (the
+review: 564,928): no difference for any key a browser sends.
+
+**What it cost.** About 650 lines more in all (1,265 + 1,444 in the modules,
+against 2,053): each module's header (what it owns and what it needs, 20 to
+40 lines; `keys.js` more) and the hooks objects. A review per step (eight)
+and one fix round (Task 13's, tests only). The browser suite had to be hardened
+against machine load first (a separate task), since every step ran it.
+
+**For a sibling.** Do it after its browser suite exists (item 6) and in the
+same order (timers first; the keys last, since they touch everything); copy
+the factory / `vars` / arrow pattern from any one module here (`src/page/dice-roll.js`
+is the smallest), and expect `app.js` to stay large unless the game flow and
+the board's rendering move too.
 
 **Why it matters.** Logic in the page controller can only be checked in a
 browser or by hand; the same logic in a module is tested in milliseconds and
@@ -657,7 +747,9 @@ can be changed with confidence.
 `7a5a831`), `src/turn.js` and `test/flow.test.js` (`0912dc3`),
 `src/cube-flow.js` (`bdccbcc`). The split: spec
 `docs/superpowers/specs/2026-10-02-browser-tests-and-app-split-design.md`
-(Part 2), plan `e63ef67`.
+(Part 2), plan `e63ef67`; the steps are commits `63af67a` (timers and the
+`page` object) to `b3991b4` (the key table), one per module, listed in
+`docs/progress.md` (Tasks 9 to 16).
 
 **Evidence.**
 
@@ -685,7 +777,8 @@ can be changed with confidence.
 - `src/turn.js` and `src/cube-flow.js` do not apply: a move in Go or Reversi
   is one click, and neither app has a cube.
 
-**Porting, step by step (the coach queue; the rest waits for the split).**
+**Porting, step by step (the coach queue; the split of the rest follows the
+pattern above, once the sibling has its browser suite).**
 
 1. Move `coachQueue`, `scheduleCoach`, `startCoachJob`, `stopCoach` and the
    grading trigger into `src/coach-queue.js` as a class taking the engines
@@ -731,7 +824,13 @@ Blunder.
   and a move graded worse than good is checked side by side against an
   equally deep read after the coach's move
   (GoYomi `src/coach.js:315` `export function reviewNeeded(g, before) {`).
-  Already handled. To know: coach reads have a time limit on slow devices
+  Already handled. To know: when it does count, the parent's entry is
+  blended in the played move's favour, never against it: lines 272 to 274
+  take the better of the read after the move and the parent's entry (capped
+  at 0.1 in win rate and 3 points above the read after), so a parent's
+  shallow entry (30 visits or more) can only make the move look better, up to
+  those caps; this app has no such blend (a shallow read is refused, not
+  mixed in). Also to know: coach reads have a time limit on slow devices
   (GoYomi `src/app.js:553` `maxTime: playouts / 2.5,`), so the read after
   the played move and the check read can end at different visit counts, and
   the grade does not record that (this app's equivalent is `grade.shallow`).
@@ -940,6 +1039,7 @@ owner; no work is proposed here.
   branch and any newer commits on GitHub, or in the owner's own clone, were
   not looked at.
 - Whether a notices file is legally required for Reversiology (item 14).
-- This app's split of `src/app.js` (item 8) had not been done when this was
-  written; the section describes the plan.
+- This app's split of `src/app.js` (item 8) was done after the rest of this
+  document was written; item 8's account of it was added then, from this
+  repository alone (nothing in the siblings was read again for it).
 - The sizes in the summary are estimates from reading, not measured.

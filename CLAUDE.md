@@ -12,7 +12,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
     npm test                           = node --test test/*.test.js  (398 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
-    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (53 tests, 3 to 4.5 minutes; see Browser tests)
+    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (55 tests, about 3 to 4 minutes; see Browser tests)
     npm run test:browser -- --dev test/browser/driver.test.mjs    the source page instead of the build; one file
     npm run test:all                   npm test, then npm run test:browser
     npm run build                      dist/: classic scripts, stamped files, backgammon.zip
@@ -57,16 +57,49 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `sound.js`, `zzfx.js` | sound effects, synthesised |
 | `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); the data download has a deadline (`DOWNLOAD_MS`, 30 s), a worker that broke is replaced by the next `search()`; `?noweights` simulates missing data |
 | `engine-worker.js` | the worker: one job at a time, progress streamed, pip-count fallback when the data fails |
-| `app.js` | the page controller (about 1,270 lines, split into `src/page/`) and the `window.gammon` hooks; `page`, the object its modules share |
-| `page/timers.js` | `makeTimers(hooks)`: the tracked timers (`later`, `drop`, `runTimers`) and `settle` / `idleCheck` |
-| `page/ai-turn.js` | `makeAITurn(hooks)`: the AI opponent's turn (`aiMove`), `cancelAI`, and the AI's state behind getters (`page.ai.node`, which `app.js` reads as `page.aiNode`; `thinking`; `anim`, its play as far as shown); every `await` is followed by its token check |
-| `page/dice-roll.js` | `makeDiceRoll(hooks)`: the dice in the air (`rollEffect`, `cancelRoll`, `ROLL`, the reduced-motion check) and `rolling` behind a getter (`page.diceRoll.rolling`, which `app.js` reads as `page.rolling`) |
-| `page/coach-actions.js` | `makeCoachActions(hooks)`: what the coach shows and does on request: the hint (`toggleHint`, `hintsFor`), Their idea (`toggleThreat`, `threatPlay`, `threatHtml`), the Try preview (`peekAt`, `disarm`), `tryInstead`, `backToMine`, `retry`, `reveal`, `clearCoachViews`; their state behind getters (`hintOn`, `threat`, `peek`, `armed`, `ending`, which `app.js` reads as `page.hintOn` and so on; `armed` also has a setter, for the card's first tap) |
-| `page/coach-card.js` | `makeCoachCard(hooks)`: the coach's card (`renderCoach`: win bar, stake line, luck, the last two plays and the cube's part in their turns with their buttons, hint and Their idea boxes, the coach-off note; its height, which only grows), which plays and cube decisions it is about (`cardEntries`, `feedbackNode`, `cubeFeedbackNode`, `recentPlays`), and the coach's words (`reasonsFor`, `gradeSpeech`, `cubeSpeech`, `sideCtx`, `CUBE_DID`) |
-| `page/review.js` | `makeReview(hooks)`: after a game: `gameOver` (said once, the score counted once through `cube-flow.js` `scoreGame`, never on a tried line), `resultText`, the ladder (`gameOutcome`, `ladderLevel`, `ladderSentence`, `nextGameNote`), and the score panel (`renderScorePanel`; `afterGameHtml`: the totals line and the key moments); no state of its own (the score and `overShown` stay in `app.js`) |
-| `page/cube-ui.js` | `makeCubeUI(hooks)`: the doubling cube on the page: the player's `double` and `answer`, the double and the answer on the record by either side (`offer`, `answered`), the take-or-pass dialog (`syncDoubleDlg`; T and P; Escape refused, and a dialog the browser closes all the same opened again by its `close` listener), the Double button (`syncDoubleBtn`, from `renderNav`) and the cube's listeners (`setupCubeControls(keep)`, from `setupControls`), `cubeHint`, `tryCube`; the cube's rules stay in `cube-flow.js` |
-| `page/keys.js` | `makeKeys(hooks)`: the page's keys as data (`keyAction(e, context)`: the action a key takes or null, by the focus, the AI's turn and a held key's repeat; `keyKept`: whether the page keeps it from the browser; both pure, `test/keys.test.js`), the document's keydown listener that reads the context and runs the action (`setupKeys`, from `setupControls`), `TOGGLES`, the show toggles with their letters (`app.js` imports it for their markup), the board's cursor readout (`onCursor`) and name (`labelBoard`), the prompt for what to do now (`sayPrompt`) and the roll said (`sayRoll`); the board's own keys are `view.js`'s, T and P on the take-or-pass dialog `page/cube-ui.js`'s |
-| `page/persist.js` | `makePersist(hooks)`: the page's `storage`, `save` / `load` (key `STORE`, `pathOf`, `readSettings`), the "not being saved" line (`kept`, `notSaved`), `exportGame` / `importGame` |
+| `app.js` | the page controller (about 1,280 lines; its areas are in `src/page/`): the state, the game flow, navigation, the top-level render and the board's, the controls, the boot and the `window.gammon` hooks; `page`, the object its modules are made on (see below the table) |
+| `page/timers.js` | `makeTimers(hooks)`: the tracked timers (`later`, `drop`, `runTimers`), `settle` and `idleCheck` |
+| `page/persist.js` | `makePersist(hooks)`: the page's `storage`, `save` / `load` (`STORE`, `pathOf`, `readSettings`), the "not being saved" line (`kept`, `notSaved`), `exportGame` / `importGame` |
+| `page/ai-turn.js` | `makeAITurn(hooks)`: the AI's turn (`aiMove`) and `cancelAI`; its state behind getters (`node`, read as `page.aiNode`; `thinking`; `anim`); every `await` followed by its token check |
+| `page/dice-roll.js` | `makeDiceRoll(hooks)`: the dice in the air (`rollEffect`, `cancelRoll`, `ROLL`); `rolling` behind a getter, read as `page.rolling` |
+| `page/coach-card.js` | `makeCoachCard(hooks)`: the coach's card (`renderCoach`, its height), which decisions it is about (`cardEntries`, `feedbackNode`, `cubeFeedbackNode`) and the coach's words (`reasonsFor`, `gradeSpeech`, `cubeSpeech`, `CUBE_DID`) |
+| `page/coach-actions.js` | `makeCoachActions(hooks)`: the coach on request: Hint, Their idea, the Try preview, Try it instead, Back to my move, Try again / Show answer; its state (`hintOn`, `threat`, `peek`, `armed`, `ending`) read as `page.hintOn` and so on |
+| `page/review.js` | `makeReview(hooks)`: `gameOver` (the score counted once, never on a tried line), the result, the ladder and the score panel; no state of its own |
+| `page/cube-ui.js` | `makeCubeUI(hooks)`: `double`, `answer`, `offer`, `answered`, the take-or-pass dialog (`syncDoubleDlg`), the Double button, `cubeHint`, `tryCube`; the cube's rules stay in `cube-flow.js` |
+| `page/keys.js` | `makeKeys(hooks)`: the keys as data (`keyAction`, `keyKept`: pure, `test/keys.test.js`) and their listener (`setupKeys`), `TOGGLES`, the cursor readout (`onCursor`), `labelBoard`, `sayPrompt`, `sayRoll` |
+
+**How the page's modules are made.** Each `src/page/<name>.js` exports a
+factory, `make<Name>(hooks)`, and keeps no state at module level (beside
+the factories only constants and pure functions are exported: `ROLL`,
+`STORE`, `pathOf`, `TOGGLES`, `keyAction`, `keyKept`). `app.js` calls each factory once, in the section the
+code came from, and keeps the result on `page` (`page.timers`,
+`page.persist`, `page.ai`, `page.diceRoll`, `page.coachActions`,
+`page.coachCard`, `page.review`, `page.cubeUI`, `page.keys`); then a
+`const { … } = page.<name>;` takes out the functions `app.js` calls, so its
+call sites did not change. The rules:
+
+- A module gets only what it needs, as one hooks object built in `app.js`,
+  never the whole `page` (so a node test passes a small fake). The `app.js`
+  variables it reads or writes come as getters and setters in an object of
+  its own, `vars` (`vars: { get game() { return game; }, set live(on) { live = on; } }`).
+- A function made later in `app.js` (another module's) is passed as an arrow,
+  `save: () => save()`, reached when called; passing the bare name would read
+  a `const` before it is made. A value (an object such as `CUBE_DID`) is
+  passed only once it exists.
+- A module's own state is shown through getters (`page.ai.node`,
+  `page.diceRoll.rolling`, `page.coachActions.peek`); `page` has getters of
+  the old names over them (`page.aiNode`, `page.rolling`, `page.peek`, …),
+  which throw if read before that module is made. Its other getters (`game`,
+  `settings`, `turn`, …, `view`) and callbacks (`render`, `afterChange`,
+  `announce`, `flash`) are read by nothing today: every module gets its own hooks.
+- A module never imports another page module; they reach each other only
+  through the hooks `app.js` gives them. Imports of plain modules
+  (`board.js`, `coach.js`, …) are fine, except `sound.js` (it makes an
+  `AudioContext` at load, which node has not): `playSound` is a hook.
+- **After a change to `src/app.js` or `src/page/*`, run `npm run test:browser`.**
+  The node tests of the modules (`test/timers.test.js`, `persist`,
+  `diceroll`, `coachcard`, `coachactions`, `review`, `keys`) hold what they
+  can without a page; the browser suite holds the rest.
 
 `src/engine/` (ported from gnubg; every ported block names its source function):
 
@@ -122,13 +155,18 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
 
 **After a change to `src/app.js` or `src/page/*`, run `npm run test:browser`.**
 The node suite does not load the page; these tests are what hold it. The
-whole suite is 53 tests in three to four and a half minutes (175 to 272 s
-over five runs on 2026-10-02, all clean; one Chrome per file). The spread is
-the machine's load, not any one test: the same whole game took 6 s on one
-run and 29 s on another. Nothing in it sleeps, so a slow run is slow, not
-flaky. An input that must land inside one of the page's own short moments
-(the dice in the air, the AI's checkers on their way) waits for that moment
-in the page (`when`), not by polling from node, and is sent at once; should
+whole suite is 55 tests in about three to four minutes (one Chrome per
+file; 189 s and 187 s in a row on 2026-10-03, both clean; 151 to 272 s over
+the runs before that). The spread is the machine's load, not any one
+test: the same whole game took 6 s on one run and 29 s on another. Nothing in it sleeps. A few tests were
+hardened against machine load (2026-10-03, "Hardening" in
+`docs/progress.md`): before that, `mind.test.mjs` 10 and 11, `keys.test.mjs`
+27 and the driver's "Chrome dying" test could fail on a busy machine. Under
+very heavy load (a dozen CPU burners) the game tests still pass, but the
+driver may wait up to 30 s for a dying Chrome to be seen exiting
+(`EXIT_GRACE_MS`, below). An input that must land inside one of the page's
+own short moments (the dice in the air, the AI's checkers on their way)
+waits for that moment in the page (`when`), not by polling from node, and is sent at once; should
 a busy machine still make it late, the probe says so ("missed the window")
 and the test tries once more with a fresh game before failing. Proven under
 three CPU burners (2026-10-03, `docs/progress.md`).
@@ -256,8 +294,10 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   (seed 11: the same dice, step and board; the turn then finishes), saves
   that can't be read (not JSON, the wrong shape, a real save's game cut in
   half: a fresh game and "could not be read", still shown 1.5 s after
-  `settle()`), a real save whose `path` leads nowhere (`[99, 0, "at"]`: the
-  game at its start, nothing said), a study game not yet rolled, writes
+  `settle()`), a real save whose `path` goes astray (the game is read and
+  stands at the deepest node the path reaches, nothing said: `[99, 0, "at"]`
+  fails at its first step, so the start; `[0, 0, 99]` (seed 11) at depth 2,
+  the node its two good steps reach), a study game not yet rolled, writes
   refused (`gammon.storage.setItem` replaced, then put back) and storage
   blocked (`open({ blockStorage: true })`).
 - `failure.test.mjs`: the page without its data (`?fast&noweights`): the

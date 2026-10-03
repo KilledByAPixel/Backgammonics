@@ -1089,7 +1089,7 @@ In the factory, `keyContext(e)` reads the context from the focus and `page.aiNod
 - `local/t16-equiv.mjs` runs the old chain (the plain move's module) and the new dispatch side by side in node, with a fake document. It covers 61 keys, 17 focus targets (including a non-element, a checkbox in a dialog and the dice), 5 modifier states, held or not, and 5 page states: 51,850 cases. The old handler acted in 3,532 of them and kept the key in 3,840. In 0 cases do the calls, their order, `preventDefault`, the toggles or the selection differ.
 - 15 mutations of the new module (`local/t16-mutate.mjs`): the comparison sees 13. The two it does not see make no difference given the guards: the AI-turn rule dropped, and `aiTurn` always false. The node test sees 11, including the dropped AI-turn rule.
 
-The one input where the two differ is not a key the browser sends: an `e.key` of `constructor`. Old: a property of the plain object. New: a `Map`, so nothing happens.
+The only inputs where the two differ are not keys the browser sends: an `e.key` of `constructor` or `__proto__`. Old: a property every plain object has (the old table was one). New: a `Map`, so nothing happens. (This note first named only `constructor`; the review named `__proto__` too.)
 
 **Runs after the restructure.**
 - `keys.test.mjs` with `mind.test.mjs`: 8 of 8, built and with `--dev`.
@@ -1097,3 +1097,17 @@ The one input where the two differ is not a key the browser sends: an `e.key` of
 - `npm test`: 398 of 398 (391 + 7; 140 s).
 
 `src/page/keys.js` is 184 lines; `src/app.js` is unchanged at 1,265.
+
+## Task 17: what remains in app.js, and the hand-over (2026-10-03)
+
+**`src/app.js`.** Read top to bottom: imports; defaults and constants (`COACH_DEPTHS`, `MARK`, `DEFAULTS`, `PACE`) and the state variables; the `page` object (with `page.timers`); the engines, the coach queue and the board's view; helpers; the game flow (`newGame`, `afterChange`, `syncTurn`, `proceed`, `roll`, `rolled`, `commitPlay`, `done`, `onPoint`, `undoStep`, `takeBack`, `resign`), with `page.diceRoll` made inside it; `page.ai`; the coach's callbacks (`coachFailed`, `onRead`, `announceLuck`, `announceGrade`), then `page.coachActions`, `page.coachCard`, `page.review`, `page.cubeUI`; navigation (`goTo`, `nav`); the top-level `render` and the board's rendering, the players, the flagged counts, `renderNav`, `renderStatus`; `page.persist`, `page.keys`; the dialogs' and controls' set-up; boot; `window.gammon`. The header comment now says so (comment only). 1,265 lines before, 1,282 after (the header). Modules: `timers.js` 59, `persist.js` 158, `ai-turn.js` 147, `dice-roll.js` 64, `coach-card.js` 296, `coach-actions.js` 203, `review.js` 154, `cube-ui.js` 179, `keys.js` 184.
+
+**Carried items.**
+- `src/view.js` comment: Space rolls in `src/page/keys.js`, not `app.js` (comment only).
+- Task 16's equivalence note above names `__proto__` beside `constructor`.
+- **`MaxListenersExceededWarning: 11 exit listeners added to [process]`** (every `npm test` since the build guard's tests): `test/build.test.js` added one `process.on('exit')` per temporary folder (the build output, four copies of the repository, seven scratch folders: twelve). Found with `node --trace-warnings --test test/build.test.js` (the stack named `scratch`). Now one listener removes every folder in a list (`tempDir(prefix)`). The file: 10 of 10, no warning, no folder of its own left in the temp directory. Committed on its own.
+- `docs/for-the-sibling-apps.md`: item 8's split section rewritten as done (the modules with lines and node tests, the pattern, how each step was proven, what it cost, advice for a sibling); item 1 points at `git -C C:\dev\claude\backgammon show 09d73c3` and says how the tests make the copy of the repository they build in (and the one exit listener); `.github` named as a candidate for the siblings' `INPUT_DIRS`; item 9's GoYomi bullet says that `coach.js:272-274` blends the parent's entry in the played move's favour (capped at 0.1 win rate, 3 points); section 5's last bullet updated. Nothing else in the document was re-checked; nothing in the siblings was run.
+- `CLAUDE.md`: counts (55 browser, 398 node), the browser suite's time and its load sensitivity (the hardened tests, the driver's 30 s wait for a dying Chrome), the saving test's stale path (both cases), the module map's `src/page/*` rows one short line each, and "How the page's modules are made" (factory, narrow hooks, `vars`, arrows for later functions, getters, no imports between page modules, the browser-suite rule).
+- `docs/morning-notes.md`: the section "Browser tests and the page split" for the owner; the "Run it" numbers; gaps 6, 10 and 13 pointed at it.
+
+**Runs.** `npm test` 398 of 398 (134 s), no warning. `npm run build` passes. `npm run test:browser` twice in a row: 55 of 55 (189 s, exit 0), then 55 of 55 (187 s, exit 0); no window missed in either.
