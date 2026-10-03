@@ -1070,3 +1070,30 @@ From the review. `src/` is untouched.
 **Runs.** `npm run test:browser -- test/browser/keys.test.mjs test/browser/mind.test.mjs` 8 of 8, the same with `--dev` 8 of 8; the whole browser suite 55 of 55 (170 s), first run; `npm test` 391 of 391 (137 s).
 
 **`src/app.js`:** 1,319 lines before, 1,265 after. `src/page/keys.js`: 128 lines.
+
+**The key handler as a table (second commit).** The handler was one chain of sixteen `if`s, so it became data and a dispatch. In `src/page/keys.js`, at the top level and pure:
+- `keyAction(e, context)`: the name of the action a key takes (`prev`, `next`, `first`, `last`, `roll`, `undoStep`, `double`, `takeBack`, `hint`, `threat`, `clear`, `speech`, `repeat`, `show:<setting>`) or null. `context` is `{ inDialog, target, aiTurn, repeat }`, as the plan has it. Null with Ctrl, Meta or Alt; in a dialog, a select, a text field or a textarea; for Space on a button; for any repeat; and for Space, Backspace and D during the AI's turn (Take back still acts: a deliberate cancel).
+- `keyKept(e, context)`: whether the page keeps the key from the browser (`preventDefault`). A second function because the old chain kept a key it knew even when its action did nothing: Space during the AI's turn called `roll()`, which refused, and the key was still kept, so the page did not scroll. Held, only Space and Enter are kept, as before.
+
+In the factory, `keyContext(e)` reads the context from the focus and `page.aiNode`, and `ACTIONS` holds the old branches' bodies. The listener runs the action, then `preventDefault()` if `keyKept`, in the old order. Skipping `roll()`, `double()` and `undoStep()` during the AI's turn changes nothing: each one's first line refuses while `page.aiNode` is set. The keys that keep acting during the AI's turn (the arrows and the other navigation keys, H, O, R, S, Esc, the toggles) act as they did, since mapping them to null would have changed behaviour.
+
+**Proof.**
+- `test/keys.test.js` has 7 tests, written first. RED: the module did not export `keyAction`. They check:
+  - every `<kbd>` in the Learn section's Keyboard list maps to its action on the page, in both cases, or is named as not the page's (Tab, the board's up and down arrows and Enter, T in the dialog);
+  - the toggles' letters follow `TOGGLES`;
+  - nothing fires with `repeat: true`;
+  - letters in a select, a field or a dialog give null and are not kept;
+  - the action keys during the AI's turn give null except Take back, and are still kept;
+  - Space on a button;
+  - the modifiers.
+- `local/t16-equiv.mjs` runs the old chain (the plain move's module) and the new dispatch side by side in node, with a fake document. It covers 61 keys, 17 focus targets (including a non-element, a checkbox in a dialog and the dice), 5 modifier states, held or not, and 5 page states: 51,850 cases. The old handler acted in 3,532 of them and kept the key in 3,840. In 0 cases do the calls, their order, `preventDefault`, the toggles or the selection differ.
+- 15 mutations of the new module (`local/t16-mutate.mjs`): the comparison sees 13. The two it does not see make no difference given the guards: the AI-turn rule dropped, and `aiTurn` always false. The node test sees 11, including the dropped AI-turn rule.
+
+The one input where the two differ is not a key the browser sends: an `e.key` of `constructor`. Old: a property of the plain object. New: a `Map`, so nothing happens.
+
+**Runs after the restructure.**
+- `keys.test.mjs` with `mind.test.mjs`: 8 of 8, built and with `--dev`.
+- The whole browser suite: 55 of 55 (189 s), first run.
+- `npm test`: 398 of 398 (391 + 7; 140 s).
+
+`src/page/keys.js` is 184 lines; `src/app.js` is unchanged at 1,265.

@@ -1,7 +1,10 @@
 // The keyboard on the page, and what is said for the player to act on. The
-// page's keys: the document's keydown listener (Space, Backspace, D, U, H, O,
-// R, S, Esc; the arrows, Home, End, PgUp and PgDn step through the game) and
-// the letters of the show toggles (TOGGLES, the toggle-key table). The board's
+// page's keys (Space, Backspace, D, U, H, O, R, S, Esc; the arrows, Home, End,
+// PgUp and PgDn step through the game; the letters of the show toggles,
+// TOGGLES): as data, keyAction(e, context), the action a key takes or null,
+// and keyKept(e, context), whether the page keeps it from the browser, both
+// pure (test/keys.test.js); the document's keydown listener (setupKeys) reads
+// the context (keyContext) and runs the action (ACTIONS). The board's
 // cursor: what is on the point it reaches, said (onCursor, the view's callback,
 // with owns), and the board's name, which says whose turn it is and the dice
 // (labelBoard). The prompt for what to do now (sayPrompt) and the roll said
@@ -11,11 +14,14 @@
 // take-or-pass dialog are page.cubeUI's. Moved from the top, "helpers", "game
 // flow", "rendering" and "dialogs & controls" sections of src/app.js; only how
 // it reaches the page changed (the hooks below), and the lines from inside
-// setupControls are wrapped in a function of their own, called where they were.
+// setupControls are wrapped in a function of their own, called where they
+// were; the key handler's chain of ifs then became the table below and a
+// dispatch, which do what it did, key for key.
 //
 // Owns: TOGGLES (each show toggle: its setting, label, help and key; app.js
-// reads it for the toggles' markup); owns(side), sayPrompt(node),
-// sayRoll(node), onCursor(slot), labelBoard(), setupKeys().
+// reads it for the toggles' markup), keyAction(e, context), keyKept(e,
+// context); owns(side), sayPrompt(node), sayRoll(node), onCursor(slot),
+// labelBoard(), setupKeys().
 //
 // Needs from the page (makeKeys's argument):
 //   vars           the page's variables, as accessors: game, settings, turn,
@@ -44,6 +50,56 @@ export const TOGGLES = [
   ['grades', 'Grades', 'After every play the coach says how good it was and what it would have played.', 'G'],
   ['numbers', 'Point numbers', 'The points numbered from the side to move, as plays are written.', 'N'],
 ];
+
+// The page's keys as data. The context of a key (keyContext reads it from the page):
+//   inDialog   the focus is inside a dialog (the take-or-pass dialog has its own T and P)
+//   target     what has the focus: 'select', 'input' (a field to type in), 'textarea',
+//              'button' (a button, link, summary, checkbox or radio), 'board' or 'other'
+//   aiTurn     the AI's turn, from its roll to its last checker (page.aiNode)
+//   repeat     the key is held: its repeat
+// Named keys by e.key as it is, letters in either case (Shift+D doubles too).
+const NAMED = new Map([
+  ['ArrowLeft', 'prev'], ['ArrowRight', 'next'], ['Home', 'first'], ['End', 'last'], ['PageUp', 'prev'], ['PageDown', 'next'],
+  [' ', 'roll'], ['Backspace', 'undoStep'], ['Escape', 'clear'],
+]);
+const LETTERS = new Map([
+  ['s', 'speech'], ['r', 'repeat'], ['d', 'double'], ['u', 'takeBack'], ['h', 'hint'], ['o', 'threat'],
+  ...TOGGLES.map(([key, , , k]) => [k.toLowerCase(), `show:${key}`]),
+]);
+// The player's moves on the game that wait while the AI plays (each would do
+// nothing then). Not Take back: deliberate, also while the AI is thinking, it
+// cancels the AI and says where it went back to.
+const NOT_IN_AI_TURN = new Set(['roll', 'undoStep', 'double']);
+
+// The key is the page's to look at: no Ctrl, Meta or Alt. Leave typing alone,
+// but a focused toggle must not swallow the game shortcuts; a select has its
+// own keys, and typeahead.
+const pagesKey = (e, { inDialog, target }) =>
+  !(e.ctrlKey || e.metaKey || e.altKey) && !inDialog && target !== 'input' && target !== 'textarea' && target !== 'select';
+// The page's key, whether or not it can act now. Space on a focused button
+// presses that button, not Roll as well.
+function keyOf(e, context) {
+  if (!pagesKey(e, context) || (e.key === ' ' && context.target === 'button')) return null;
+  return NAMED.get(e.key) || LETTERS.get(e.key.toLowerCase()) || null;
+}
+
+// What a key pressed on the page does: the name of its action (ACTIONS, in
+// makeKeys; 'show:<setting>' switches a show toggle), or null.
+export function keyAction(e, context) {
+  const action = keyOf(e, context);
+  // A held key does not act again, the navigation keys included.
+  if (!action || context.repeat) return null;
+  return context.aiTurn && NOT_IN_AI_TURN.has(action) ? null : action;
+}
+
+// Whether the page keeps the key from the browser (preventDefault): each of its
+// keys, also one that can't act now (Space during the AI's turn does not scroll
+// the page); held, only Space and Enter.
+export function keyKept(e, context) {
+  if (!pagesKey(e, context)) return false;
+  if (context.repeat) return e.key === ' ' || e.key === 'Enter';
+  return keyOf(e, context) !== null;
+}
 
 export function makeKeys({
   vars, $, view, SIDE_NAME, name, humanActs, canRoll, canDouble, shown, shownDice, announce,
@@ -83,44 +139,44 @@ export function makeKeys({
     }));
   }
 
-  // The page's keys (in setupControls): the document's keydown listener and
-  // the letters of the show toggles.
+  // What each of keyAction's actions does.
+  const ACTIONS = {
+    prev: () => nav('prev'), next: () => nav('next'), first: () => nav('first'), last: () => nav('last'),
+    roll: () => { if (roll()) focusBoard(); },
+    undoStep: () => undoStep(),
+    speech: () => { if (!$('#optSpeak').disabled) $('#optSpeak').click(); },
+    repeat: () => repeatLast(),
+    double: () => { if (double()) focusBoard(); },
+    takeBack: () => takeBack(),   // deliberate, also while the AI is thinking: it cancels the AI and says where it went back to
+    hint: () => toggleHint(),
+    threat: () => toggleThreat(),
+    clear: () => { if (vars.turn && vars.turn.selected !== null) announce('Selection cleared.'); if (vars.turn) vars.turn.selected = null; vars.picked = [0, 0]; clearCoachViews(); render(); },
+  };
+  // A show toggle switched by its letter.
+  function show(key) {
+    vars.settings.show[key] = !vars.settings.show[key];
+    syncOptions(); save(); render();
+  }
+
+  // A key's context for keyAction, read from the page: where the focus is (a
+  // text input is any input but a checkbox or a radio), whether the AI is at work.
+  function keyContext(e) {
+    const t = e.target instanceof Element ? e.target : null;
+    const target = !t ? 'other'
+      : t.closest('textarea') ? 'textarea'
+      : t.closest('input:not([type=checkbox]):not([type=radio])') ? 'input'
+      : t.closest('select') ? 'select'
+      : t.closest('button, summary, a, input') ? 'button'
+      : t.closest('.board-svg') ? 'board' : 'other';
+    return { inDialog: !!(t && t.closest('dialog')), target, aiTurn: !!vars.aiNode, repeat: e.repeat };
+  }
+
+  // The page's keys (in setupControls): the document's keydown listener.
   function setupKeys() {
-    const toggleKey = Object.fromEntries(TOGGLES.map(([key, , , k]) => [k.toLowerCase(), key]));
     document.addEventListener('keydown', e => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      let onButton = false;
-      if (e.target instanceof Element) {
-        // Leave typing alone, but a focused toggle or select must not swallow the game shortcuts.
-        if (e.target.closest('textarea, dialog, input:not([type=checkbox]):not([type=radio])')) return;
-        if (e.target.closest('select')) return;   // its own keys, and typeahead
-        onButton = !!e.target.closest('button, summary, a, input');
-      }
-      const k = e.key.toLowerCase();
-      // A held key does not act again, the navigation keys included.
-      if (e.repeat) { if (e.key === ' ' || e.key === 'Enter') e.preventDefault(); return; }
-      if (e.key === 'ArrowLeft') nav('prev');
-      else if (e.key === 'ArrowRight') nav('next');
-      else if (e.key === 'Home') nav('first');
-      else if (e.key === 'End') nav('last');
-      else if (e.key === 'PageUp') nav('prev');
-      else if (e.key === 'PageDown') nav('next');
-      // Space on a focused button presses that button, not Roll as well.
-      else if (e.key === ' ' && !onButton) { if (roll()) focusBoard(); }
-      else if (e.key === 'Backspace') undoStep();
-      else if (k === 's') { if (!$('#optSpeak').disabled) $('#optSpeak').click(); }
-      else if (k === 'r') repeatLast();
-      else if (k === 'd') { if (double()) focusBoard(); }
-      else if (k === 'u') takeBack();   // deliberate, also while the AI is thinking: it cancels the AI and says where it went back to
-      else if (k === 'h') toggleHint();
-      else if (k === 'o') toggleThreat();
-      else if (e.key === 'Escape') { if (vars.turn && vars.turn.selected !== null) announce('Selection cleared.'); if (vars.turn) vars.turn.selected = null; vars.picked = [0, 0]; clearCoachViews(); render(); }
-      else if (toggleKey[k]) {
-        const key = toggleKey[k];
-        vars.settings.show[key] = !vars.settings.show[key];
-        syncOptions(); save(); render();
-      } else return;
-      e.preventDefault();
+      const context = keyContext(e), action = keyAction(e, context);
+      if (action) { if (action.startsWith('show:')) show(action.slice(5)); else ACTIONS[action](); }
+      if (keyKept(e, context)) e.preventDefault();
     });
   }
 
