@@ -266,10 +266,10 @@ Most important first.
 
 1. **No dragging of checkers.** Click or tap only (ruling 12). The spec asked
    for both.
-2. **The icon and share image are placeholders.** The name is chosen:
+2. **There is no share image and no canonical address.** The name is chosen:
    Backgammonics (2026-10-03), in `src/name.js`, `index.html`, `README.md` and
-   `package.json`. The icons are Reversiology's. There is no share image and no
-   canonical address.
+   `package.json`. The icon is the owner's `icon-512.png` (2026-10-03); the
+   smaller icons are made from it.
 3. **Nothing is published, and the workflow is not set up for this repo.**
    `.github/workflows/pages.yml` is copied from the sibling apps and publishes
    on a push to `main`; this repo's branches are `master` and `build`.

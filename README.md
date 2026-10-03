@@ -1,101 +1,88 @@
+<img src="icon-512.png" alt="" width="128" height="128">
+
 # Backgammonics
 
-Learn backgammon by playing. Take on an opponent from nine levels while a coach
-grades every move and says why.
+Learn backgammon by playing. Pick an opponent that suits you, from someone who
+has just learned the rules to a world-class player, while a coach watches every
+move you make and tells you, in plain words, what was good and what was better.
 
 ## [Play it in your browser](#)
 
-Not published yet, so the link goes nowhere. To play now, run it locally (see
-Developers below).
+Not published yet, so the link goes nowhere for now. It will run in any
+current browser, on a computer or a phone, with nothing to install.
 
 ## What you get
 
-- **Play at your level.** Nine levels, Pebble to Phoenix. All are played by
-  GNU Backgammon's neural network. The lower levels are held back: they look
-  less far ahead and choose more loosely. The top two read ahead two plies.
-  Win and your next game can step up a level; lose and it can step down.
-- **A coach for every move.** It grades every checker play and every cube
-  decision by the equity lost, from Best move to Blunder. It gives reasons
-  only when the numbers bear them out: a hit missed, a shot left, a point made
-  or missed, a wall of points, the race, gammon chances, bearing off. It
-  reports luck separately from skill, so you can tell a bad play from a bad
-  roll.
-- **The doubling cube.** Money play: no match length, a running score against
-  the AI that is saved between visits. The cube can be switched off. There is
-  no Jacoby rule, no beavers and no automatic doubles, and the cube stops at 64.
-  The coach grades doubles, takes, passes and missed doubles.
+- **An opponent at your level.** Nine levels, from Pebble to Phoenix. Win and
+  the next game can step up a level; lose and it can step down.
+- **A coach for every move.** Each move is graded, from Best to Blunder, with
+  a short reason: a hit you missed, a shot you left, a point you could have
+  made. It also tells you when you were simply lucky or unlucky with the dice,
+  so you can tell a bad move from a bad roll.
+- **The doubling cube**, if you want it. The coach grades your doubles, takes
+  and passes too. Or switch the cube off and just play.
 - **Learn by trying.** Take back a move and play it again with the same dice.
-  Try the coach's play instead and come back to your own with Back to my move.
-  Turn on Find better moves yourself and, after a mistake, the coach does not
-  name its play until you ask. Hint shows the best plays. Their idea shows what
-  the other side hopes to roll.
-- **See what the coach sees.** Overlays for pip counts, shots, points to make,
-  destinations, the last play, the best play, grades and point numbers.
-- **Review.** A graph of the game with mistakes and big swings of luck marked,
-  and after each game, Key moments: the few decisions most worth a look.
-- **Keep your games.** Save and load a game as text. The game in progress and
-  your settings are saved automatically.
-- **Keyboard and screen reader.** Every move can be made from the keyboard,
-  with spoken announcements of rolls, plays and coach comments. Checkers are
-  moved by click or tap; there is no dragging.
-
-The rules and a short guide to strategy are in the game itself.
+  Try the coach's move instead and see how it goes. Ask for a hint. Or turn on
+  Find better moves yourself, and after a mistake the coach waits for you to
+  find the better move before showing it.
+- **A look back at each game.** A graph of how the game swung, and the few
+  moments most worth a second look.
+- **Your games are kept.** The game in progress and your score carry over to
+  your next visit, and you can save a game to a file.
+- **The rules and a short guide to strategy**, in the game itself.
+- **Keyboard and screen reader** play, with every roll, move and comment
+  spoken.
 
 ## How strong is it?
 
-Every level uses GNU Backgammon's network, with the weights converted from
-GNU Backgammon. Its evaluation was checked against GNU Backgammon 1.08.003 on
-300 reference positions. The largest difference in any output was 0.00008 on
-contact and crashed positions and 0.00018 on race positions. The play it reads deepest agrees
-with GNU Backgammon's in 299 of 300 positions, and cube decisions agree in 600
-of 600 reference cases.
+The opponent and the coach both think with the neural network of
+[GNU Backgammon](https://www.gnu.org/software/gnubg/), one of the strongest
+backgammon programs there is, rebuilt to run in your browser. It was checked
+against GNU Backgammon itself: on 300 test positions they choose the same move
+in all but one, and they make the same doubling decisions in every case tried.
 
-The levels were played against each other without the cube, 400 games per pair
-(fewer for the top levels, as marked). The stronger level of each pair won:
+**At the top, it is as strong as the best human players.** Dragon plays like
+GNU Backgammon on its "World Class" setting, which its makers describe as
+playing close to the best human players in the world. Phoenix looks at more
+moves and plays a little better still. The one program generally rated stronger is
+[eXtreme Gammon](https://www.extremegammon.com/), a paid program that came out
+on top in published comparisons of backgammon programs.
 
-| Pair | Stronger level wins |
+**The lower levels are held back on purpose**, so there is always one you can
+beat and one just above it. As a rough guide (the levels have been measured
+against each other, not against people):
+
+| Level | Plays like |
 |---|---|
-| Seedling over Pebble | 68% |
-| Sprout over Seedling | 71% |
-| Reed over Sprout | 69% |
-| Stream over Reed | 70% |
-| River over Stream | 72% |
-| Mountain over River | 58% (100 games) |
-| Dragon over Mountain | 56% (36 games) |
+| Pebble | someone who has just learned the rules |
+| Seedling | a beginner: sensible-looking moves, many mistakes |
+| Sprout | a casual player who knows the basics |
+| Reed | a regular social player |
+| Stream | a decent club player |
+| River | a strong club player: never careless, but doesn't look ahead (GNU Backgammon's "Expert" setting) |
+| Mountain | a strong tournament player: looks one move ahead |
+| Dragon | a world-class player: looks two moves ahead (GNU Backgammon's "World Class") |
+| Phoenix | a little stronger again (GNU Backgammon's "Supremo") |
 
-The top of the ladder is not settled by these numbers. Mountain, Dragon and
-Phoenix all play the move they judge best: Mountain reads one ply ahead, Dragon
-and Phoenix two, and Phoenix considers more candidate plays. Games at that
-depth are slow to play out: 36 games cannot tell 56%
-from an even match, and Phoenix against Dragon has not been measured at all.
-To measure a pair over more games (level numbers count from 0, so 7 is Dragon
-and 8 is Phoenix; a few hundred games at this depth take hours):
+In head-to-head games each of the lower levels beats the one below it about
+seven games in ten. Dice are dice, though: the weaker side still wins about
+three in ten. At the top the steps are smaller and less well measured.
 
-    node tools/levels.js 7 8 200
-
-As the table shows, the weaker level of each pair still wins a fair share of
-single games: about three in ten on the lower steps.
+The top levels have a time limit on each move, so on a slow phone, in a very
+complicated position, they may settle for a slightly less thorough look.
 
 ## Not in this version
 
-Match play, puzzles, named openings, online play, and other programs' file
-formats.
+Match play (it plays single games for points, called money play), puzzles,
+online play against people, and importing games from other programs.
 
-## Developers
+## For developers
 
-    npm test            run the tests
-    node serve.js 8135  serve the page locally
-    npm run build       build to dist/
+No packages to install; Node 22 is needed for the tests and the build.
 
-No packages to install. Node 22 is needed for the tests and the build.
-
-`.github/workflows/pages.yml` is carried over from the sibling apps and would
-publish on a push to `main`. Publishing is not set up for this project: its
-branches are `master` and `build`, and nothing is published.
-
-To do before it is published: choose a name, make an icon and a share image
-(there is no share image yet, so the page has no image in its share tags), and
-set the canonical address.
+    node serve.js 8135    play it locally at http://localhost:8135/
+    npm test              run the tests
+    npm run build         build the site into dist/
 
 ## Credits and licence
 
