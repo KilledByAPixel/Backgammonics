@@ -19,7 +19,7 @@
 //                  coachOff, turn, turnNode, aiNode (read); live, overShown (written)
 //   coach          the coach's queue: coach.inGame(node), whether a node is still in the game
 //   whoIn(side), diceText(dice), coachLevel()   names, dice and the coach's level
-//   canRoll(node), cubeHint(node)   whether the player may roll; the cube's hint (Task 15's)
+//   canRoll(node), cubeHint(node)   whether the player may roll; the cube's hint (page.cubeUI's)
 //   feedbackNode(), sideCtx(side), cubeSpeech(node)   from the coach's card (page.coachCard)
 //   cancelAI(), afterChange(), goTo(node, opts), gameOver()   the game moved on
 //   render(), renderBoard(), renderStatus(), announce(text), flash(text)

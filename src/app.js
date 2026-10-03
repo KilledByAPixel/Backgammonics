@@ -5,7 +5,7 @@ import { Position, legalPlays, applySteps, formatPlay, parsePlay } from './board
 import { Game } from './game.js';
 import { Turn } from './turn.js';
 import { loadScore, resetScore, SETTINGS_VERSION } from './session.js';
-import { tookBefore, offerText, keepLine } from './cube-flow.js';
+import { tookBefore, keepLine } from './cube-flow.js';
 import { Engine, EnginePool } from './engine-client.js';
 import { LEVELS } from './levels.js';
 import { GRADES, gradesNode, gradeOf, luckLabel } from './coach.js';
@@ -15,7 +15,7 @@ import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, verdict, luckText } fr
 import { rng, rollDice, openingRoll } from './dice.js';
 import { BoardView, slotOf, pointOf } from './view.js';
 import { initAnnouncer, announce as say, hush, setSpeech, repeatLast, speechAvailable } from './announce.js';
-import { pickupPhrase, pointReadout, playPhrase, cubePhrase, cubeLabel, resultPhrase, positionPhrase, rollPhrase, stepWords, boardLabel, forEar } from './access.js';
+import { pickupPhrase, pointReadout, playPhrase, cubeLabel, resultPhrase, positionPhrase, rollPhrase, stepWords, boardLabel, forEar } from './access.js';
 import { renderGraph } from './graph.js';
 import { checkerSound, playSound, setSoundEnabled, SOUNDS, ZZFXSound } from './sound.js';
 import { makeTimers } from './page/timers.js';
@@ -25,6 +25,7 @@ import { makeDiceRoll } from './page/dice-roll.js';
 import { makeCoachActions } from './page/coach-actions.js';
 import { makeCoachCard } from './page/coach-card.js';
 import { makeReview } from './page/review.js';
+import { makeCubeUI } from './page/cube-ui.js';
 
 const $ = s => document.querySelector(s);
 // Everything announced is said for the ear: plays and rolls in words, not notation (access.js forEar).
@@ -109,7 +110,9 @@ let prompted = null;         // the node whose "what to do now" was said
 //   and page.coachCard (src/page/coach-card.js), at the end of the coach
 //   section below, page.review (src/page/review.js, in the game over section
 //   below; it has no state of its own: the score and overShown stay here),
-//   and page.persist (src/page/persist.js, in the persistence section below).
+//   page.cubeUI (src/page/cube-ui.js, in the cube section below; its one
+//   piece of state, dlgFrom, nothing else reads), and page.persist
+//   (src/page/persist.js, in the persistence section below).
 //   Later steps of the split add theirs.
 //   A getter over a module's state (page.aiNode, page.rolling, page.peek and
 //   the coach's other views, the timers' isBusy, any page.<module>.<getter>)
@@ -118,7 +121,7 @@ let prompted = null;         // the node whose "what to do now" was said
 //   Each factory is given only the hooks it needs; a module that reads or
 //   writes the variables is given accessors for them in its hooks, an object
 //   of its own named `vars` (persist, ai, diceRoll, coachActions, coachCard,
-//   review);
+//   review, cubeUI);
 //   its own state it keeps and shows through getters (page.ai.node,
 //   page.diceRoll.rolling, page.coachActions.peek). The card writes one of
 //   the actions' (armed, on a first tap of Try) through their setter.
@@ -497,78 +500,11 @@ function resign() {
   return true;
 }
 
-// The cube's three moves. Each acts once: a second press finds the game moved on.
-// The player's double: the other side answers (the AI by itself, see aiMove).
-function double() {
-  if (!canDouble()) return false;
-  hush();
-  flashMsg = null;
-  return offer(true);
-}
-// The side to move doubles: the player's Double (mine), or the AI's.
-function offer(mine = false) {
-  const node = game.current, next = game.double();
-  if (!next) return false;
-  if (mine) keepLine(next);
-  live = true;
-  clearCoachViews();
-  playSound('dice');
-  const v = node.pos.cube.value;
-  if (next.cubeGrade) next.announced = false;
-  announce(`${cubePhrase(name(node.pos.turn), 'double', v * 2)}${humanActs(3 - node.pos.turn) ? ' Press T to take or P to pass.' : ''}`);
-  afterChange();
-  announceGrade(next);
-  return true;
-}
-// The player's answer to a double.
-function answer(take) {
-  if (!mustAnswer()) return false;
-  hush();
-  flashMsg = null;
-  return answered(take, true);
-}
-// A double is taken or passed: by the player (mine), or by the AI.
-function answered(take, mine = false) {
-  const next = take ? game.take() : game.pass();
-  if (!next) return false;
-  if (mine) keepLine(next);
-  live = true;
-  clearCoachViews();
-  if (next.cubeGrade) next.announced = false;
-  announce(cubePhrase(name(next.side), take ? 'take' : 'pass', next.pos.cube.value));
-  afterChange();
-  // The coach on the double (kept back while the answer was the player's to find), then on the answer.
-  announceGrade(next.parent);
-  announceGrade(next);
-  if (game.isOver()) gameOver();
-  return true;
-}
-
-// The take-or-pass dialog: up for as long as a double waits for the player's
-// answer, whatever else is drawn (a reload opens it again from the saved game).
-let dlgFrom = null;       // what had focus when the take-or-pass dialog came up
-function syncDoubleDlg() {
-  const dlg = $('#doubleDlg'), node = game.current;
-  if (!mustAnswer(node)) {
-    if (dlg.open) {
-      dlg.close();
-      // Back where the player was: the control that had focus, or the board.
-      if (dlgFrom && dlgFrom.isConnected && !dlgFrom.disabled) dlgFrom.focus(); else focusBoard();
-    }
-    return;
-  }
-  const c = node.pos.turn;
-  $('#doubleText').textContent = offerText(!settings.human ? SIDE_NAME[c] : 'The AI', node.pos.cube.value);
-  if (dlg.open) return;
-  dlgFrom = document.activeElement;
-  dlg.showModal();
-  dlg.focus();   // not on Take: a Space meant for the dice must not answer
-}
-
 // ------------------------------------------------------------------ AI opponent
 // The AI's turn and cancelAI() (src/page/ai-turn.js). Made here rather than in
 // the page object above: its hooks name helpers made after that. save is
-// page.persist's, made further down: reached when called.
+// page.persist's, answered and offer page.cubeUI's, made further down:
+// reached when called.
 page.ai = makeAITurn({
   vars: {
     get game() { return game; },
@@ -581,7 +517,7 @@ page.ai = makeAITurn({
   },
   opponent, coach, PACE, later, drop, idleCheck, cancelRoll, rollEffect,
   isAITurn, level, actor, aiSide, who, diceText, freshDice, sayRoll, syncTurn, save: () => save(), coachFailed,
-  answered, offer, commitPlay, render, renderBoard, renderPlayers, flash,
+  answered: (take, mine) => answered(take, mine), offer: mine => offer(mine), commitPlay, render, renderBoard, renderPlayers, flash,
 });
 const { cancelAI, aiMove } = page.ai;
 
@@ -644,23 +580,6 @@ function announceGrade(node) {
   announce(node.grade ? gradeSpeech(node) : cubeSpeech(node));
 }
 
-// Before a roll the player may double instead of: what the coach would do
-// with the cube, from the read it has of the position. '' while that is not
-// read yet; null when the cube is not the player's to turn here.
-function cubeHint(node = game.current) {
-  if (coachOff || !canDouble(node)) return null;
-  const an = node.analysisDone ? node.analysis : null;
-  if (!an) return '';
-  const c = !an.fallback && an.cube && an.cube.mayDouble ? an.cube.double : null;
-  return c === 'take' ? 'The coach would double here.'
-    : c === 'pass' ? 'The coach would double here: the other side does best to pass.'
-    : c === 'toogood' ? 'The coach would roll without doubling: playing on can win a double game.'
-    : c !== 'no' ? null
-    // Too soon only for a side that is ahead; one that isn't has nothing to double with.
-    : an.cube.nd > 0 ? 'The coach would roll without doubling: it is too soon.'
-    : `The coach would roll without doubling: ${settings.human ? 'you are' : `${SIDE_NAME[node.pos.turn]} is`} behind.`;
-}
-
 const nodeById = id => {
   for (const stack = [game.root]; stack.length;) {
     const n = stack.pop();
@@ -670,38 +589,12 @@ const nodeById = id => {
   return null;
 };
 
-// The other choice in place of a graded cube decision, as a new branch from
-// the position it was made in: the double that was missed, a roll in place
-// of a double (the dice rolled there before, else new ones), the other answer
-// to a double. Remembers where the player was. Without a node: the latest
-// graded cube decision in the coach's card.
-function tryCube(node = cubeFeedbackNode()) {
-  const g = node && node.cubeGrade;
-  if (!g || !coach.inGame(node)) return false;
-  // Right as it was: there is nothing to try.
-  if (g.action === g.right || !(g.loss > 0)) return false;
-  const back = game.current, at = node.parent;
-  node.revealed = true;
-  cancelAI();
-  clearCoachViews();
-  game.goTo(at);
-  const tried = g.right === 'double' ? game.double() : g.right === 'roll' ? game.roll(freshDice(at)) : g.right === 'take' ? game.take() : game.pass();
-  if (!tried) { game.goTo(back); live = false; afterChange(); return false; }
-  tried.backTo = { node: back, text: CUBE_DID[g.action] };
-  live = true; overShown = null;
-  playSound('undo');
-  announce(`The other choice: ${who(tried.side)} ${tried.kind === 'roll' ? `rolled ${diceText(tried.dice)} without doubling` : CUBE_DID[tried.kind]}.`);
-  afterChange();   // a double made here is the AI's to answer
-  if (game.isOver()) gameOver();
-  return true;
-}
-
 // ------------------------------------------------------------------ the coach on request
 // The hint, Their idea, the Try preview, Try it instead, Back to my move and
 // Find better moves yourself, and what the coach shows on request
 // (page.hintOn, page.threat, page.peek, page.armed, page.ending)
 // (src/page/coach-actions.js). Made before the card, which calls into it; what
-// it needs from the card is reached when called.
+// it needs from the card, and cubeHint (page.cubeUI's), is reached when called.
 page.coachActions = makeCoachActions({
   vars: {
     get game() { return game; },
@@ -713,7 +606,7 @@ page.coachActions = makeCoachActions({
     set live(on) { live = on; },
     set overShown(n) { overShown = n; },
   },
-  coach, whoIn, diceText, coachLevel, canRoll, cubeHint,
+  coach, whoIn, diceText, coachLevel, canRoll, cubeHint: node => cubeHint(node),
   feedbackNode: () => feedbackNode(), sideCtx: side => sideCtx(side), cubeSpeech: node => cubeSpeech(node),
   cancelAI, afterChange, goTo, gameOver: () => gameOver(), render, renderBoard, renderStatus, announce, flash, playSound,
 });
@@ -725,7 +618,8 @@ const {
 // ------------------------------------------------------------------ the coach's card
 // The card (renderCoach), the words of the coach's verdicts and which plays
 // and cube decisions the card is about (src/page/coach-card.js). Its hooks are
-// all made above, or hoisted.
+// made above, or hoisted; cubeHint and tryCube are page.cubeUI's, made
+// further down: reached when called.
 page.coachCard = makeCoachCard({
   vars: {
     get game() { return game; },
@@ -741,7 +635,7 @@ page.coachCard = makeCoachCard({
     get armed() { return page.armed; }, set armed(n) { page.coachActions.armed = n; },
   },
   $, coach, SIDE_NAME, who, whoIn, diceText, isGraded, coachLevel, heldBack, setHTML, announce,
-  hintsWanted, hintsFor, cubeHint, threatHtml, peekAt, tryInstead, tryCube, backToMine, retry, reveal,
+  hintsWanted, hintsFor, cubeHint: node => cubeHint(node), threatHtml, peekAt, tryInstead, tryCube: node => tryCube(node), backToMine, retry, reveal,
 });
 const {
   recentPlays, feedbackNode, cardEntries, cubeFeedbackNode, sideCtx, reasonsFor, answerTexts,
@@ -766,6 +660,28 @@ page.review = makeReview({
   setHTML, announce, flash, playSound, save: () => save(), kept: written => kept(written), render, goTo, openNewGame,
 });
 const { gameOver, resultText, ladderLevel, renderScorePanel } = page.review;
+
+// ------------------------------------------------------------------ the cube
+// The player's double and answer, the double and the answer on the record,
+// the take-or-pass dialog, the Double button, cubeHint and tryCube
+// (src/page/cube-ui.js). Made after the coach's card and the review, whose
+// cubeFeedbackNode, CUBE_DID and gameOver it takes; the AI's turn and the
+// coach's modules, made before it, reach its functions when they call them.
+page.cubeUI = makeCubeUI({
+  vars: {
+    get game() { return game; },
+    get settings() { return settings; },
+    get coachOff() { return coachOff; },
+    set live(on) { live = on; },
+    set overShown(n) { overShown = n; },
+    set flashMsg(m) { flashMsg = m; },
+  },
+  $, coach, SIDE_NAME, name, who, diceText, humanActs, canDouble, mustAnswer, freshDice, focusBoard,
+  cubeFeedbackNode, CUBE_DID, clearCoachViews, cancelAI, announce, announceGrade, afterChange, gameOver, playSound,
+});
+const {
+  double, offer, answer, answered, syncDoubleDlg, syncDoubleBtn, setupCubeControls, cubeHint, tryCube,
+} = page.cubeUI;
 
 // ------------------------------------------------------------------ navigation
 
@@ -1035,8 +951,7 @@ function renderNav() {
   $('[data-nav=next]').disabled = $('[data-nav=last]').disabled = !node.children.length;
   const mine = !page.aiNode && !!turn && turnNode === node;
   $('#btnRoll').disabled = !canRoll(node);
-  $('#btnDouble').hidden = !game.cubeOn;
-  $('#btnDouble').disabled = !canDouble(node);
+  syncDoubleBtn(node);
   $('#btnUndoStep').disabled = !mine || turn.forced || !turn.steps.length;
   $('#btnUndo').disabled = !(mine && !turn.forced && turn.steps.length) && !takeBackTarget();
   // A double is the AI's to answer once: not again when it has (stepping back onto it).
@@ -1240,20 +1155,7 @@ function setupControls() {
   // A keyboard user who pressed one of these keeps their place: the button may be disabled by it.
   const keep = fn => (...a) => { const r = fn(...a); if (r) focusBoard(); return r; };
   $('#btnRoll').onclick = keep(() => roll());
-  $('#btnDouble').onclick = keep(double);
-  $('#btnTake').onclick = () => answer(true);
-  $('#btnPass').onclick = () => answer(false);
-  // The offer can't be put away without an answer: Esc does nothing, and a
-  // dialog the browser closes all the same comes back.
-  $('#doubleDlg').addEventListener('cancel', e => e.preventDefault());
-  $('#doubleDlg').addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = e.key.toLowerCase();
-    if (k !== 't' && k !== 'p') return;
-    e.preventDefault();
-    if (!e.repeat) answer(k === 't');
-  });
-  $('#doubleDlg').addEventListener('close', () => syncDoubleDlg());
+  setupCubeControls(keep);
   $('#btnUndoStep').onclick = keep(undoStep);
   $('#btnUndo').onclick = keep(takeBack);
   $('#btnHint').onclick = toggleHint;

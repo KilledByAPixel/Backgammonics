@@ -26,9 +26,9 @@
 //   isGraded(node), coachLevel(), heldBack(node)   whose grades are shown, at what level, and what is kept back
 //   setHTML(el, html), announce(text)   the page's drawing and speech
 //   hintsWanted(), hintsFor(node), cubeHint(node), threatHtml()   the hint box and Their idea
-//                  (page.coachActions'; cubeHint is app.js's, the cube's)
+//                  (page.coachActions'; cubeHint is page.cubeUI's)
 //   peekAt(node), tryInstead(node), tryCube(node), backToMine(node), retry(node), reveal(node)
-//                  what the card's buttons do (page.coachActions'; tryCube app.js's)
+//                  what the card's buttons do (page.coachActions'; tryCube page.cubeUI's)
 import { formatPlay } from '../board.js';
 import { luckLabel, stakeLine } from '../coach.js';
 import { playFacts, holds } from '../explain.js';

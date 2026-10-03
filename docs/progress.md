@@ -1046,3 +1046,15 @@ From the review. `src/` is untouched.
   Dropping either half of the guard is caught.
 
 **Runs.** `node --test test/coachcard.test.js` 9 of 9; `node --test test/coachactions.test.js` 7 of 7; `npm test` 391 of 391 (137 s). No browser run: the round changes tests only.
+
+## Task 15: the cube's controls into src/page/cube-ui.js (2026-10-03)
+
+`src/page/cube-ui.js` exports `makeCubeUI(hooks)`. What moved, unchanged: `double`, `offer`, `answer`, `answered`, the take-or-pass dialog (`dlgFrom`, `syncDoubleDlg`) from the game flow section; `cubeHint` and `tryCube` from the coach section; the Double button's two lines from `renderNav`; and from `setupControls` the Double button's click, Take, Pass and the dialog's `cancel` (Escape refused), `keydown` (T and P) and `close` (opened again) listeners. The lines from inside `renderNav` and `setupControls` are wrapped in `syncDoubleBtn(node)` and `setupCubeControls(keep)`, called where the lines were, so the order of what runs is the same (`keep`, setupControls' focus wrapper, is passed in: Roll, Undo and Take back use it too). `cubeEntry` was already in `coach-card.js` (Task 13, its caller `renderCoach` is there). `canDouble` and `mustAnswer` stay in `app.js` (the prompt, the status line, `heldBack` and `gammon.state()` use them) and are hooks; so does the `d` key in the document key handler (Task 16's).
+
+**Seam.** `page.cubeUI` is made in a new section after the game over section: it takes the card's `cubeFeedbackNode` and `CUBE_DID` and the review's `gameOver` as values (`CUBE_DID` is an object, read as `CUBE_DID[…]`: an arrow would have changed the moved lines). The modules made before it reach its functions through arrows: the AI's `answered: (take, mine) => answered(take, mine)` and `offer: mine => offer(mine)`, the actions' and the card's `cubeHint: node => cubeHint(node)`, the card's `tryCube: node => tryCube(node)` (an `undefined` argument still takes each function's default). A `const { … } = page.cubeUI;` keeps every call site in `app.js` as it was. Its `vars`: `game`, `settings`, `coachOff` read; `live`, `overShown`, `flashMsg` written. Its own state, `dlgFrom`, nothing else reads. `playSound` is a hook, as in the coach's modules. Imports `app.js` no longer uses were removed: `offerText`, `cubePhrase`.
+
+**Mechanical check.** `local/t15-verify.mjs`: the five blocks cut from HEAD's `app.js` against the module body, both trimmed, blank lines dropped, `vars.` taken off, after taking out the 7 added lines (the two wrappers' comments and openings) and their 2 closing braces: 123 lines against 123, 0 differ (blank lines 6 / 6); every moved line indented by exactly two more spaces. The substitution (`local/t13-subst.mjs`, code only) changed 19 lines, every one printed and read.
+
+**Runs.** `npm run test:browser -- test/browser/cube.test.mjs test/browser/keys.test.mjs` 6 of 6 (40 s), the same with `--dev` 6 of 6; the whole browser suite 55 of 55 (160 s), first run; `npm test` 391 of 391 (127 s). No node test: nothing that moved is pure (the cube's logic is `cube-flow.js`'s).
+
+**`src/app.js`:** 1,417 lines before, 1,319 after. `src/page/cube-ui.js`: 179 lines.
