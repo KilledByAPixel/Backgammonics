@@ -691,3 +691,50 @@ The review's findings on the driver, all fixed. Task 2's files (`page.mjs`, `pla
 **To know:**
 - The signal handling in `run.mjs` is not covered by a test. On Windows a signal cannot be sent to a node process so that its handlers run (`process.kill` terminates it).
 - The server's outer try is shown to work (the no-NUL-check mutation answered 500 instead of crashing), but no request reaches it while the NUL check is in place.
+
+## Browser tests, Task 3: changing your mind, and the dice
+
+`test/browser/mind.test.mjs`: scenarios 7 to 12 of the spec, one test each. All run with the page's own pauses (no `?fast`) except 8 (Take back after the turn), which is not about a pause. All use seed 5 and AI level 5 (it reads at 0-ply, so its turn is mostly the page's own pauses).
+
+- **7.** A play of two steps is made by clicks, and Backspace comes in the 350 ms pause. Afterwards there is no play node, the play less its last checker is on the board, and the rings are back. The last checker again: one play node.
+- **8.** Take back (the `#btnUndo` button) after the AI has replied. The test checks: the same roll node, the same dice, nothing moved, no node gained. A second legal play there is a second child of that roll node.
+- **9.** `u` while the AI's dice are in the air, and again (after the same play, which is the same node) while the AI plays the roll it has on the record. Each time the player is back at the roll with no node gained, and 2.5 s later the record and state are unchanged.
+- **10.** `gammon.newGame({ seed: 5 })` while the player's opening dice are in the air, and again while the AI is at work. It is called inside the same page script that checks the condition. Each time the game is at its opening at once and 2.5 s later: one node, nothing rolled, no console error.
+- **11.** Click the dice, then click again at the same place while the dice are in the air. The faces are read from each die's `data-value` as fast as the page answers. The test checks:
+  - two passing faces and no `dice` at every read;
+  - at least two different pairs seen;
+  - after `settle()`, the faces show the roll, and that roll is the one seed 5 gives for a single roll;
+  - one roll node.
+- **12.** A double click on the dice, Space twice, and Space held each end with one roll node, holding the dice of a single roll. A double click on a destination ring moves one checker.
+
+How the tests know when an input arrived: a probe on the window, in the capture phase (before the page's own handlers), records `__snap()` (the record's size, where it stands, the turn) at each key and click. So 7 checks that Backspace came while the turn was complete and not yet made, 9 that `u` came while the dice were in the air or the AI was playing, and 11 that the second click came during the roll effect. "Nothing arrives late" is `waitFor(() => Date.now() >= t0 + 2500, …)`, not a sleep.
+
+Review notes from Task 2, carried out here:
+- `play.test.mjs` test 1's loop has a cap. It throws with the state after six tries.
+- `page.mjs` enables the `Log` domain and collects entries of level `error` (a resource that failed to load), so a 404 fails `done()`. One exemption: `/favicon.ico`, which Chrome asks for on the plain-text page `open()` visits to clear storage (the game page names its icons). Without it, the first test of every file failed. A 404 on the game page was checked to fail `done()` (a one-off test in `local/`).
+- `play.test.mjs` test 4's status regex holds each round's dice (`You rolled 6-5: no legal move.`).
+- `goto`'s wait carries a context: the address being loaded, and the errors logged so far.
+
+`page.mjs` also gains `clickAt(point, clickCount)`. `clickSel`, `click` and `clickDice` now return the point they clicked, and the dice selector is exported as `DICE`. Once the dice are in the air the dice button is hidden, so a second click "on the dice" has to go to the same point without the cover check.
+
+No view change was needed: each die already carries `data-value` (`BoardView.die`), and the view tests already read it.
+
+**Checks that the tests can fail.** Each mutation below was made to `src/app.js` alone, run with `--dev`, then undone.
+
+Caught:
+- Backspace not handled: 7 fails.
+- `cancelAI` without `cancelRoll`: 9 and 10 fail.
+- Take back aimed at the AI's decision: 8 and 9 fail.
+- `canRoll` true while the dice are in the air: 12 fails. A second Space draws new dice. There is still one roll node, so the test also compares the roll with a single roll from the same seed.
+- The faces not changing in the air: 11 fails.
+
+Not caught, because the outcome is still right (a second guard holds):
+- `undoStep` without `holdTurn`: the end-of-turn timer still fires, but `done()` refuses an incomplete turn.
+- A held key acting again: the second `roll()` finds the dice in the air.
+- The AI's checker steps going on after a take-back (its timer kept and the token check removed): the late `commitPlay` hands `game.play` the AI's steps at the player's roll, and it refuses them. So nothing reaches the record. Only the late checker sounds and the board's animation would show it.
+
+**Tests.** `mind.test.mjs` 6 of 6, four runs running, about 32 s a run. `npm run test:browser`: 32 of 32, exit 0, 70 s. `npm test`: 329 of 329.
+
+No fault in the page was found by these tests.
+
+**To know:** in one early run of `play.test.mjs`, the file's `after` hook failed with "Chrome (pid …) did not exit when closed". Every test had passed. It did not happen again in any of the 16 later runs (each closes its Chrome).

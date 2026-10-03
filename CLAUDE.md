@@ -155,15 +155,27 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
   `LICENSE` as a download), writes `storage` if given, and opens the page.
   The page object: `eval`, `state`, `settle({ coach, ms })`, `until(expr,
   what)`, real clicks (`click(slot)`, `clickDice()`, `clickSel(selector)`:
-  mouse events at the element's centre, refused when something covers it),
+  mouse events at the element's centre, refused when something covers it;
+  each returns the point, and `clickAt(point, clickCount)` clicks there again
+  whatever is there now: the dice button hides once the dice are in the air),
   `press(key, { hold })`, `text`, `visible`, `count`, `storage`, `reload`,
   `newGame`, `legal`, `playTurn({ pick })` (rolls by the dice, then clicks
   each step's checker and ring, checking each click did its part), `errors`,
   and `done()`, which every test calls in a `finally`: it fails on any
-  console error or exception since `open()` unless `expectErrors`.
+  console error, exception or browser error (the `Log` domain: a resource
+  that failed to load) since `open()` unless `expectErrors`. `/favicon.ico`
+  is exempt: Chrome asks for it on the text page `open()` visits first.
 - `play.test.mjs`: turns by clicks, one destination, one legal play (real
   pauses), no legal play, whole games with the cube off (seed 11) and on
   (seed 48: the AI doubles once), and storage that does not carry over.
+- `mind.test.mjs` (pacing on, no `?fast`, except Take back after the turn):
+  Backspace in the pause before the turn ends, Take back (also while the
+  AI's dice are in the air and while it plays), a new game in the middle of
+  things, the dice in the air (faces from each die's `data-value`), and
+  inputs that arrive twice. A probe on the window (capture phase) records the
+  state at the moment each key and click arrived, so a test knows its key
+  came while the dice were in the air. "Nothing arrives late" is 2.5 s of
+  real time as a `waitFor` condition, then the same record and state.
 
 ## What the build may clear
 

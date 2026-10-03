@@ -8,6 +8,8 @@ const URL = process.env.GAMMON_URL;
 if (!URL) throw new Error('GAMMON_URL is not set: run the browser tests with `npm run test:browser`');
 
 const WAIT_MS = 20000;
+// The dice waiting to be rolled (view.js: the "Roll the dice" button, drawn while state.rollable).
+export const DICE = 'g.roll-dice[role="button"] rect.roll-hit';
 const ALIVE = '!!(window.gammon && window.gammon.game)';
 
 // One Chrome for a test file; open() gives each test a fresh page.
@@ -29,6 +31,13 @@ export async function openBrowser() {
   cdp.on('Runtime.consoleAPICalled', e => {
     if (e.type === 'error') log.push('console.error: ' + e.args.map(a => a.value ?? a.description ?? '').join(' ').split('\n')[0]);
   });
+  // The browser's own errors: a resource that failed to load (a 404), for one. Not /favicon.ico:
+  // Chrome asks for it on the plain-text page open() visits first (the game's page names its icons).
+  cdp.on('Log.entryAdded', ({ entry }) => {
+    if (entry.level === 'error' && !/\/favicon\.ico$/.test(entry.url || '')) log.push(`${entry.source} error: ${entry.text.split('\n')[0]}${entry.url ? ' (' + entry.url + ')' : ''}`);
+  });
+  await send('Log.enable');
+  const said = () => log.length ? `the page said:\n  ${log.join('\n  ')}` : 'the page logged no errors';
 
   // Navigates and waits for the new document to have loaded. The old one is
   // marked first, so a reload of the same address is not mistaken for done.
@@ -36,7 +45,7 @@ export async function openBrowser() {
     await ev('window.__gammonLeaving = true');
     const r = await send('Page.navigate', { url });
     if (r.errorText) throw new Error(`navigate ${url}: ${r.errorText}`);
-    await waitFor(() => ev('!window.__gammonLeaving && document.readyState === "complete"'), `${url} to load`);
+    await waitFor(() => ev('!window.__gammonLeaving && document.readyState === "complete"'), `${url} to load`, { context: () => `loading ${url}\n${said()}` });
   };
 
   async function open({ query = '?fast', storage = null, expectErrors = false, viewport = null } = {}) {
@@ -49,7 +58,6 @@ export async function openBrowser() {
     log = [];
     await goto(URL + query);
 
-    const said = () => log.length ? `the page said:\n  ${log.join('\n  ')}` : 'the page logged no errors';
     // What a time-out message carries: the game's state and what the page logged.
     const context = async () => `state: ${JSON.stringify(await ev('window.gammon ? gammon.state() : null', { timeout: 5000 }).catch(e => 'unreadable (' + e.message + ')'))}\n${said()}`;
     const started = what => waitFor(() => ev(ALIVE), what, { context });
@@ -81,15 +89,20 @@ export async function openBrowser() {
         if (!r.reaches) throw new Error(`a click at ${selector} would land on ${r.over} instead\n${await context()}`);
         return r;
       },
+      // A click at a point on screen, whatever is there now (clickCount 2: the second click of a double click).
+      async clickAt({ x, y }, clickCount = 1) {
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+        for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
+      },
+      // Returns the point clicked, for a second click at the same place.
       async clickSel(selector) {
         await ev(`(e => e && e.scrollIntoView({ block: 'center' }))(document.querySelector(${JSON.stringify(selector)}))`);
-        const { x, y } = await p.point(selector);
-        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-        for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+        const at = await p.point(selector);
+        await p.clickAt(at);
+        return at;
       },
       click: slot => p.clickSel(`rect.hit[data-slot="${slot}"]`),
-      // The dice waiting to be rolled (view.js: the "Roll the dice" button, drawn while state.rollable).
-      clickDice: () => p.clickSel('g.roll-dice[role="button"] rect.roll-hit'),
+      clickDice: () => p.clickSel(DICE),
 
       async press(key, { hold = false } = {}) {
         const k = KEYS[key] || { key, code: 'Key' + key.toUpperCase(), windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0), text: key };

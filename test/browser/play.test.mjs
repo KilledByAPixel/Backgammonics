@@ -56,9 +56,10 @@ test('a turn by clicks only: the dice, a checker, a ring; the turn ends by itsel
   try {
     await p.newGame({ human: 1, level: 3, cube: false, seed: 11 });
     if ((await p.state()).canRoll) { await p.clickDice(); await p.settle(); }
-    // Whoever won the opening roll, get to the player's first choice.
-    while ((await p.state()).turn !== 1 || (await p.state()).phase !== 'play') {
+    // Whoever won the opening roll, get to the player's first choice (a few turns at most).
+    for (let k = 0; (await p.state()).turn !== 1 || (await p.state()).phase !== 'play'; k++) {
       const s = await p.state();
+      if (k >= 6) throw new Error(`no choice for the player after ${k} tries; state: ${JSON.stringify(s)}`);
       assert.ok(!s.over);
       if (s.canRoll) await p.clickDice();
       await p.settle();
@@ -144,7 +145,7 @@ test('no legal play passes by itself, twice running', async () => {
       // Read in the same script as the roll: with ?fast the pass follows a moment later.
       const said = await p.eval(`(() => { const ok = gammon.roll(${dice}); return { ok, text: document.querySelector('#message').textContent }; })()`);
       assert.equal(said.ok, true);
-      assert.match(said.text, new RegExp(`You rolled .*: no legal move\\.`), `round ${round}: the status line says so`);
+      assert.match(said.text, new RegExp(`You rolled ${dice[0]}-${dice[1]}: no legal move\\.`), `round ${round}: the status line says so, with this round's dice`);
       await p.settle();
       assert.equal(await passes(), round, `round ${round}: a play node with no steps, made without a click`);
       assert.equal(await p.eval(`gammon.game.line().filter(n => n.kind === 'play' && n.side === 2 && n.steps.length === 0).length`), round, `round ${round}: the AI passed too`);
