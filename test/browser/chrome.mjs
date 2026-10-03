@@ -61,14 +61,24 @@ export function onCleanup(fn) {
 }
 
 // kill() only signals the top process; on Windows that leaves Chrome's
-// renderer/GPU children behind, so take the tree by pid.
+// renderer/GPU children behind, so take the tree by pid. Returns what came of
+// it (taskkill's exit status and what it said), for an error that needs it.
 export function killTree(child) {
-  if (!child || child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  if (!child || child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return 'already exited';
   if (process.platform === 'win32') {
-    try { spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 10000 }); } catch { /* best effort */ }
-  } else {
-    try { child.kill('SIGKILL'); } catch { /* already gone */ }
+    try {
+      const r = spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 10000 });
+      const said = String(r.stderr || '').trim() || String(r.stdout || '').trim();
+      return `taskkill: ${r.error ? r.error.message : 'status ' + r.status}${said ? ', "' + said.replace(/\s+/g, ' ') + '"' : ''}`;
+    } catch (e) { return 'taskkill: ' + e.message; }
   }
+  try { child.kill('SIGKILL'); return 'SIGKILL sent'; } catch (e) { return 'SIGKILL: ' + e.message; }
+}
+
+// Whether a process is still there, by its pid: signal 0 tests and sends nothing.
+// ESRCH is "no such process"; anything else (EPERM, say) means it exists.
+export function pidAlive(pid, kill = process.kill.bind(process)) {
+  try { kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; }
 }
 
 // fn() (may be async), or LATE once ms have passed; the timer is cleared either way.
@@ -147,7 +157,7 @@ export function ending({ settle = async () => {} } = {}) {
 }
 
 const STARTUP_MS = 30000;   // Chrome writing DevToolsActivePort, and its page target
-const EXIT_MS = 5000;       // Chrome going away after taskkill / SIGKILL
+const EXIT_MS = 15000;      // Chrome going away after taskkill (a busy machine can take seconds)
 const SAID = 20;            // console errors and exceptions kept for said()
 
 // The DevTools port is always 0: Chrome picks a free one and writes it to
@@ -180,6 +190,16 @@ export async function launch({ chrome, headless = true, width = 1280, height = 9
   child.on('error', (e) => { markGone(); if (!torn) die('Chrome failed to start: ' + e.message); });
   child.on('exit', (code, sig) => { markGone(); if (!torn) end.exit(`Chrome exited (${sig ? 'signal ' + sig : 'code ' + code})`); });
 
+  // Chrome gone: its exit event, or its pid no longer there (checked every
+  // 100 ms, in case the event is slow to come); up to ms.
+  const untilGone = async (ms) => {
+    for (const end = Date.now() + ms; !gone && Date.now() < end;) {
+      if (child.pid !== undefined && !pidAlive(child.pid)) { markGone(); break; }
+      await within(exited, Math.min(100, Math.max(0, end - Date.now())));
+    }
+  };
+  let killed = 'not killed';   // what the last killTree said, for the error should Chrome stay
+
   // The part of the teardown that needs no waiting: later calls fail with
   // the reason, the socket closes, the process tree is killed.
   const stop = () => {
@@ -187,7 +207,7 @@ export async function launch({ chrome, headless = true, width = 1280, height = 9
     torn = true;
     die('the browser was closed');
     try { if (cdp) cdp.close(); } catch { /* already closed */ }
-    killTree(child);
+    killed = killTree(child);
   };
   const unhook = onCleanup(() => { stop(); removeProfile(); });
   let closing = null;
@@ -196,12 +216,16 @@ export async function launch({ chrome, headless = true, width = 1280, height = 9
   // good) and throws, rather than hang or say nothing.
   const close = () => closing || (closing = (async () => {
     stop();
-    await within(exited, EXIT_MS);
-    if (!gone) { try { child.kill('SIGKILL'); } catch { /* tried */ } await within(exited, 2000); }
+    await untilGone(EXIT_MS);
+    if (!gone) {
+      killed = killTree(child);
+      try { child.kill('SIGKILL'); } catch { /* tried */ }
+      await untilGone(2000);
+    }
     if (!gone) child.unref();
     for (let k = 0; k < 5 && fs.existsSync(profile); k++) { removeProfile(); if (fs.existsSync(profile)) await sleep(500); }
     unhook();
-    if (!gone) throw new Error(`Chrome (pid ${child.pid}) did not exit when closed; it may still be running`);
+    if (!gone) throw new Error(`Chrome (pid ${child.pid}) did not exit when closed; it may still be running (${killed})`);
     if (fs.existsSync(profile)) throw new Error(`could not remove Chrome's profile ${profile}`);
   })());
 

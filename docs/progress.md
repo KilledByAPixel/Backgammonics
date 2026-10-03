@@ -766,3 +766,35 @@ Not caught, because the outcome is still right (a second guard holds):
 **Tests.** `cube.test.mjs` 4 of 4, five runs running, 20 to 28 s a run. `npm run test:browser`: 36 of 36, exit 0, 80 s. `npm test`: 329 of 329.
 
 No fault in the page was found by these tests.
+
+## Browser tests, Task 3, fix round 1
+
+The review's findings, all fixed.
+
+- **Held keys.** Scenario 12's held Space could not see the `e.repeat` guard (`app.js`, the document keydown handler), because the repeat's `roll()` finds the dice in the air anyway. The guard matters for `u` and Backspace, so:
+  - Test 7 now holds Backspace after the play. It must put back one checker, not two.
+  - Test 8 plays a second choice and then holds `u`. It must go back one decision (to that roll), not two (to the first).
+  - The probe checks that each hold arrives as a press and an auto-repeat.
+- **Late moves.** The "nothing late" snapshot now has the checkers the board draws and the number of sounds played. The probe wraps `gammon.sounds` (the page's own `SOUNDS`) and records each effect with the node current at the time.
+  - A stale AI step is *not* drawn: `app.js` draws `anim` only when `anim.node` is the node shown, and after a take-back that is the player's roll. Its checker sound is still played, and that is what the test now sees.
+  - Test 9's second take-back now waits until the AI has put down its first checker (heard on its roll node), so more steps are still on their way.
+- **The wait** is 3.5 s: the AI's whole turn by `PACE.aiRoll + ROLL.ms + 4 * PACE.aiStep + 500` (about 3.1 s), rounded up. The comment names the constants.
+- **Backspace in the pause.** Test 7 sends the last ring click and the held Backspace in one burst (`page.mjs` `burst`, with `mouseClick` and `keystroke` exported; `cdp.mjs` writes each message to the socket at once, in call order). It still asserts the key landed with the turn complete and not yet made.
+- **Scenario 12's** first case is renamed: a click on the dice and a second where they were (the button hides once the dice are in the air, as in 11).
+- **Favicon.** `server.mjs` answers 204 for a missing `/favicon.ico`, and `page.mjs` no longer exempts it. New `page.test.mjs`:
+  - a fresh page logs nothing over a second of real time; with the server's 404 put back, this test fails on the favicon;
+  - an image the game page cannot load makes `done()` throw, naming the file.
+  - `driver.test.mjs`'s serve test checks the 204.
+- **Chrome's exit** (`chrome.mjs`):
+  - `close()` waits up to 15 s (was 5 s). Chrome counts as gone on its `exit` event, or when `pidAlive(pid)` says so (signal 0; only `ESRCH` means gone), polled every 100 ms.
+  - In the fallback, `killTree` runs again before `SIGKILL`.
+  - `killTree` returns taskkill's status and output (`stdio: 'pipe'`), and the "did not exit" error carries it.
+  - `pidAlive` is tested without Chrome: a fake `kill` (delivered, `ESRCH`, `EPERM`), this process, and a child that has exited.
+
+**Mutations, run again on `src/app.js` (then undone):**
+- Caught now:
+  - removing the `e.repeat` guard: 7 and 8 fail;
+  - the late AI (its timer not dropped, and no token check between steps): 9 fails (18 sounds against 17 expected, board unchanged), and so does 10.
+- Still caught: Backspace not handled (7), `cancelAI` without `cancelRoll` (9, 10), Take back aimed at the AI (8, 9), `canRoll` ignoring `rolling` (12), faces that never change (11).
+
+**Tests.** `npm run test:browser`: 39 of 39, exit 0, 100 s. `npm test`: 329 of 329. The Chrome teardown flake was not seen again, so the new exit check has not yet met the case it is for.

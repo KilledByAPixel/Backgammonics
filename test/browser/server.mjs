@@ -21,7 +21,9 @@ export function serve(root, port = 0) {
       if (file !== base && !file.startsWith(base + path.sep)) { answer(res, 403, 'Forbidden'); return; }
       if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
       fs.readFile(file, (err, data) => {
-        if (err) { answer(res, 404, 'Not found'); return; }
+        // Chrome asks for /favicon.ico by itself on a page that names no icon (the text
+        // page open() clears storage on): no content, so only the page's own 404s are errors.
+        if (err) { if (name === '/favicon.ico') answer(res, 204); else answer(res, 404, 'Not found'); return; }
         res.writeHead(200, { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
         res.end(data);
       });

@@ -6,7 +6,7 @@
 // condition with a deadline, and then the same record and state.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { openBrowser, DICE } from './page.mjs';
+import { openBrowser, mouseClick, keystroke } from './page.mjs';
 import { waitFor } from './chrome.mjs';
 
 let browser;
@@ -14,7 +14,10 @@ before(async () => { browser = await openBrowser(); });
 after(async () => { await browser.close(); });
 
 const PACED = { query: '' };   // the page's own pauses: the roll effect, the end of turn, the AI's steps
-const LATE_MS = 2500;          // long enough for anything cancelled to have arrived, were it still on its way
+// Long enough for anything cancelled to have arrived, were it still on its way: the AI's
+// whole turn by the page's pacing (src/app.js: PACE.aiRoll 450 + ROLL.ms 500 + 4 * PACE.aiStep
+// 420 + 500 to spare, about 3.1 s), rounded up.
+const LATE_MS = 3500;
 
 // 25 counts in a side's own numbering (index 0 its 1-point, 24 the bar) from { index: count }.
 const pts = o => { const a = Array(25).fill(0); for (const [i, n] of Object.entries(o)) a[+i] = n; return a; };
@@ -33,16 +36,27 @@ async function oneRoll(p) {
 }
 
 // Installed on each page. __snap(): what the tests compare (the record's size, where it
-// stands, the turn); __keys and __clicks: __snap() at the moment each key and click arrived,
-// taken on the window in the capture phase, before any handler of the page's own.
+// stands, the turn, the checkers the board draws, the sounds played so far); __keys and
+// __clicks: __snap() at the moment each key and click arrived, taken on the window in the
+// capture phase, before any handler of the page's own; __sounds: every sound effect played
+// (gammon.sounds are the page's own), with the node current at the time. A late AI step
+// is heard even when it is not drawn: the board draws the AI's checkers in flight only
+// on the AI's own roll node.
 const PROBE = `(() => {
   window.__byId = id => { let f = null; const walk = n => { if (n.id === id) f = n; n.children.forEach(walk); }; walk(gammon.game.root); return f; };
   window.__snap = () => {
     let nodes = 0; const walk = n => { nodes++; n.children.forEach(walk); }; walk(gammon.game.root);
     const s = gammon.state(), c = gammon.game.current;
     return { nodes, at: c.id, kind: c.kind, side: c.side, children: c.children.length, phase: s.phase, turn: s.turn, dice: s.dice,
-      steps: s.steps, canRoll: s.canRoll, canDone: s.canDone, rolling: s.rolling, aiThinking: s.aiThinking, movable: s.movable, over: s.over };
+      steps: s.steps, canRoll: s.canRoll, canDone: s.canDone, rolling: s.rolling, aiThinking: s.aiThinking, movable: s.movable, over: s.over,
+      board: [...document.querySelectorAll('.l-checkers .checker, .l-checkers .borne')].map(e => e.getAttribute('class') + '@' + e.getAttribute('data-at')).sort().join(' '),
+      sounds: __sounds.length };
   };
+  window.__sounds = [];
+  for (const [name, sound] of Object.entries(gammon.sounds)) {
+    const play = sound.play.bind(sound);
+    sound.play = (...a) => { __sounds.push({ name, pitch: a[1], node: gammon.game.current.id }); return play(...a); };
+  }
   window.__keys = []; window.__clicks = [];
   addEventListener('keydown', e => __keys.push({ key: e.key, repeat: e.repeat, ...__snap() }), true);
   addEventListener('click', () => __clicks.push(__snap()), true);
@@ -96,24 +110,28 @@ async function nothingLate(p, then, when) {
   assert.deepEqual(await snap(p), then, `${when}: ${LATE_MS / 1000} s later the record and state are as they were`);
 }
 
-test('7. Backspace in the pause after the last checker calls off the end of the turn', async () => {
+test('7. Backspace in the pause after the last checker calls off the end of the turn; held, it puts back one checker', async () => {
   const p = await open(PACED);
   try {
     await p.newGame({ human: 1, level: 5, cube: false, seed: 5 });
     const mine = await toMyChoice(p);
     const play = (await p.legal()).find(x => x.slots.length >= 2);
     assert.ok(play, 'seed 5: the player\'s roll has a play of two steps or more');
-    await clickPlay(p, play);
-    await p.press('Backspace');
-    const key = await p.eval('__keys.at(-1)');
-    assert.equal(key.key, 'Backspace');
-    assert.ok(key.canDone && key.children === 0, `the key came in the pause: the turn complete, not yet made (${JSON.stringify(key)})`);
+    await clickPlay(p, { slots: play.slots.slice(0, -1) });
+    // The last checker's two clicks, then Backspace held, in one burst: the key must land in the 350 ms pause.
+    const [lastFrom, lastTo] = play.slots.at(-1);
+    await p.click(lastFrom);
+    const ring = await p.point(`rect.hit[data-slot="${lastTo}"]`);
+    await p.burst(mouseClick(ring), keystroke('Backspace', { hold: true }));
+    const keys = await p.eval(`__keys.filter(k => k.key === 'Backspace')`);
+    assert.deepEqual(keys.map(k => k.repeat), [false, true], 'Backspace held: a press and its repeat');
+    assert.ok(keys[0].canDone && keys[0].children === 0, `the key came in the pause: the turn complete, not yet made (${JSON.stringify(keys[0])})`);
 
     await p.settle();
     const s = await snap(p);
     assert.equal(s.at, mine.at, 'still at the player\'s roll');
     assert.equal(s.children, 0, 'no play node was added');
-    assert.equal(s.steps, play.after[play.after.length - 2], 'the play less its last checker is on the board');
+    assert.equal(s.steps, play.after[play.after.length - 2], 'the play less its last checker is on the board: the held key put back one');
     assert.ok(s.movable.length > 0 && await p.count('circle.movable') > 0, 'the movable rings are back');
 
     // The last checker again, and this time the turn ends by itself.
@@ -125,7 +143,7 @@ test('7. Backspace in the pause after the last checker calls off the end of the 
   } finally { p.done(); }
 });
 
-test('8. Take back after the turn ended returns to the same dice; another play there is a second branch', async () => {
+test('8. Take back after the turn ended returns to the same dice; another play there is a second branch; a held u goes back once', async () => {
   const p = await open();
   try {
     await p.newGame({ human: 1, level: 5, cube: false, seed: 5 });
@@ -142,10 +160,19 @@ test('8. Take back after the turn ended returns to the same dice; another play t
     await p.playTurn({ pick: 1 });
     assert.notEqual(plays[1].text, plays[0].text);
     assert.deepEqual(await children(p, mine.at), [{ kind: 'play', side: 1 }, { kind: 'play', side: 1 }], 'two plays under the same roll node');
+
+    // The next choice, played; then u held: back one decision (to that roll), not two (to the first).
+    const next = await toMyChoice(p);
+    assert.ok((await p.legal()).length >= 2, 'seed 5: the player\'s second roll has a choice too');
+    await p.playTurn();
+    const nodes = (await snap(p)).nodes;
+    await p.press('u', { hold: true });
+    assert.deepEqual(await p.eval(`__keys.filter(k => k.key === 'u').map(k => k.repeat)`), [false, true], 'u held: a press and its repeat');
+    await backAtMyRoll(p, next, nodes, 'after u held');
   } finally { p.done(); }
 });
 
-test('9. Take back while the AI\'s dice are in the air, and while it moves: back at the player\'s roll, nothing late', async () => {
+test('9. Take back while the AI\'s dice are in the air, and while it moves its checkers: back at the player\'s roll, nothing late', async () => {
   const p = await open(PACED);
   try {
     // Level 5 reads at 0-ply: its turn is mostly the page's own pauses (0.45 s, the 0.5 s roll effect, 0.42 s a checker).
@@ -162,12 +189,13 @@ test('9. Take back while the AI\'s dice are in the air, and while it moves: back
     let then = await backAtMyRoll(p, mine, key.nodes, 'taken back during the AI\'s roll');
     await nothingLate(p, then, 'taken back during the AI\'s roll');
 
-    // The AI's roll on the record, and the AI reading or moving its checkers.
+    // The AI's roll on the record, and its first checker put down (heard): more are on their way.
     await clickPlay(p, play);
-    await p.until(`(s => s.aiThinking && !s.rolling && s.kind === 'roll' && s.side === 2)(__snap())`, 'the AI\'s roll on the record, the AI at work');
+    await p.until(`(s => s.aiThinking && !s.rolling && s.kind === 'roll' && s.side === 2
+      && __sounds.some(x => x.node === s.at && (x.name === 'checker' || x.name === 'hit')))(__snap())`, 'the AI moving its checkers');
     await p.press('u');
     key = await p.eval('__keys.at(-1)');
-    assert.ok(key.key === 'u' && key.aiThinking && !key.rolling && key.kind === 'roll' && key.side === 2, `u came while the AI played its roll: ${JSON.stringify(key)}`);
+    assert.ok(key.key === 'u' && key.aiThinking && !key.rolling && key.kind === 'roll' && key.side === 2, `u came while the AI moved its checkers: ${JSON.stringify(key)}`);
     then = await backAtMyRoll(p, mine, key.nodes, 'taken back during the AI\'s play');
     assert.deepEqual(await children(p, mine.at), [{ kind: 'play', side: 1 }], 'the player\'s play is one node, made twice');
     await nothingLate(p, then, 'taken back during the AI\'s play');
@@ -244,12 +272,13 @@ test('11. The dice in the air show changing faces, then settle on the roll; a se
   } finally { p.done(); }
 });
 
-test('12. Twice is once: a double click on the dice, Space twice, Space held, a double click on a ring', async () => {
+test('12. Twice is once: a click on the dice and another where they were, Space twice, Space held, a double click on a ring', async () => {
   const p = await open(PACED);
   try {
     const once = await oneRoll(p);
     const cases = [
-      ['two clicks on the dice', async () => { const at = await p.clickDice(); await p.clickAt(at, 2); }],
+      // The dice button hides once the dice are in the air: the second click lands where it was (as in 11).
+      ['a click on the dice, a second where they were', async () => { const at = await p.clickDice(); await p.clickAt(at, 2); }],
       ['Space twice', async () => { await p.press('Space'); await p.press('Space'); }],
       ['Space held', async () => { await p.press('Space', { hold: true }); }],
     ];

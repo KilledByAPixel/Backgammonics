@@ -128,14 +128,20 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
 - `test/browser/fixtures/` holds files for the driver's own tests (a test
   file that fails on purpose); the runner never picks them up by itself.
 - `server.mjs` answers 400 to a path it cannot decode or that holds a NUL,
-  403 outside its root, and 500 rather than throw for anything else.
+  403 outside its root, and 500 rather than throw for anything else. A
+  missing `/favicon.ico` is 204, not 404: Chrome asks for it by itself on the
+  text page `open()` visits, and a 404 would count as the page's error.
 - `launch()` starts a headless Chrome with a fresh profile
   (`<tmp>/gammon-chrome-*`) and returns `{ cdp, said, close, alive, kill }`.
   `close()` kills the process tree and removes the profile, and is safe to
   call twice; the same teardown runs on Ctrl+C, SIGTERM and process exit.
   Chrome exiting or the page's renderer crashing fails every call in flight
   and every later one at once, with that reason. `said()` is the page's last
-  20 console errors and exceptions.
+  20 console errors and exceptions. Chrome counts as gone on its `exit`
+  event or once `pidAlive(pid)` (signal 0; only `ESRCH` means gone) says so,
+  polled every 100 ms; `close()` waits up to 15 s, then runs `killTree`
+  again and `SIGKILL`s, and a Chrome that still stays is an error that
+  carries what `killTree` said (taskkill's status and output).
 - The reason is kept by `ending()` in `chrome.mjs`: `cdp.mjs` fails calls
   with the first reason it is given, but killing Chrome's tree can crash the
   renderer or close the socket a moment before the exit is seen. Every
@@ -158,13 +164,17 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
   mouse events at the element's centre, refused when something covers it;
   each returns the point, and `clickAt(point, clickCount)` clicks there again
   whatever is there now: the dice button hides once the dice are in the air),
-  `press(key, { hold })`, `text`, `visible`, `count`, `storage`, `reload`,
+  `press(key, { hold })`, `burst(...inputs)` (several inputs sent without
+  waiting for each answer, e.g. `burst(mouseClick(point), keystroke('Backspace'))`
+  for a key that must land in a 350 ms pause; `mouseClick` and `keystroke`
+  are exported), `text`, `visible`, `count`, `storage`, `reload`,
   `newGame`, `legal`, `playTurn({ pick })` (rolls by the dice, then clicks
   each step's checker and ring, checking each click did its part), `errors`,
   and `done()`, which every test calls in a `finally`: it fails on any
   console error, exception or browser error (the `Log` domain: a resource
-  that failed to load) since `open()` unless `expectErrors`. `/favicon.ico`
-  is exempt: Chrome asks for it on the text page `open()` visits first.
+  that failed to load) since `open()` unless `expectErrors`.
+  `page.test.mjs` pins it: a fresh page logs nothing, and an image the game
+  page cannot load makes `done()` throw.
 - `play.test.mjs`: turns by clicks, one destination, one legal play (real
   pauses), no legal play, whole games with the cube off (seed 11) and on
   (seed 48: the AI doubles once), and storage that does not carry over.
@@ -174,8 +184,13 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
   things, the dice in the air (faces from each die's `data-value`), and
   inputs that arrive twice. A probe on the window (capture phase) records the
   state at the moment each key and click arrived, so a test knows its key
-  came while the dice were in the air. "Nothing arrives late" is 2.5 s of
-  real time as a `waitFor` condition, then the same record and state.
+  came while the dice were in the air. It also records every sound effect
+  played (`gammon.sounds` wrapped): a cancelled AI step still on its way is
+  heard, not drawn (the board draws the AI's checkers in flight only on its
+  own roll node). "Nothing arrives late" is 3.5 s of real time (the AI's
+  whole turn by `PACE` and `ROLL`, rounded up) as a `waitFor` condition,
+  then the same record, state, checkers drawn and count of sounds. Held
+  Backspace and held `u` act once (the `e.repeat` guard in `app.js`).
 - `cube.test.mjs`: the player's double, the AI's double and the take-or-pass
   dialog (Escape, the board and Roll do nothing; a reload asks again), a
   game counted once, and a tried line (`tryCube`) that does not score.

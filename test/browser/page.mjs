@@ -31,10 +31,9 @@ export async function openBrowser() {
   cdp.on('Runtime.consoleAPICalled', e => {
     if (e.type === 'error') log.push('console.error: ' + e.args.map(a => a.value ?? a.description ?? '').join(' ').split('\n')[0]);
   });
-  // The browser's own errors: a resource that failed to load (a 404), for one. Not /favicon.ico:
-  // Chrome asks for it on the plain-text page open() visits first (the game's page names its icons).
+  // The browser's own errors: a resource that failed to load (a 404), for one.
   cdp.on('Log.entryAdded', ({ entry }) => {
-    if (entry.level === 'error' && !/\/favicon\.ico$/.test(entry.url || '')) log.push(`${entry.source} error: ${entry.text.split('\n')[0]}${entry.url ? ' (' + entry.url + ')' : ''}`);
+    if (entry.level === 'error') log.push(`${entry.source} error: ${entry.text.split('\n')[0]}${entry.url ? ' (' + entry.url + ')' : ''}`);
   });
   await send('Log.enable');
   const said = () => log.length ? `the page said:\n  ${log.join('\n  ')}` : 'the page logged no errors';
@@ -90,10 +89,11 @@ export async function openBrowser() {
         return r;
       },
       // A click at a point on screen, whatever is there now (clickCount 2: the second click of a double click).
-      async clickAt({ x, y }, clickCount = 1) {
-        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-        for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
-      },
+      async clickAt(at, clickCount = 1) { for (const [m, q] of mouseClick(at, clickCount)) await send(m, q); },
+      // Inputs sent in one burst, none waiting for the one before to be answered (the
+      // browser still handles them in order): for a key that must land inside a short
+      // pause after a click. burst(mouseClick(at), keystroke('Backspace')).
+      async burst(...inputs) { await Promise.all(inputs.flat().map(([m, q]) => send(m, q))); },
       // Returns the point clicked, for a second click at the same place.
       async clickSel(selector) {
         await ev(`(e => e && e.scrollIntoView({ block: 'center' }))(document.querySelector(${JSON.stringify(selector)}))`);
@@ -104,12 +104,7 @@ export async function openBrowser() {
       click: slot => p.clickSel(`rect.hit[data-slot="${slot}"]`),
       clickDice: () => p.clickSel(DICE),
 
-      async press(key, { hold = false } = {}) {
-        const k = KEYS[key] || { key, code: 'Key' + key.toUpperCase(), windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0), text: key };
-        await send('Input.dispatchKeyEvent', { type: 'keyDown', ...k });
-        if (hold) await send('Input.dispatchKeyEvent', { type: 'keyDown', ...k, autoRepeat: true });
-        await send('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
-      },
+      async press(key, opts) { for (const [m, q] of keystroke(key, opts)) await send(m, q); },
 
       text: selector => ev(`(document.querySelector(${JSON.stringify(selector)}) || { innerText: '' }).innerText`),
       visible: selector => ev(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return false; const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; })()`),
@@ -157,6 +152,21 @@ export async function openBrowser() {
     return p;
   }
   return { open, close: () => b.close() };
+}
+
+// The protocol messages of one input, as [method, params]: a left click at a point, and a
+// key pressed (held: a second keydown that is an auto-repeat, as a held key gives).
+export const mouseClick = ({ x, y }, clickCount = 1) => [
+  ['Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }],
+  ...['mousePressed', 'mouseReleased'].map(type => ['Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount }]),
+];
+export function keystroke(key, { hold = false } = {}) {
+  const k = KEYS[key] || { key, code: 'Key' + key.toUpperCase(), windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0), text: key };
+  return [
+    ['Input.dispatchKeyEvent', { type: 'keyDown', ...k }],
+    ...(hold ? [['Input.dispatchKeyEvent', { type: 'keyDown', ...k, autoRepeat: true }]] : []),
+    ['Input.dispatchKeyEvent', { type: 'keyUp', ...k }],
+  ];
 }
 
 const KEYS = {

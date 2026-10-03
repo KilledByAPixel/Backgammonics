@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findChrome, launch, waitFor, ending, CONTEXT_MS } from './chrome.mjs';
+import { findChrome, launch, waitFor, ending, pidAlive, CONTEXT_MS } from './chrome.mjs';
 import { serve } from './server.mjs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -130,11 +130,23 @@ test('serve hands out files under its root and nothing outside it', async () => 
   try {
     assert.match(await (await fetch(s.url)).text(), /hello/);
     assert.equal((await fetch(s.url + 'nope.js')).status, 404);
+    assert.equal((await fetch(s.url + 'favicon.ico')).status, 204, 'no icon, and no 404 for the one Chrome asks for by itself');
     assert.equal((await fetch(s.url + '..%2f..%2fpackage.json')).status, 403);
     assert.equal((await fetch(s.url + 'a%00b.js')).status, 400, 'a NUL in the path');
     assert.equal((await fetch(s.url + '%E0%A4%A')).status, 400, 'a broken escape');
     assert.match(await (await fetch(s.url + 'index.html')).text(), /hello/, 'still serving');
   } finally { await s.close(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('pidAlive: a process is there until its pid is not; only ESRCH means gone', async () => {
+  const err = code => () => { throw Object.assign(new Error(code), { code }); };
+  assert.equal(pidAlive(1234, () => true), true, 'signal 0 delivered');
+  assert.equal(pidAlive(1234, err('ESRCH')), false, 'no such process');
+  assert.equal(pidAlive(1234, err('EPERM')), true, 'there, but not ours to signal');
+  assert.equal(pidAlive(process.pid), true, 'this process');
+  const child = spawn(process.execPath, ['-e', '0'], { stdio: 'ignore' });
+  await new Promise(r => child.on('exit', r));
+  await waitFor(() => !pidAlive(child.pid), 'the exited child\'s pid to be gone', { ms: 5000 });
 });
 
 test('launch: a page evaluates, console errors are heard, close leaves nothing behind', async t => {
