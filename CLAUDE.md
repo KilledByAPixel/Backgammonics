@@ -9,10 +9,10 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 ## Commands
 
     node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
-    npm test                           = node --test test/*.test.js  (398 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
+    npm test                           = node --test test/*.test.js  (399 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
-    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (55 tests, about 3 to 4 minutes; see Browser tests)
+    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (58 tests, about 3 to 4 minutes; see Browser tests)
     npm run test:browser -- --dev test/browser/driver.test.mjs    the source page instead of the build; one file
     npm run test:all                   npm test, then npm run test:browser
     npm run build                      dist/: classic scripts, stamped files, backgammon.zip
@@ -62,7 +62,7 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `page/persist.js` | `makePersist(hooks)`: the page's `storage`, `save` / `load` (`STORE`, `pathOf`, `readSettings`), the "not being saved" line (`kept`, `notSaved`), `exportGame` / `importGame` |
 | `page/ai-turn.js` | `makeAITurn(hooks)`: the AI's turn (`aiMove`) and `cancelAI`; its state behind getters (`node`, read as `page.aiNode`; `thinking`; `anim`); every `await` followed by its token check |
 | `page/dice-roll.js` | `makeDiceRoll(hooks)`: the dice in the air (`rollEffect`, `cancelRoll`, `ROLL`); `rolling` behind a getter, read as `page.rolling` |
-| `page/coach-card.js` | `makeCoachCard(hooks)`: the coach's card (`renderCoach`, its height), which decisions it is about (`cardEntries`, `feedbackNode`, `cubeFeedbackNode`) and the coach's words (`reasonsFor`, `gradeSpeech`, `cubeSpeech`, `CUBE_DID`) |
+| `page/coach-card.js` | `makeCoachCard(hooks)`: the coach's card (`renderCoach`, its height and the resize listener that resets it, `setupCoachCard`), which decisions it is about (`cardEntries`, `feedbackNode`, `cubeFeedbackNode`) and the coach's words (`reasonsFor`, `gradeSpeech`, `cubeSpeech`, `CUBE_DID`) |
 | `page/coach-actions.js` | `makeCoachActions(hooks)`: the coach on request: Hint, Their idea, the Try preview, Try it instead, Back to my move, Try again / Show answer; its state (`hintOn`, `threat`, `peek`, `armed`, `ending`) read as `page.hintOn` and so on |
 | `page/review.js` | `makeReview(hooks)`: `gameOver` (the score counted once, never on a tried line), the result, the ladder and the score panel; no state of its own |
 | `page/cube-ui.js` | `makeCubeUI(hooks)`: `double`, `answer`, `offer`, `answered`, the take-or-pass dialog (`syncDoubleDlg`), the Double button, `cubeHint`, `tryCube`; the cube's rules stay in `cube-flow.js` |
@@ -87,19 +87,28 @@ call sites did not change. The rules:
   a `const` before it is made. A value (an object such as `CUBE_DID`) is
   passed only once it exists.
 - A module's own state is shown through getters (`page.ai.node`,
-  `page.diceRoll.rolling`, `page.coachActions.peek`); `page` has getters of
-  the old names over them (`page.aiNode`, `page.rolling`, `page.peek`, …),
-  which throw if read before that module is made. Its other getters (`game`,
-  `settings`, `turn`, …, `view`) and callbacks (`render`, `afterChange`,
-  `announce`, `flash`) are read by nothing today: every module gets its own hooks.
+  `page.diceRoll.rolling`, `page.coachActions.peek`). `page` holds only the
+  modules and getters of the old names over the module state that is read
+  across modules (`aiNode`, `rolling`, `hintOn`, `threat`, `peek`, `armed`,
+  `ending`), which throw if read before that module is made; everything else
+  a module needs comes in its own hooks. Two hooks reach the same thing by
+  another road and are equivalent: the timers' `isFast()` and the dice's
+  `vars.fast` both read `fast`, and persist's `stopCoach()` is the
+  `coach.stop()` of the queue the other modules get whole.
+- Making a module has no side effect: a module that listens to the page
+  registers its listeners in a `setup*()` function that `setupControls`
+  calls (`setupKeys`, `setupCubeControls`, `setupCoachCard`).
 - A module never imports another page module; they reach each other only
   through the hooks `app.js` gives them. Imports of plain modules
   (`board.js`, `coach.js`, …) are fine, except `sound.js` (it makes an
-  `AudioContext` at load, which node has not): `playSound` is a hook.
+  `AudioContext` at load, which node has not): `playSound` and
+  `checkerSound` are hooks. So every page module loads in node
+  (`test/aiturn.test.js` loads the AI's turn and makes it with fake hooks).
 - **After a change to `src/app.js` or `src/page/*`, run `npm run test:browser`.**
   The node tests of the modules (`test/timers.test.js`, `persist`,
-  `diceroll`, `coachcard`, `coachactions`, `review`, `keys`) hold what they
-  can without a page; the browser suite holds the rest.
+  `diceroll`, `coachcard`, `coachactions`, `review`, `keys`; `aiturn` only
+  loads its module) hold what they can without a page; the browser suite
+  holds the rest.
 
 `src/engine/` (ported from gnubg; every ported block names its source function):
 
@@ -155,9 +164,9 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
 
 **After a change to `src/app.js` or `src/page/*`, run `npm run test:browser`.**
 The node suite does not load the page; these tests are what hold it. The
-whole suite is 55 tests in about three to four minutes (one Chrome per
-file; 189 s and 187 s in a row on 2026-10-03, both clean; 151 to 272 s over
-the runs before that). The spread is the machine's load, not any one
+whole suite is 58 tests in about three to four minutes (one Chrome per
+file; 165 s on 2026-10-03 after the final fixes, 189 s and 187 s in a row
+before them; 151 to 272 s over the runs before that). The spread is the machine's load, not any one
 test: the same whole game took 6 s on one run and 29 s on another. Nothing in it sleeps. A few tests were
 hardened against machine load (2026-10-03, "Hardening" in
 `docs/progress.md`): before that, `mind.test.mjs` 10 and 11, `keys.test.mjs`
@@ -186,7 +195,8 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   run, 130 stopped by a signal (the test child is given 5 s to close its
   Chrome, then its process tree is killed).
 - `test/browser/fixtures/` holds files for the driver's own tests (a test
-  file that fails on purpose); the runner never picks them up by itself.
+  file that fails on purpose; one whose last test forgets `done()` on a page
+  that threw); the runner never picks them up by itself.
 - `server.mjs` answers 400 to a path it cannot decode or that holds a NUL,
   403 outside its root, and 500 rather than throw for anything else. A
   missing `/favicon.ico` is 204, not 404: Chrome asks for it by itself on the
@@ -249,8 +259,22 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   and `done()`, which every test calls in a `finally`: it fails on any
   console error, exception or browser error (the `Log` domain: a resource
   that failed to load) since `open()` unless `expectErrors`.
-  `page.test.mjs` pins it: a fresh page logs nothing, and an image the game
-  page cannot load makes `done()` throw.
+  The safety net: `openBrowser` remembers the last page opened, and if its
+  `done()` was never called, the next `open()` makes the check (and fails,
+  "a page opened earlier was never checked with done() (found at the next
+  open())") or `close()` does (the file's `after` hook fails, so the run
+  does). `done(earlier)`: with an error the test already failed with, a
+  failing check throws one error carrying both, the earlier first.
+  `browser.withPage(opts, async p => …)` opens a page, runs the body, then
+  the check, and so keeps a failing body's message (with the page's errors
+  added); in the `try { … } finally { p.done(); }` style a failing check
+  still replaces the body's message, so a new test is better written with
+  `withPage`.
+  `page.test.mjs` pins it: a fresh page logs nothing, an image the game
+  page cannot load makes `done()` throw, a forgotten `done()` fails the
+  next `open()`, and `withPage` keeps a failing body's message;
+  `driver.test.mjs` runs the fixture whose last test forgets `done()`
+  (exit 1, "found at close()").
 - `play.test.mjs`: turns by clicks, one destination, one legal play (real
   pauses), no legal play, whole games with the cube off (seed 11) and on
   (seed 48: the AI doubles once), and storage that does not carry over.

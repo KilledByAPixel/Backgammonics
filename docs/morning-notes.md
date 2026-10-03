@@ -7,8 +7,9 @@ Written 2026-10-02 at the end of the unattended build. Everything is on branch
 
     cd C:\dev\claude\backgammon
     node serve.js 8135        (launch name "gammon"), then http://localhost:8135/
-    npm test                  398 tests, about 2 minutes (329 before the browser-tests branch)
-    npm run test:browser      the page in a headless Chrome: 55 tests, 3 to 4 minutes
+    npm test                  399 tests, about 2 minutes (329 tests and about 90 seconds before
+                              the browser-tests branch: the time grew with its 70 new tests)
+    npm run test:browser      the page in a headless Chrome: 58 tests, 3 to 4 minutes
     npm run build             writes dist/ (classic scripts, stamped files, a zip)
 
 A five-minute tour:
@@ -247,7 +248,8 @@ area, with what it costs if it was wrong.
 32. *Tests of the page itself (`src/app.js`) are not in the suite yet.* They
     are the first thing to do before splitting `app.js` (gap 13). Cost if
     wrong: a regression in the page's flow, such as cancelling the AI on a
-    take-back, would pass the suite.
+    take-back, would pass the suite. *Done since: see "Browser tests and the
+    page split" at the end.*
 33. *Lines tried with "Try it instead" are not saved as tried across a
     reload* (gap 14). Cost: a rare confusing panel.
 34. *Of the three plays the whole-branch review named as mis-graded, the third
@@ -371,7 +373,8 @@ Most important first.
    place or the top needs a different lever (for example 3-ply for Phoenix).
 5. Use the exact table for cubeless small bearoffs (gap 9).
 6. Add a scripted test of the page (gap 13), then split `src/app.js` before
-   the next feature.
+   the next feature. *Done since: see "Browser tests and the page split" at
+   the end.*
 7. Choose the name, make the icon and share image, then set up publishing.
 
 ## Final review
@@ -419,7 +422,7 @@ line are neutral before the opening roll; the after-game panel is cleared by a
 new game; the Learn text on the race, the cube and the keys matches what the
 page does; the soak counts borne-off checkers from the plays.
 
-**Deliberately left:** page-level tests of `src/app.js` (gap 13), tried lines
+**Deliberately left:** page-level tests of `src/app.js` (gap 13; done since), tried lines
 across a reload (gap 14), the second result beside an already-counted score
 (gap 15), the cost of the second read (gap 16), and everything else in
 section 5.
@@ -658,26 +661,33 @@ detail is in `docs/progress.md`, from "Browser tests, Task 1" on.
 4. Small things on the way: `gammon.legal()` (read only, for tests); the
    node build test no longer prints a `MaxListenersExceededWarning` (one
    exit listener for all its temporary folders, instead of one each).
+5. **The whole-branch review's eight small points**, fixed in one pass
+   (`docs/progress.md`, "Final fixes"): the AI's turn takes its sounds as
+   hooks (so every page module loads in node), `page` cut to the modules and
+   the views read across them, the coach card's resize listener registered
+   from `setupControls`, a safety net for a browser test that forgets
+   `done()` (and `withPage`, which keeps a failing test's own message), and
+   comments and these notes. No change to the game's behaviour.
 
 ### The numbers
 
 | | Before | After |
 |---|---|---|
-| Node tests (`npm test`) | 329, about 2 minutes | 398, 134 s on the last run |
-| Browser tests (`npm run test:browser`) | none | 55, 189 s and 187 s on two runs in a row, both clean |
-| `src/app.js` | 2,053 lines | 1,265 after the split; 1,282 with the header comment that now lists what stays |
+| Node tests (`npm test`) | 329, about 2 minutes | 399, 134 s on the last run (398 before the final fixes) |
+| Browser tests (`npm run test:browser`) | none | 58, 165 s after the final fixes; 55 before them, 189 s and 187 s on two runs in a row, all clean |
+| `src/app.js` | 2,053 lines | 1,265 after the split; 1,282 with the header comment that now lists what stays; 1,267 after the final fixes |
 
 | Module | Lines | Node tests |
 |---|---|---|
 | `src/page/timers.js` | 59 | 10 |
 | `src/page/persist.js` | 158 | 24 |
-| `src/page/ai-turn.js` | 147 | none (browser suite) |
+| `src/page/ai-turn.js` | 149 | 1 (it loads; its behaviour: browser suite) |
 | `src/page/dice-roll.js` | 64 | 5 |
-| `src/page/coach-card.js` | 296 | 9 |
+| `src/page/coach-card.js` | 300 | 9 |
 | `src/page/coach-actions.js` | 203 | 7 |
 | `src/page/review.js` | 154 | 7 |
 | `src/page/cube-ui.js` | 179 | none (browser suite) |
-| `src/page/keys.js` | 184 | 7 |
+| `src/page/keys.js` | 185 | 7 |
 
 The spec aimed at `app.js` under about 500 lines; it is about 1,280. The
 plan moved the areas it named and no more; what stays is the game flow, the
@@ -748,7 +758,9 @@ Every ruling of the run, in order, with what it costs if wrong.
    connection, and up to 30 s of retries to remove Chrome's profile. A
    healthy run never waits on it. Cost if wrong: a dying Chrome takes up to
    30 s longer to be reported.
-8. *Two short real-time spots were left in the tests* (keys 28's four keys
+8. *Two short real-time spots were left in the tests* (not a ruling of the
+   controller's: the hardening note in `docs/progress.md`, "Hardening", left
+   them; keys 28's four keys
    sent in one burst while the AI works, about 2 s of room; mind 12's second
    click, which proves less if it lands after the dice). Neither failed
    under twelve CPU burners. Cost if wrong: an occasional re-run.
