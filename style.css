@@ -95,7 +95,7 @@ kbd {
 .players { display: flex; gap: 8px; }
 .player {
   display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 999px;
-  background: var(--card); border: 2px solid transparent; box-shadow: var(--shadow); font-size: 14px;
+  background: var(--card); border: 2px solid transparent; box-shadow: var(--shadow); font-size: 14px; white-space: nowrap;
 }
 .player.turn { border-color: var(--accent); box-shadow: var(--shadow), 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 .player .count { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 2ch; text-align: right; }
@@ -104,6 +104,12 @@ kbd {
 .player.thinking .pname::after { content: " …"; animation: blink 1s infinite; }
 @keyframes blink { 50% { opacity: .2; } }
 .player.session { font-weight: 650; font-variant-numeric: tabular-nums; }
+/* Phones: the pills say only who and the pip count (the checkers borne off and the AI's level are left out). */
+@media (max-width: 480px) {
+  .player .off, .player .plevel { display: none; }
+  .players { flex-wrap: wrap; gap: 6px; }
+  .player { padding: 5px 9px; gap: 6px; }
+}
 .chk-icon { width: 16px; height: 16px; border-radius: 50%; display: inline-block; flex: none; }
 .chk-icon.dark { background: radial-gradient(circle at 36% 30%, #6a6f78, #2b2e35 35%, #07080a 80%); box-shadow: inset 0 0 0 1px #000; }
 .chk-icon.light { background: radial-gradient(circle at 36% 30%, #fff, #f6f1e4 55%, #c9bfa6); box-shadow: inset 0 0 0 1px #8a7f66; }

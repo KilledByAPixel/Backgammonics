@@ -12,7 +12,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
     npm test                           = node --test test/*.test.js  (401 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
-    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (60 tests, about 3 to 4 minutes; see Browser tests)
+    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (62 tests, about 3 to 4 minutes; see Browser tests)
     npm run test:browser -- --dev test/browser/driver.test.mjs    the source page instead of the build; one file
     npm run test:all                   npm test, then npm run test:browser
     npm run build                      dist/: classic scripts, stamped files, backgammonics.zip
@@ -167,7 +167,7 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
 
 **After a change to `src/app.js` or `src/page/*`, run `npm run test:browser`.**
 The node suite does not load the page; these tests are what hold it. The
-whole suite is 60 tests in about three to four minutes (one Chrome per
+whole suite is 62 tests in about three to four minutes (one Chrome per
 file; 165 s on 2026-10-03 after the final fixes, 189 s and 187 s in a row
 before them; 151 to 272 s over the runs before that). The spread is the machine's load, not any one
 test: the same whole game took 6 s on one run and 29 s on another. Nothing in it sleeps. A few tests were
@@ -356,7 +356,9 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   wide), the dice or Roll, Take back and the coach's card have a size. The
   coach badge: at 390 wide it holds the latest grade beside the logo, at the
   top bar's right, and a tap scrolls the coach's card to the top; at 1280
-  it holds a grade but the layout does not show it.
+  it holds a grade but the layout does not show it. The player pills: at
+  360 wide "You 167", "AI 167" (no checkers off, no level), each on one line;
+  at 1280 "AI (Sprout) 167 0 off".
 
 ## What the build may clear
 

@@ -79,3 +79,22 @@ test('31. The coach badge on a desktop, 1280 × 900: the card is beside the boar
     assert.equal(b.w, 0, `but the layout does not show it: ${JSON.stringify(b)}`);
   });
 });
+
+// The player pills: on a phone only who and the pip count, each on one line; on a desktop also
+// the checkers borne off and the AI's level (the "·" before "0 off" is drawn by CSS, so not in innerText).
+const PILLS = `[...document.querySelectorAll('.player:not([hidden])')].map(p => ({ text: p.innerText.replace(/\\s+/g, ' ').trim(), h: Math.round(p.getBoundingClientRect().height) }))`;
+for (const [name, viewport, want] of [
+  ['a phone, 360 × 740', { width: 360, height: 740, mobile: true }, ['You 167', 'AI 167', 'You 0 · AI 0']],
+  ['a desktop, 1280 × 900', { width: 1280, height: 900 }, ['You 167 0 off', 'AI (Sprout) 167 0 off', 'You 0 · AI 0']],
+]) {
+  test(`32. The player pills on ${name}: ${want.join(' | ')}, each on one line`, async () => {
+    await browser.withPage({ viewport }, async p => {
+      await p.newGame({ human: 1, level: 2, cube: false, seed: 11 });
+      const pills = await p.eval(PILLS);
+      assert.deepEqual(pills.map(x => x.text), want);
+      assert.ok(pills.every(x => x.h === pills[0].h), `one line each: ${JSON.stringify(pills)}`);
+      const { scrollWidth, innerWidth } = await p.eval('({ scrollWidth: document.documentElement.scrollWidth, innerWidth })');
+      assert.ok(scrollWidth <= innerWidth, `no sideways scroll: ${scrollWidth} in ${innerWidth}`);
+    });
+  });
+}

@@ -861,7 +861,10 @@ function renderPlayers() {
   const { node, pos } = shown(), over = game.isOver(node);
   for (const c of [1, 2]) {
     const el = $('#p' + c);
-    el.querySelector('.pname').textContent = !settings.human ? SIDE_NAME[c] : c === settings.human ? 'You' : aiLabel();
+    // The AI's level in a span of its own: a phone's layout leaves it out (style.css).
+    const name = el.querySelector('.pname');
+    if (!settings.human || c === settings.human) name.textContent = !settings.human ? SIDE_NAME[c] : 'You';
+    else name.replaceChildren('AI', Object.assign(document.createElement('span'), { className: 'plevel', textContent: ` (${level().name})` }));
     el.querySelector('.count').textContent = pos.pips(c);
     el.querySelector('.off').textContent = `${pos.off(c)} off`;
     el.classList.toggle('turn', !over && node.phase !== 'opening' && actor(node) === c);

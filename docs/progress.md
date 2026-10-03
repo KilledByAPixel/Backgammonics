@@ -1181,3 +1181,11 @@ The owner renamed the repository to `KilledByAPixel/Backgammonics` and set GitHu
 - **`index.html`**: `rel="canonical"`, `og:url`, `og:image` with its width, height and alt, `twitter:card` `summary_large_image` with `twitter:image` and alt; the share title "Backgammonics · Learn backgammon with a coach that explains every move" and a new description. `test/page.test.js` now checks the address in canonical and `og:url`, both image tags, and that the size the tags give is `social.png`'s own.
 - Checked before going public: no secrets, keys or private addresses in the tracked files; the only personal detail is the Windows user name in two local paths (`CLAUDE.md`, `docs/for-the-sibling-apps.md`).
 - `CLAUDE.md` and the morning notes (gaps 2 and 3): a push to `master` is now a release.
+
+## Phones: compact player pills (2026-10-03)
+
+The owner, on a small phone: the pills under the logo were cramped ("0 off" wrapped under the pip count, "AI (Sprout)" over two lines, the score over two). At 480 px and narrower (the page's phone rule) a pill now says only who and the pip count: the checkers borne off (`.off`) and the AI's level are left out; the level is still under Settings, AI strength. `renderPlayers` (`src/app.js`) puts the level in a span of its own (`.plevel`, inside `.pname`, so the "…" while the AI thinks still comes last). `.player` is `white-space: nowrap` everywhere; on phones the pills are a little tighter and the row may wrap: at 320 px the score goes to a row of its own rather than past the edge. Looked at from 320 to 700 px (`local/pills-shot.mjs`): one row of pills from 360 up, the full pills from 481 up.
+
+Test: `test/browser/layout.test.mjs` 32, at 360 × 740 and 1280 × 900 (the texts, one line each, no sideways scroll). **Runs.** `npm test` 401 of 401. `npm run test:browser` 62 of 62.
+
+The owner's calls on the rest of the list: no dragging (click and tap are enough), and the top of the ladder stays unmeasured until someone asks.
