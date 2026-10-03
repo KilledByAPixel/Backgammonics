@@ -12,7 +12,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
     npm test                           = node --test test/*.test.js  (329 tests, about 90 s, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
-    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (see Browser tests)
+    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (53 tests, 3 to 4.5 minutes; see Browser tests)
     npm run test:browser -- --dev test/browser/driver.test.mjs    the source page instead of the build; one file
     npm run test:all                   npm test, then npm run test:browser
     npm run build                      dist/: classic scripts, stamped files, backgammon.zip
@@ -110,6 +110,14 @@ import address).
 the trailer rig), `chrome.mjs` (`findChrome`, `launch`, `waitFor`, `killTree`),
 `server.mjs` (a static server on a free port) and `run.mjs` (the runner).
 The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
+
+**After a change to `src/app.js` or `src/page/*`, run `npm run test:browser`.**
+The node suite does not load the page; these tests are what hold it. The
+whole suite is 53 tests in three to four and a half minutes (175 to 272 s
+over five runs on 2026-10-02, all clean; one Chrome per file). The spread is
+the machine's load, not any one test: the same whole game took 6 s on one
+run and 29 s on another. Nothing in it sleeps, so a slow run is slow, not
+flaky.
 
 - `npm run test:browser` builds the site into a new temporary folder
   (`node tools/build.js --out <tmp> --no-zip`), serves it on a free port of
@@ -221,6 +229,29 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
   game at its start, nothing said), a study game not yet rolled, writes
   refused (`gammon.storage.setItem` replaced, then put back) and storage
   blocked (`open({ blockStorage: true })`).
+- `failure.test.mjs`: the page without its data (`?fast&noweights`): the
+  coach card says it is off, a seeded game against level 2 plays to the end
+  by pip count, nothing is ever graded, and the only errors are the two 404s
+  of the `.missing` data files. A worker that fails (`new gammon.Engine('probe')`,
+  its `worker.onerror` called as the client sees it) is replaced by the next
+  `search()`, which reads the roll on the board with the data (plays, no
+  `fallback`); the only error is the simulated one, and the coach stays on.
+- `keys.test.mjs`: a turn by keys only (from the start position, seed 5):
+  Tab to the board (at most 30 presses), Space rolls, the arrows walk the
+  cursor until a readout says "Can move" (the walk covers the 14 × 2 grid,
+  at most 41 keys), Enter ("Picked up"), arrows to "Enter to move here",
+  Enter, for each checker; the play is said for the ear ("to", no "/"). Each
+  key's announcement is read from a probe of the live region (the coach's
+  remarks may share the moment, so the patterns are not anchored). Keys that
+  must do nothing, with pacing on: Enter, Space, `d`, Backspace on the board
+  during the AI's turn (the record equals the same seeded turn made with no
+  keys); `d`, `s`, `x` typed into `#optLevel` (no double, speech or shots;
+  `x` on the page does toggle the shots); a held ArrowRight with nothing
+  focused steps forward one position.
+- `layout.test.mjs`: at 390 × 844 (mobile) and 1280 × 900: no sideways
+  scroll (`scrollWidth <= innerWidth`, and `innerWidth` the width asked: on
+  a phone, content too wide widens the window with it), and the board (at least 300 px
+  wide), the dice or Roll, Take back and the coach's card have a size.
 
 ## What the build may clear
 

@@ -832,3 +832,35 @@ No fault in the page was found by these tests.
 **Tests.** `saving.test.mjs` 5 of 5. `npm run test:browser`: 47 of 47, exit 0, 134 s. `npm test`: 329 of 329.
 
 No fault in the page was found by these tests.
+
+## Browser tests, Task 7: failure, keyboard, layout; the suite as a whole
+
+Three files, scenarios 25 to 29.
+
+- **`failure.test.mjs`.**
+  - **25. No engine data** (`?fast&noweights`, `expectErrors`): the coach turns itself off (`#coachStatus` "off", `#coachNote` "The coach is off: its data could not be loaded."); seed 11 at level 2, cube off, played to the end by `playTurn` within 60 s; `gammon.grade()` null at the start and after every turn, and no node of the game has a grade or cube grade. The errors are exactly two, a 404 each for `nets.bin.gz.missing` and `bearoff.bin.gz.missing` (Log domain).
+  - **26. A worker that fails is replaced** (`expectErrors`): at the player's first roll of seed 11, `new gammon.Engine('probe')`, its `worker.onerror({ message: 'test' })` called (as the client's own handler sees a failure), then `search(job, { plies: 0 })` with the job built as `jobOf()` does from the node on the board. The engine was marked failed, the search ran on a new worker, answered `kind: 'plays'` with plays (no more than the roll's legal plays) and no `fallback`. The search races a 15 s timer in the page, so a search sent to the dead worker fails with the state and errors, not a bare CDP timeout. The coach stays on; `#message` says the probe engine stopped working; the only error is `console.error: probe worker error test`.
+- **`keys.test.mjs`.** A probe records every text of `#announcer` (MutationObserver) and each key on arrival (capture phase: key, repeat, `aiThinking`, target).
+  - **27. A turn by keys only**, from the start position (seed 5, level 5; the roll is double 1, so four checkers): Tab until the board's svg has the focus (bounded to 30); Space rolls ("You rolled double 1."); for each checker the cursor walks the 14 × 2 grid (down, right to the end, left to the end, up, right: at most 41 keys) until a readout says "Can move", Enter ("Picked up. It can go to …"), the walk again until "Enter to move here", Enter ("Moved … to …." for all but the last). The turn ends by itself; the record has the player's play with all its steps; the announcement "You rolled double 1 and played … to …" has no "/". Every key but Tab reached the board. Each key's announcement is awaited in the page (5 ms polls, 2 s, then a `until` with the usual context): the first version polled from node at 100 ms and took 9 to 14 s. The patterns are not anchored: on one run the coach's "double 1: Lucky roll for you." was said in the same 30 ms batch as a readout.
+  - **28. Keys that must do nothing** (no `?fast`, level 5): the AI's turn from the start (seed 7) is first made with `gammon.fast = true` for the record it gives alone; then again with pacing, the board focused and Enter, Space, `d`, Backspace sent in one burst; the probe shows all four reached the board while `aiThinking`; after `settle()` the record (each node's kind, side, dice, step count, position key, cube) equals the record alone. At the player's roll with a double in reach, `#optLevel` focused and `d`, `s`, `x` typed: the select keeps the focus and got the keys, speech, shots and level are unchanged, no double is offered, the record is the same; then `x` with nothing focused does toggle the shots (and back). At the start of the game with nothing focused, a held ArrowRight (press and auto-repeat, seen by the probe) moves to the next position only.
+- **`layout.test.mjs`.** **29.** At 390 × 844 (mobile emulation) and 1280 × 900: `scrollWidth <= innerWidth` and `innerWidth` the width asked (on a phone, content too wide widens the layout viewport, so `innerWidth` alone would hide it); the board has a size, is at least 300 px wide and fits; the dice button or `#btnRoll`, `#btnUndo` and the coach's card have a size.
+
+**Mutations (then undone):** the `select` guard in the document key handler removed: 28 fails (the `d` doubles and the board takes the focus); the `e.repeat` guard removed: 28 fails (the held arrow steps two positions); `Engine.search` no longer starting a new worker after a failure: 26 fails ("the search answered within 15 s", with state and errors); a 600 px wide element in `index.html`: 29 fails on the phone ("the page is 495 px in a window of 495, on a screen 390 px wide"), passes on the desktop.
+
+**The suite as a whole.** `npm run test:browser`, 53 tests, all pass every time, exit 0:
+
+| Run | Time | Note |
+|---|---|---|
+| 1 | 194 s | two in a row |
+| 2 | 175 s | |
+| 3 | 239 s | two in a row, after the last small edits to the new tests; the machine busy |
+| 4 | 272 s | |
+| 5 | 204 s | |
+
+Not trimmed. The target was about two minutes and the plan's line for trimming four; run 4 crossed it. The spread is load, not a test: the same whole game by clicks (play, cube off) took 6 s in run 1 and 29 s in run 4, and the slowest test differs from run to run. Trimming any one would not take the variance away. Noted for the owner in `docs/morning-notes.md`, with the levers (shorter games, lower levels).
+
+`npm test`: 329 of 329 (166 s), unchanged; no node tests added.
+
+**Documents.** `CLAUDE.md`: the rule (after a change to `src/app.js` or `src/page/*`, run `npm run test:browser`), the suite's size and time, and what `failure`, `keys` and `layout` prove. `docs/morning-notes.md`: a "Browser tests" section for the owner (what is covered, faults found: none in the page, test-strength issues fixed in reviews; nothing `todo`; the time; the two things noticed: the take-or-pass dialog's Escape flicker and the Try button under the pointer after Show answer).
+
+No fault in the page was found by these tests.

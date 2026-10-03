@@ -551,3 +551,73 @@ Not done here, to decide with the owner:
 Checked: 329 of 329 tests (114 s), `npm run build`, and the page through its hooks (a seeded game with the coach grading, `?noweights`, the save line appearing and clearing, a broken worker replaced, the built page). Detail in `docs/progress.md`, "Code review fixes".
 
 To know: an `--out` directory left by an older build is refused once (it has files and no marker): empty it and build again. `dist/` is not affected.
+
+## Browser tests
+
+The page now has tests of its own, in a real (headless, muted) Chrome, with no
+dependencies: `npm run test:browser`. It builds the site into a temporary
+folder, serves it on a free port and runs every `test/browser/*.test.mjs`.
+`npm test` is unchanged and never starts Chrome. **After a change to
+`src/app.js` or `src/page/*`, run `npm run test:browser`.**
+
+**What is covered** (53 tests; `CLAUDE.md`, "Browser tests", says what each file proves):
+
+- the driver itself (`driver.test.mjs`, `page.test.mjs`): Chrome found,
+  launched, closed with nothing left behind; deadlines on every wait; a page
+  error (an exception, `console.error`, a resource that failed to load)
+  fails the test unless the test said it expects that error;
+- play by real clicks (`play.test.mjs`): a turn, one destination, one legal
+  play, no legal play, whole seeded games with the cube off and on;
+- changing your mind and the dice in the air, with the page's own pauses
+  (`mind.test.mjs`): Backspace in the pause before the turn ends, Take back
+  (also while the AI's dice are in the air and while it moves), New game in
+  the middle of things, inputs that arrive twice, held keys acting once, and
+  nothing arriving late;
+- the cube (`cube.test.mjs`): the player's double, the AI's double and the
+  take-or-pass dialog, a game counted once, a tried line that does not score;
+- the coach (`coach.test.mjs`): a poor play graded with both plays at 2-ply,
+  Try it instead / Back to my move / Find better moves yourself, a take-back
+  while the coach reads;
+- saving (`saving.test.mjs`): a reload mid-turn, broken saves, a save whose
+  place in the game leads nowhere, writes refused, storage blocked;
+- failure (`failure.test.mjs`): no engine data (coach off, a whole game by
+  pip count, nothing graded), a worker that fails and is replaced;
+- the keyboard (`keys.test.mjs`): a whole turn by keys only, read back from
+  what a screen reader hears; keys that must do nothing (during the AI's
+  turn, letters typed into a select, a held arrow);
+- layout (`layout.test.mjs`): a phone (390 × 844) and a desktop (1280 × 900):
+  no sideways scroll, and the board, the dice or Roll, Take back and the
+  coach's card are there.
+
+**Faults found in the page: none.** What the reviews found were tests too
+weak to catch a fault, and each was strengthened (and checked by breaking
+the page on purpose and seeing the test fail): resource errors (a 404) were
+not being heard; a favicon exemption wide enough to hide a real 404; held
+keys and late AI steps not tested (a cancelled AI step is heard, not drawn,
+so the late-move check now counts sound effects too); loops with no cap; the
+wrong reason named when Chrome died; a teardown that could flake on Windows.
+
+**Marked `todo`:** nothing.
+
+**How long it takes:** three to four and a half minutes for the whole suite.
+Five runs on 2026-10-02, all clean (53 of 53): 175 s and 194 s in a row,
+then (after small changes to the new tests) 239 s and 272 s in a row while
+the machine was busy, and 204 s. That is over the two minutes aimed at; the
+plan said to trim above four, and one run was. It was not trimmed, because
+the spread is the machine's load rather than any one test: the same seeded
+whole game took 6 s on one run and 29 s on another, and the slowest test
+changes from run to run (the coach's Try it instead, 13 to 18 s with real
+2-ply reads; Take back during the AI's turn, 13 to 16 s of real pacing; the
+AI's double, 9 to 22 s). If you want it shorter, the levers are shorter
+games and lower levels in those tests (no assertion need go).
+
+**Two things the tests noticed, for you to decide (not faults):**
+
+1. The take-or-pass dialog flickers closed and reopens on Escape when no
+   click preceded the AI's double. Chrome lets a page refuse Escape on a
+   dialog only after a user activation; without one it closes, and the
+   page's `close` listener opens it again a moment later. It is never
+   actually dismissed.
+2. After "Show answer" (Find better moves yourself), the Try button takes
+   its place right under the pointer, so it starts previewing the coach's
+   play on the board (the dice hidden) until the pointer leaves the card.
