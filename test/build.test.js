@@ -10,12 +10,17 @@ import { join, resolve, parse } from 'node:path';
 import { outputRefusal, MARKER } from '../tools/build-guard.js';
 import vm from 'node:vm';
 
-const out = mkdtempSync(join(tmpdir(), 'backgammon-build-'));
+// Every temporary directory made here is removed when the file's process
+// exits, by one listener (one each would pass Node's limit of ten, with a warning).
+const temporary = [];
+process.on('exit', () => { for (const d of temporary) rmSync(d, { recursive: true, force: true }); });
+const tempDir = prefix => { const d = mkdtempSync(join(tmpdir(), prefix)); temporary.push(d); return d; };
+
+const out = tempDir('backgammon-build-');
 execFileSync(process.execPath, ['tools/build.js', '--out', out, '--no-zip'], { stdio: 'pipe' });
 const read = f => readFileSync(join(out, f));
 const text = f => read(f).toString('utf8');
 const stamp = f => createHash('sha256').update(read(f)).digest('hex').slice(0, 10);
-process.on('exit', () => rmSync(out, { recursive: true, force: true }));
 
 test('build: the page and its code are stamped with their contents', () => {
   const html = text('index.html');
@@ -112,8 +117,7 @@ test('build: an older page reloads once; a late answer after starting changes no
 // a guard that failed would delete the copy, not the work.
 const ROOT_FILES = ['package.json', 'index.html', 'style.css', 'icon-32.png', 'icon-192.png', 'apple-touch-icon.png', 'LICENSE', 'THIRD_PARTY_NOTICES.txt'];
 function copyOfRepo() {
-  const base = mkdtempSync(join(tmpdir(), 'backgammon-copy-'));
-  process.on('exit', () => rmSync(base, { recursive: true, force: true }));
+  const base = tempDir('backgammon-copy-');
   const repo = join(base, 'parent', 'repo');
   mkdirSync(repo, { recursive: true });
   writeFileSync(join(base, 'parent', 'keep.txt'), 'not the build\'s');
@@ -124,7 +128,7 @@ function copyOfRepo() {
   const build = (...args) => spawnSync(process.execPath, ['tools/build.js', ...args, '--no-zip'], { cwd: repo, encoding: 'utf8' });
   return { base, repo, build };
 }
-const scratch = () => { const d = mkdtempSync(join(tmpdir(), 'backgammon-out-')); process.on('exit', () => rmSync(d, { recursive: true, force: true })); return d; };
+const scratch = () => tempDir('backgammon-out-');
 
 test('build: refuses to clear the repository, anything above it, or a directory it reads from', () => {
   const { base, repo, build } = copyOfRepo();
