@@ -134,6 +134,21 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
   (20 s by default) it throws `timed out waiting for <what>`, then
   `context()` (which may be async) on a new line. A try that never settles
   is cut off at the deadline. Browser tests never sleep for a fixed time.
+- `page.mjs`: `openBrowser()` launches one Chrome for a test file (`before` /
+  `after`); its `open({ query = '?fast', storage, expectErrors, viewport })`
+  clears the origin's storage (on `THIRD_PARTY_NOTICES.txt`: the server sends
+  `LICENSE` as a download), writes `storage` if given, and opens the page.
+  The page object: `eval`, `state`, `settle({ coach, ms })`, `until(expr,
+  what)`, real clicks (`click(slot)`, `clickDice()`, `clickSel(selector)`:
+  mouse events at the element's centre, refused when something covers it),
+  `press(key, { hold })`, `text`, `visible`, `count`, `storage`, `reload`,
+  `newGame`, `legal`, `playTurn({ pick })` (rolls by the dice, then clicks
+  each step's checker and ring, checking each click did its part), `errors`,
+  and `done()`, which every test calls in a `finally`: it fails on any
+  console error or exception since `open()` unless `expectErrors`.
+- `play.test.mjs`: turns by clicks, one destination, one legal play (real
+  pauses), no legal play, whole games with the cube off (seed 11) and on
+  (seed 48: the AI doubles once), and storage that does not carry over.
 
 ## What the build may clear
 
@@ -181,6 +196,10 @@ after touching imports.
   the board is made now; the page itself makes it after a pause, there is no
   Done button), `takeBack()`
 - `double()`, `take()`, `pass()`, `resign()`, `aiMove(force)`
+- `legal()` (read only, for tests): the legal plays of the roll on the board,
+  for the side to move, `[{ text, slots: [[fromSlot, toSlot], …], after }]`
+  (`after[i]`: what `state().steps` reads once step `i` is made); `[]` with
+  no roll to play
 - `settle()` (the game has nothing more to do by itself) and
   `settle({ coach: true })` (and the coach has read everything); both promises
 - `grade()`, `cubeGrade()`, `hint()` (returns the plays shown), `theirIdea()`,

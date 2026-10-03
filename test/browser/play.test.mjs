@@ -1,0 +1,219 @@
+// Playing the page as a player does: the dice, a checker, a ring; rolls with
+// one legal play or none; whole games with the cube off and on; and storage
+// that never carries over from one test to the next.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { openBrowser } from './page.mjs';
+
+let browser;
+before(async () => { browser = await openBrowser(); });
+after(async () => { await browser.close(); });
+
+// 25 counts in a side's own numbering (index 0 its 1-point, 24 the bar) from { index: count }.
+const pts = o => { const a = Array(25).fill(0); for (const [i, n] of Object.entries(o)) a[+i] = n; return a; };
+// Side 2 makes side 1's 18-point (its own 7-point) and side 1's 13-point (its own 12-point);
+// the rest of it is on side 1's 21- to 23-points, out of the way of the 6-5 the tests roll.
+const BLOCKS = pts({ 6: 2, 11: 2, 1: 4, 2: 4, 3: 3 });
+const WHOLE_GAME_MS = 60000;
+
+// The coach reads at Quick (0-ply), set through the page's own control, so it is saved as a player's choice is.
+async function coachQuick(p) {
+  await p.eval(`(() => { const e = document.querySelector('#optCoach'); e.value = 'quick'; e.dispatchEvent(new Event('change')); })()`);
+  assert.equal(await p.eval('gammon.settings.coachDepth'), 'quick');
+  assert.equal(JSON.parse((await p.storage())['backgammon.v1']).settings.coachDepth, 'quick', 'the setting is saved');
+}
+
+// The checkers in the position (board, bar, borne off) and the ones the board draws.
+const CHECKERS = `(() => {
+  const pos = gammon.game.current.pos, on = s => pos.pts[s].reduce((a, b) => a + b, 0);
+  return { on1: on(1), on2: on(2), off1: pos.off(1), off2: pos.off(2),
+    drawn: document.querySelectorAll('.l-checkers .checker, .l-checkers .borne').length };
+})()`;
+async function thirty(p, when) {
+  const c = await p.eval(CHECKERS);
+  assert.ok(c.on1 <= 15 && c.on2 <= 15, `${when}: no side has more than 15 checkers on the board: ${JSON.stringify(c)}`);
+  assert.equal(c.on1 + c.off1 + c.on2 + c.off2, 30, `${when}: board, bar and borne off add up to 30`);
+  assert.equal(c.drawn, 30, `${when}: the board draws 30 checkers: ${JSON.stringify(c)}`);
+}
+
+// Plays a seeded game to the end by clicks: the player takes every double and never offers one.
+async function wholeGame(p) {
+  const end = Date.now() + WHOLE_GAME_MS;
+  let turns = 0, takes = 0;
+  for (;;) {
+    const s = await p.state();
+    if (s.over) return { turns, takes };
+    const left = end - Date.now();
+    if (left <= 0) throw new Error(`the game did not finish in ${WHOLE_GAME_MS / 1000} s (${turns} turns); state: ${JSON.stringify(s)}`);
+    if (s.mustAnswer) { takes++; assert.equal(await p.eval('gammon.take()'), true, 'the double is taken'); await p.settle({ ms: Math.min(20000, left) }); continue; }
+    await p.playTurn({ ms: Math.min(20000, left) });
+    await thirty(p, `after turn ${++turns}`);
+  }
+}
+
+test('a turn by clicks only: the dice, a checker, a ring; the turn ends by itself and the AI replies', async () => {
+  const p = await browser.open();
+  try {
+    await p.newGame({ human: 1, level: 3, cube: false, seed: 11 });
+    if ((await p.state()).canRoll) { await p.clickDice(); await p.settle(); }
+    // Whoever won the opening roll, get to the player's first choice.
+    while ((await p.state()).turn !== 1 || (await p.state()).phase !== 'play') {
+      const s = await p.state();
+      assert.ok(!s.over);
+      if (s.canRoll) await p.clickDice();
+      await p.settle();
+    }
+    const before = await p.eval('gammon.game.line().length');
+    const s = await p.state();
+    assert.ok(s.movable.length > 0, 'something is ringed as able to move');
+    const play = (await p.legal())[0];
+    for (const [from, to] of play.slots) { await p.click(from); await p.click(to); }
+    await p.settle();
+    const after = await p.state();
+    assert.ok(await p.eval('gammon.game.line().length') > before + 1, 'the play and the AI\'s reply are on the record');
+    assert.ok(after.over || after.turn === 1, 'it is the player\'s turn again');
+    assert.equal(await p.eval(`gammon.game.line().find(n => n.kind === 'play' && n.side === 1 && n.parent.depth === ${before - 1}) ? 'played' : 'missing'`), 'played', 'the play made by the clicks is the player\'s');
+  } finally { p.done(); }
+});
+
+test('one destination waits for the click: the checker moves only when its ring is clicked', async () => {
+  const p = await browser.open();
+  try {
+    // Side 1: one checker on its 24-point, one on its 10-point, the rest home. With 6-5 the
+    // back checker's 6 lands on the blocked 18-point and its 5 then 6 on the blocked 13-point:
+    // its one destination is the 19-point.
+    await p.eval(`gammon.setPosition(${JSON.stringify({ pts1: pts({ 23: 1, 9: 1, 5: 5, 4: 4, 3: 4 }), pts2: BLOCKS, turn: 1, cube: false, human: 1, level: 0, seed: 5 })})`);
+    await p.settle();
+    assert.equal(await p.eval('gammon.roll(6, 5)'), true);
+    await p.settle();
+    const plays = await p.legal();
+    assert.ok(plays.length > 1, 'the roll is the player\'s to choose: ' + plays.map(x => x.text).join(', '));
+    assert.ok(plays.some(x => x.slots.some(([f, t]) => f === 23 && t === 18)), 'the back checker can go to the 19-point');
+    assert.ok(plays.every(x => x.slots.every(([f, t]) => f !== 23 || t === 18)), 'and nowhere else');
+
+    await p.click(23);
+    assert.equal((await p.state()).steps, '', 'nothing has moved');
+    assert.equal(await p.count('.l-targets .target'), 1, 'one ring');
+    assert.equal(await p.count('.l-targets .selected'), 1, 'the checker is picked up');
+    assert.equal(await p.count('.l-checkers .checker[data-at="23"]'), 1, 'the checker is still on the 24-point');
+    assert.equal(await p.count('.l-checkers .checker[data-at="18"]'), 0);
+
+    await p.click(18);
+    assert.equal((await p.state()).steps, '24/19', 'the step is made');
+    assert.equal(await p.count('.l-checkers .checker[data-at="23"]'), 0, 'the checker has left the 24-point');
+    assert.equal(await p.count('.l-checkers .checker[data-at="18"]'), 1, 'for the 19-point');
+    assert.equal(await p.eval('gammon.game.current.phase'), 'play', 'the turn goes on: the 6 is still to play');
+  } finally { p.done(); }
+});
+
+test('one legal play plays itself, after the page says so', async () => {
+  const p = await browser.open({ query: '' });   // the page's own pauses: "Only one play" is shown for a while
+  try {
+    // Side 1: one checker back, the rest on its 1- to 3-points, which can't bear off while it is out.
+    // With 6-5 only the back checker moves, by the 5: 24/19.
+    await p.eval(`gammon.setPosition(${JSON.stringify({ pts1: pts({ 23: 1, 0: 5, 1: 5, 2: 4 }), pts2: BLOCKS, turn: 1, cube: false, human: 1, level: 0, seed: 5 })})`);
+    await p.settle();
+    const rollNode = await p.eval('gammon.game.current.id');
+    assert.equal(await p.eval('gammon.roll(6, 5)'), true);
+    const pending = await p.until(`(() => { const s = gammon.state(); return s.phase === 'play' && !s.rolling
+      && { text: document.querySelector('#message').textContent, steps: s.steps, playing: gammon.game.current.parent.id === ${rollNode} }; })()`, 'the dice to land');
+    assert.equal(pending.playing, true, 'the roll is on the record and nothing played yet');
+    assert.match(pending.text, /Only one play: 24\/19\./);
+    assert.equal(pending.steps, '24/19', 'the play is on the board, not yet made');
+    const legal = await p.legal();
+    assert.equal(legal.length, 1, 'the roll has one legal play');
+
+    await p.settle();
+    const made = await p.eval(`(() => { const n = gammon.game.line().find(n => n.kind === 'play' && n.side === 1);
+      return n && n.steps.map(s => s.from + '/' + s.to).join(' '); })()`);
+    assert.equal(made, '23/18', 'the play node is on the record');
+  } finally { p.done(); }
+});
+
+test('no legal play passes by itself, twice running', async () => {
+  const p = await browser.open();
+  try {
+    // Both sides have a checker on the bar against a closed board: no roll can be played.
+    const closed = pts({ 24: 1, 0: 4, 1: 2, 2: 2, 3: 2, 4: 2, 5: 2 });
+    await p.eval(`gammon.setPosition(${JSON.stringify({ pts1: closed, pts2: closed, turn: 1, cube: false, human: 1, level: 0, seed: 3 })})`);
+    await p.settle();
+    const passes = () => p.eval(`gammon.game.line().filter(n => n.kind === 'play' && n.side === 1 && n.steps.length === 0).length`);
+    for (const [round, dice] of [[1, [6, 5]], [2, [4, 2]]]) {
+      const s = await p.state();
+      assert.ok(s.canRoll && s.turn === 1, `round ${round}: the player is to roll`);
+      // Read in the same script as the roll: with ?fast the pass follows a moment later.
+      const said = await p.eval(`(() => { const ok = gammon.roll(${dice}); return { ok, text: document.querySelector('#message').textContent }; })()`);
+      assert.equal(said.ok, true);
+      assert.match(said.text, new RegExp(`You rolled .*: no legal move\\.`), `round ${round}: the status line says so`);
+      await p.settle();
+      assert.equal(await passes(), round, `round ${round}: a play node with no steps, made without a click`);
+      assert.equal(await p.eval(`gammon.game.line().filter(n => n.kind === 'play' && n.side === 2 && n.steps.length === 0).length`), round, `round ${round}: the AI passed too`);
+    }
+    const s = await p.state();
+    assert.ok(s.canRoll && s.turn === 1 && !s.over, 'the player is to roll again');
+  } finally { p.done(); }
+});
+
+test('a whole seeded game by clicks, cube off: 30 checkers after every turn, and a winner at the end', async () => {
+  const p = await browser.open();
+  try {
+    await coachQuick(p);
+    await p.newGame({ human: 1, level: 2, cube: false, seed: 11 });
+    const { turns } = await wholeGame(p);
+    const s = await p.state();
+    assert.ok(s.over && s.result, `the game is over after ${turns} turns`);
+    assert.equal(s.cube, null, 'no cube in the game');
+    assert.equal(await p.visible('#scorePanel'), true, 'the score panel shows');
+    assert.match(await p.text('#scorePanel'), s.result.winner === 1 ? /You win/ : /The AI wins/, 'and names the winner');
+  } finally { p.done(); }
+});
+
+test('a whole seeded game by clicks, cube on: every double taken, the score adds the game\'s points once', async () => {
+  const p = await browser.open();
+  try {
+    await coachQuick(p);
+    // Seed 48, not the plan's 44: in seed 44's game the AI never doubles (seeds 44 to 55 tried; 47, 48, 50 and 52 double once).
+    await p.newGame({ human: 1, level: 2, cube: true, seed: 48 });
+    const { takes } = await wholeGame(p);
+    const s = await p.state();
+    assert.ok(s.over && s.result, 'the game is over');
+    assert.ok(takes >= 1, 'the AI doubled and the player took');
+    assert.equal(s.result.cube, 2 ** takes, 'the cube went up once for each take');
+    assert.equal(s.score.you + s.score.ai, s.result.points, 'the score is the game\'s points');
+    assert.equal(s.result.winner === 1 ? s.score.you : s.score.ai, s.result.points, 'to the winner');
+    assert.equal(await p.text('#score'), `You ${s.score.you} · AI ${s.score.ai}`, 'the header shows the same');
+    assert.equal(await p.eval('gammon.game.root.scored'), true, 'the game is marked as counted');
+  } finally { p.done(); }
+});
+
+test('storage does not carry over: a turn played, then a fresh page holds no trace of it', async () => {
+  const p = await browser.open();
+  try {
+    await p.newGame({ human: 1, level: 0, cube: false, seed: 11 });
+    for (let k = 0; !(await p.eval(`gammon.game.line().some(n => n.kind === 'play' && n.side === 1)`)); k++) {
+      assert.ok(k < 4, 'the player has played within four turns');
+      await p.playTurn();
+    }
+    const kept = await p.storage();
+    assert.ok(JSON.parse(kept['backgammon.v1']).path.length > 0, 'this page saved the game it played');
+    assert.equal(kept['backgammon.score.v1'], undefined, 'and scored nothing');
+  } finally { p.done(); }
+
+  const q = await browser.open();
+  try {
+    const st = await q.storage();
+    assert.deepEqual(Object.keys(st).filter(k => k !== 'backgammon.v1'), [], 'nothing but the page\'s own new save: ' + Object.keys(st).join(', '));
+    if (st['backgammon.v1']) assert.deepEqual(JSON.parse(st['backgammon.v1']).path, [], 'which is a game not yet started');
+    assert.equal(await q.eval('gammon.game.line().length'), 1, 'the game on the page has not started');
+    assert.equal((await q.state()).phase, 'opening');
+    assert.equal(await q.text('#score'), 'You 0 · AI 0');
+  } finally { q.done(); }
+});
+
+test('storage given to open() is what the page starts with: the score in the header', async () => {
+  const p = await browser.open({ storage: { 'backgammon.score.v1': '{"you":3,"ai":1}' } });
+  try {
+    assert.equal(await p.text('#score'), 'You 3 · AI 1');
+    assert.deepEqual((await p.state()).score, { you: 3, ai: 1 });
+  } finally { p.done(); }
+});

@@ -2022,6 +2022,18 @@ window.gammon = {
     if (!p || !turn.resume([p.steps]) || !turn.complete) { render(); return false; }
     return done();
   },
+  // For tests, read only: the legal plays of the roll on the board, for the side to move ([] without one).
+  // slots: each step as [from, to] in slots, a click on each; after: what state().steps reads once each step is made.
+  legal() {
+    const node = game.current;
+    if (node.phase !== 'play') return [];
+    const side = node.pos.turn;
+    return legalPlays(node.pos, node.dice).map(p => ({
+      text: formatPlay(p.steps),
+      slots: p.steps.map(s => [slotOf(side, s.from), slotOf(side, s.to)]),
+      after: p.steps.map((s, i) => formatPlay(p.steps.slice(0, i + 1))),
+    }));
+  },
   // With a slot (0-23, 'bar1', 'off2'…): one click on the board. Without: whatever is waiting on a timer happens now.
   step(slot) { if (slot === undefined) runTimers(); else onPoint(slot); },
   // done(): the complete turn on the board is made now, without the page's pause (false when it is not complete).

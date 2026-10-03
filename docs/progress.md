@@ -637,3 +637,21 @@ Beyond the brief, each found while testing the driver:
 **To know:**
 - Killing Chrome's tree by `taskkill /T /F` often crashes the page's renderer before the browser exits, so a test that kills Chrome may see either reason first; the driver reports the exit.
 - A test that starts a call and then kills Chrome must settle the call's promise at once (`.then(ok, e => e.message)`): a rejection left unhandled while awaiting `kill()` makes `node --test` end the test early, before its `finally` has closed Chrome.
+
+## Browser tests, Task 2: page helpers and the play scenarios
+
+Branch `tests-and-split`. What every later browser test plays with, and the first eight tests of the page.
+
+- `test/browser/page.mjs`: `openBrowser()` (one Chrome per test file) and `open({ query = '?fast', storage, expectErrors, viewport })`, which clears the origin's storage, writes `storage` if given and opens the page. The page object: `eval`, `state`, `settle`, `until` (a page expression polled to truthy, with a deadline), `click(slot)` / `clickDice()` / `clickSel(selector)` (mouse events through `Input.dispatchMouseEvent` at the element's centre; refused, with the state, when something else is on top there), `press(key, { hold })`, `text`, `visible`, `count`, `storage`, `reload`, `newGame`, `legal`, `playTurn({ pick })`, `errors`, `done()`. Every call into the page has a 20 s deadline; a wait that runs out says what it waited for, the game's state and what the page logged.
+- `src/app.js`: one read-only hook, `gammon.legal()`: the legal plays of the roll on the board in slots, with what `state().steps` reads after each step (`playTurn` checks each click against it). Nothing else in the page changed.
+- `test/browser/play.test.mjs`: a turn by clicks only (dice, checker, ring; the turn ends by itself and the AI replies); one destination waits for the click (one ring, nothing moved, then `24/19`); one legal play plays itself with the page's real pauses ("Only one play: 24/19." while pending, then the play node); no legal play passes by itself twice running (both sides on the bar against closed boards); a whole game by clicks with the cube off (seed 11: 30 checkers in the position and drawn after every turn, the score panel names the winner); a whole game with the cube on (the AI doubles once, the player takes; the score is the game's points, in the header too, `root.scored`); storage that does not carry over (Review Focus 4), and storage given to `open()`.
+
+**Tests:** written first; RED: every scenario but the no-legal-play and storage-given ones failed on `gammon.legal is not a function`; GREEN after the hook. Checked by mutation: without the storage clearing in `open()` the carry-over and cube tests fail; a `console.error` in a test fails it through `done()`. `npm run test:browser`: 15 of 15 (7 driver, 8 play), about 35 s; the play file also passes with `--dev`. `npm test`: 329 of 329.
+
+**To know:**
+- The plan's blank page for clearing storage, `LICENSE`, has no extension, so the test server sends it as `application/octet-stream` and Chrome treats it as a download (`net::ERR_ABORTED`). `open()` uses `THIRD_PARTY_NOTICES.txt` (same origin, served as text) instead.
+- Console errors are collected by `page.mjs` itself, not from `said()`, which keeps only the last 20 and so cannot be counted from an index.
+- In seed 44's cube game the AI never doubles; the cube test uses seed 48 (seeds 44-55 tried; 47, 48, 50 and 52 double once) and asserts that a double was taken.
+- The page saves a fresh game as soon as it opens, so "storage empty before the game starts" is checked as: no key but `backgammon.v1`, and that one a game not yet started (empty path), the board at the opening, the header 0 to 0.
+- "Board, bar and borne off add up to 30" holds by construction in the position (`off()` is 15 minus the rest), so the test also checks no side has more than 15 on the board and that the board draws 30 checkers.
+- No fault in the page was found by these tests.
