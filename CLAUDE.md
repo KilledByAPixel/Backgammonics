@@ -9,7 +9,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 ## Commands
 
     node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
-    npm test                           = node --test test/*.test.js  (363 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
+    npm test                           = node --test test/*.test.js  (368 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
     npm run test:browser               the browser tests in a headless Chrome, against a fresh build (53 tests, 3 to 4.5 minutes; see Browser tests)
@@ -57,9 +57,10 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `sound.js`, `zzfx.js` | sound effects, synthesised |
 | `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); the data download has a deadline (`DOWNLOAD_MS`, 30 s), a worker that broke is replaced by the next `search()`; `?noweights` simulates missing data |
 | `engine-worker.js` | the worker: one job at a time, progress streamed, pip-count fallback when the data fails |
-| `app.js` | the page controller (about 1,870 lines, being split into `src/page/`) and the `window.gammon` hooks; `page`, the object its modules share |
+| `app.js` | the page controller (about 1,850 lines, being split into `src/page/`) and the `window.gammon` hooks; `page`, the object its modules share |
 | `page/timers.js` | `makeTimers(hooks)`: the tracked timers (`later`, `drop`, `runTimers`) and `settle` / `idleCheck` |
 | `page/ai-turn.js` | `makeAITurn(hooks)`: the AI opponent's turn (`aiMove`), `cancelAI`, and the AI's state behind getters (`page.ai.node`, which `app.js` reads as `page.aiNode`; `thinking`; `anim`, its play as far as shown); every `await` is followed by its token check |
+| `page/dice-roll.js` | `makeDiceRoll(hooks)`: the dice in the air (`rollEffect`, `cancelRoll`, `ROLL`, the reduced-motion check) and `rolling` behind a getter (`page.diceRoll.rolling`, which `app.js` reads as `page.rolling`) |
 | `page/persist.js` | `makePersist(hooks)`: the page's `storage`, `save` / `load` (key `STORE`, `pathOf`, `readSettings`), the "not being saved" line (`kept`, `notSaved`), `exportGame` / `importGame` |
 
 `src/engine/` (ported from gnubg; every ported block names its source function):
@@ -352,7 +353,7 @@ The preview pane pauses animation and times out screenshots while hidden. So:
 - `await gammon.settle()` after anything that starts the AI;
   `await gammon.settle({ coach: true })` before reading grades or hints.
 - Nothing in the page waits on a transition or an animation frame; keep it so.
-  The roll effect (`rollEffect` in `app.js`: 0.5 s, a new pair of faces every
+  The roll effect (`rollEffect` in `src/page/dice-roll.js`: 0.5 s, a new pair of faces every
   60 ms, for the player's roll and the AI's) runs on the tracked timers
   (`later`): `settle()` waits for it, `step()` ends it, `?fast` and reduced
   motion skip it. The real dice are decided before it and recorded when it

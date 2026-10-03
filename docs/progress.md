@@ -949,3 +949,27 @@ Ruling: the driver waits longer only once something has already gone wrong, so a
 - Two unit tests through the fake session, with no real long wait: the grace asked of `settle` is `EXIT_GRACE_MS` and an exit that comes many event-loop turns after the crash is still named by the call in flight; with `graceMs: 20` injected, an exit that never comes leaves the crash as the reason once the grace is over. Both failed before the change (the grace was not passed) and pass after.
 
 **Runs.** `npm run test:browser -- test/browser/driver.test.mjs`: 21 of 21, 18 s. The same under twelve CPU burners (killed afterwards, none left): 21 of 21, 82 s, including "Chrome dying" naming the exit and no profile left behind.
+
+## Task 12: the dice in the air into src/page/dice-roll.js (2026-10-03)
+
+`src/page/dice-roll.js` exports `makeDiceRoll(hooks)` and `ROLL`. It returns `{ rollEffect, cancelRoll }` and a getter `rolling`. The roll effect, its ticks, `rolling`, the cancel, the reduced-motion check, the passing faces and `ROLL` (used by nothing else) moved across unchanged. The only change is how it reaches the page: `fast` → `vars.fast` (its own `vars` accessor object). The hooks are `later`, `drop`, `render` and `renderBoard`.
+
+**Seam.** `page.diceRoll` is made where the section was, and is followed by `const { rollEffect, cancelRoll } = page.diceRoll;`, so the call sites (`roll()`, the AI's hooks) did not change. The page's existing getter `rolling` now returns `page.diceRoll.rolling`, and the 11 bare reads in `app.js` became `page.rolling` (the AI's `vars.rolling` included). `s.rolling`, the `rolling:` key of `gammon.state()` and the strings are untouched.
+
+**Mechanical check.** `local/t12-verify.mjs`: 38 lines against 38 lines, 0 differ. It compares the old `ROLL`, `rolling` declaration and section from HEAD with the module body, unindented, with `vars.` taken off and `export` dropped from `ROLL`.
+
+**Node test.** `test/diceroll.test.js` has 5 tests, run over the real `makeTimers` with a fake clock. It was written first: RED was "Cannot find module dice-roll.js".
+- A roll draws Math.floor(ROLL.ms / ROLL.tick) new faces (8), one every tick, then settles once at ROLL.ms with `rolling` already null, and nothing is left on the clock.
+- Each die changes face every tick, and a seed for `Math.random` gives the same faces.
+- A cancel mid-way draws nothing more and never settles.
+- `settle()` waits for the dice, and `runTimers()` brings them down at once.
+- `fast`, or reduced motion (a stubbed `matchMedia`), starts nothing.
+
+**Also.**
+- The `page` comment block now says that a getter over a module's state throws if it is read before the module is made, and names `vars` as each module's own accessor object (persist, ai, diceRoll).
+- The `ai-turn.js` header says why the whole coach queue is passed.
+- `mind.test.mjs`'s LATE_MS comment names where `ROLL` now lives.
+
+**Runs.** `npm run test:browser -- test/browser/mind.test.mjs` 6 of 6 (35 s); the same with `--dev` 6 of 6; the whole browser suite 55 of 55 (151 s; 55 is the count at HEAD, two driver tests came with the hardening follow-up); `npm test` 368 of 368 (103 s).
+
+**`src/app.js`:** 1,872 lines before, 1,849 after.

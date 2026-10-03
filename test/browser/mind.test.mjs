@@ -15,7 +15,7 @@ after(async () => { await browser.close(); });
 
 const PACED = { query: '' };   // the page's own pauses: the roll effect, the end of turn, the AI's steps
 // Long enough for anything cancelled to have arrived, were it still on its way: the AI's
-// whole turn by the page's pacing (src/app.js: PACE.aiRoll 450 + ROLL.ms 500 + 4 * PACE.aiStep
+// whole turn by the page's pacing (src/app.js PACE.aiRoll 450 + src/page/dice-roll.js ROLL.ms 500 + 4 * PACE.aiStep
 // 420 + 500 to spare, about 3.1 s), rounded up.
 const LATE_MS = 3500;
 

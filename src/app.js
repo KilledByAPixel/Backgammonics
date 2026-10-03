@@ -22,6 +22,7 @@ import { checkerSound, playSound, setSoundEnabled, SOUNDS, ZZFXSound } from './s
 import { makeTimers } from './page/timers.js';
 import { makePersist } from './page/persist.js';
 import { makeAITurn } from './page/ai-turn.js';
+import { makeDiceRoll } from './page/dice-roll.js';
 
 const $ = s => document.querySelector(s);
 // Everything announced is said for the ear: plays and rolls in words, not notation (access.js forEar).
@@ -67,8 +68,6 @@ const DEFAULTS = {
 // How long things take, in ms; all 0 with ?fast in the address (for tests).
 // done: between the player's last checker and the play being made by itself; only: the same for a roll with one legal play.
 const PACE = { roll: 400, pass: 1200, aiRoll: 450, aiStep: 420, done: 350, only: 900 };
-// The dice in the air: how long, and how often the faces change (skipped with ?fast and with reduced motion).
-const ROLL = { ms: 500, tick: 60 };
 let fast = new URLSearchParams(location.search).has('fast');
 
 let settings = structuredClone(DEFAULTS);
@@ -80,7 +79,6 @@ let diceRand, aiRand = Math.random; // seeded by newGame({ seed }) for repeatabl
 let score = { you: 0, ai: 0 };   // a game is added once: game.root.scored (cube-flow.js scoreGame)
 let flashMsg = null, flashTimer = 0;
 let flowTimer = null;        // the roll, the pass or the finished play that happens by itself
-let rolling = null;          // the dice in the air: { side, faces, tick, end } (rollEffect); the roll is not on the record yet
 let picked = [0, 0];         // study mode: the dice chosen by hand so far
 let coachOff = false;        // the engine's data didn't load: it plays by pip count, and the coach says nothing
 let coachNote = '';          // why the coach is off
@@ -101,15 +99,22 @@ let prompted = null;         // the node whose "what to do now" was said
 //   view below), so this file still reads and writes the variables themselves:
 //   game, settings, turn and turnNode (the play on the board and its roll
 //   node), live, fast, aiNode (page.ai's: this file reads it as page.aiNode),
-//   rolling, coachOff, storage (page.persist's); opponent, coach, view.
+//   rolling (page.diceRoll's: this file reads it as page.rolling), coachOff,
+//   storage (page.persist's); opponent, coach, view.
 // - Callbacks a module calls back into the page with: render, afterChange,
 //   announce, flash.
 // - One entry per module moved out of this file, made by its make<Name>(hooks):
-//   page.timers (src/page/timers.js, here), page.ai (src/page/ai-turn.js, in
+//   page.timers (src/page/timers.js, here), page.diceRoll (src/page/dice-roll.js,
+//   in the dice in the air section below), page.ai (src/page/ai-turn.js, in
 //   the AI opponent section below) and page.persist (src/page/persist.js, in
 //   the persistence section below). Later steps of the split add theirs.
-//   Each factory is given only the hooks it needs; a module that writes one of
-//   the variables is given accessors for it in its hooks (persist: `vars`).
+//   A getter over a module's state (page.aiNode, page.rolling, the timers'
+//   isBusy, any page.<module>.<getter>) throws if read before that module is
+//   made: nothing that runs at load reads one before its section.
+//   Each factory is given only the hooks it needs; a module that reads or
+//   writes the variables is given accessors for them in its hooks, an object
+//   of its own named `vars` (persist, ai, diceRoll); its own state it keeps
+//   and shows through getters (page.ai.node, page.diceRoll.rolling).
 // A module reaches another module's functions only through here (page.timers.later), never by importing it.
 const page = {
   get game() { return game; },
@@ -119,7 +124,7 @@ const page = {
   get live() { return live; },
   get fast() { return fast; },
   get aiNode() { return page.ai.node; },
-  get rolling() { return rolling; },
+  get rolling() { return page.diceRoll.rolling; },
   get coachOff() { return coachOff; },
   get storage() { return storage; },
   get opponent() { return opponent; },
@@ -282,10 +287,10 @@ function sayPrompt(node) {
 }
 
 function canRoll(node = game.current) {
-  if (page.aiNode || rolling) return false;   // dice in the air: the roll is already made
+  if (page.aiNode || page.rolling) return false;   // dice in the air: the roll is already made
   return node.phase === 'opening' || (node.phase === 'roll' && humanActs(node.pos.turn));
 }
-const canDouble = (node = game.current) => !page.aiNode && !rolling && game.canDouble(node) && humanActs(node.pos.turn);
+const canDouble = (node = game.current) => !page.aiNode && !page.rolling && game.canDouble(node) && humanActs(node.pos.turn);
 // A double is waiting for the player's answer (in study mode, either side's):
 // the take-or-pass dialog is up. Not while stepping through an earlier position.
 const mustAnswer = (node = game.current) => !page.aiNode && node.phase === 'answer' && humanActs(actor(node)) && (live || !node.children.length);
@@ -303,43 +308,15 @@ function sayRoll(node) {
 }
 
 // ------------------------------------------------------------------ the dice in the air
-
-const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Two faces to show in passing, each unlike the one before it. Never the dice's own generator: a seeded game stays as it is.
-const passingFaces = (prev = [0, 0]) => prev.map(p => { let v; do v = 1 + ((Math.random() * 6) | 0); while (v === p); return v; });
-
-// A roll shown being thrown: for ROLL.ms two dice on `side`'s half change
-// face every ROLL.tick, then `settled` runs. Display only: the caller has
-// decided the real dice before, and puts them on the record in `settled`.
-// Until then nothing knows the roll: no announcement, no turn, no highlights.
-// On tracked timers (later), so settle() waits for it and step() ends it.
-// Returns false, having started nothing, with ?fast or reduced motion: the
-// caller then settles at once. cancelRoll() (in cancelAI: a take-back, a new
-// game, a step through the game, a load) ends it without `settled`.
-function rollEffect(side, settled) {
-  if (fast || reducedMotion()) return false;
-  const r = rolling = { side, faces: passingFaces(), tick: null, end: null };
-  const tick = () => {
-    if (rolling !== r) return;
-    r.faces = passingFaces(r.faces);
-    renderBoard();
-    r.tick = later(tick, ROLL.tick);
-  };
-  r.end = later(() => {
-    if (rolling !== r) return;
-    drop(r.tick);
-    rolling = null;
-    settled();
-  }, ROLL.ms);
-  r.tick = later(tick, ROLL.tick);
-  render();
-  return true;
-}
-function cancelRoll() {
-  if (!rolling) return;
-  drop(rolling.tick); drop(rolling.end);
-  rolling = null;
-}
+// The roll effect, the dice in the air (page.rolling) and cancelRoll()
+// (src/page/dice-roll.js). Its hooks are all made above, or hoisted.
+page.diceRoll = makeDiceRoll({
+  vars: {
+    get fast() { return fast; },
+  },
+  later, drop, render, renderBoard,
+});
+const { rollEffect, cancelRoll } = page.diceRoll;
 
 // The half the dice to roll are on: the roller's; at the opening the player's.
 const rollSide = node => node.phase === 'opening' ? settings.human || 1 : node.pos.turn;
@@ -420,7 +397,7 @@ function done(auto = false) {
 function onPoint(slot) {
   if (swallowClick) { swallowClick = false; return; }
   if (armed) { disarm(); return; } // (keyboard) the board only ends the preview
-  if (page.aiNode || rolling) return;   // the AI's turn, from its roll to its last checker, or dice in the air: clicks do nothing
+  if (page.aiNode || page.rolling) return;   // the AI's turn, from its roll to its last checker, or dice in the air: clicks do nothing
   const node = game.current;
   if (!turn || turnNode !== node) {
     if (canRoll(node)) flash('Roll first: click the dice.');
@@ -584,7 +561,7 @@ page.ai = makeAITurn({
   vars: {
     get game() { return game; },
     get settings() { return settings; },
-    get rolling() { return rolling; },
+    get rolling() { return page.rolling; },
     get aiRand() { return aiRand; },
     set turn(t) { turn = t; },
     set turnNode(n) { turnNode = n; },
@@ -1112,7 +1089,7 @@ function shownDice() {
 // show instead). Not for a roll with nothing to choose, and not while stepping
 // through earlier positions (a roll gone back to for another try is the player's again).
 function movableSlots(node = game.current) {
-  if (page.aiNode || rolling || peek || !turn || turnNode !== node || turn.selected !== null) return [];
+  if (page.aiNode || page.rolling || peek || !turn || turnNode !== node || turn.selected !== null) return [];
   if (!live && node.children.length && !node.retry) return [];
   return turn.movablePoints().map(i => slotOf(node.pos.turn, i));
 }
@@ -1194,7 +1171,7 @@ function renderBoard() {
   // A cube being offered shows what it would be turned to.
   if (game.cubeOn) s.cube = cubeShownAt(node, node.phase === 'answer');
   // Dice in the air: passing faces on the roller's half, in place of the last roll. Else, dice waiting to be clicked.
-  if (rolling) { s.dice = rolling.faces; s.used = []; s.diceSide = rolling.side; s.rolling = true; delete s.diceNote; }
+  if (page.rolling) { s.dice = page.rolling.faces; s.used = []; s.diceSide = page.rolling.side; s.rolling = true; delete s.diceNote; }
   else if (canRoll(node)) { s.rollable = true; s.rollSide = rollSide(node); }
   if (page.ai.anim && page.ai.anim.node === node) s.animate = page.ai.anim.animate;
   else if (turn && turnNode === node && !page.aiNode) {
@@ -1495,7 +1472,7 @@ function renderNav() {
   $('#btnUndoStep').disabled = !mine || turn.forced || !turn.steps.length;
   $('#btnUndo').disabled = !(mine && !turn.forced && turn.steps.length) && !takeBackTarget();
   // A double is the AI's to answer once: not again when it has (stepping back onto it).
-  $('#btnAI').disabled = !!page.aiNode || !!rolling || (node.phase !== 'roll' && node.phase !== 'play' && !(node.phase === 'answer' && actor(node) === aiSide() && tookBefore(node) === null));
+  $('#btnAI').disabled = !!page.aiNode || !!page.rolling || (node.phase !== 'roll' && node.phase !== 'play' && !(node.phase === 'answer' && actor(node) === aiSide() && tookBefore(node) === null));
   $('#btnResign').disabled = game.isOver(node) || !settings.human || node.phase === 'opening';
   $('#btnHint').disabled = coachOff;
   $('#btnHint').classList.toggle('on', hintOn);
@@ -1542,7 +1519,7 @@ function renderStatus() {
   else if (flashMsg) { text = flashMsg.text; kind = flashMsg.kind; }
   else if (page.aiNode) text = page.aiNode.pos.turn === settings.human || !settings.human ? 'The AI is choosing a play…' : `${aiLabel()} is ${page.aiNode.phase === 'roll' ? 'rolling' : 'thinking'}…${takeBackHint()}`;
   else if (game.isOver(node)) text = `Game over. ${resultText(game.result(node))}`;
-  else if (rolling) text = 'Rolling…';
+  else if (page.rolling) text = 'Rolling…';
   else {
     // Short, so the line never wraps further and moves the controls below it.
     const earlier = node.children.length ? 'Earlier position · ' : '';
@@ -1797,7 +1774,7 @@ window.gammon = {
       steps: turn && turnNode === node && turn.steps.length ? formatPlay(turn.steps) : '',
       canRoll: canRoll(node), canDouble: canDouble(node), canDone: canDone(),
       // The dice are in the air (the roll is not on the record until they settle), and the slots ringed as able to move.
-      rolling: !!rolling, movable: movableSlots(node),
+      rolling: !!page.rolling, movable: movableSlots(node),
       // The cube (null without it), and whether the player has a double to take or pass.
       cube: game.cubeOn ? { ...node.pos.cube } : null, mustAnswer: mustAnswer(node),
       aiThinking: page.ai.thinking,

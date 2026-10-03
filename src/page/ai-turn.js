@@ -15,6 +15,7 @@
 //                  aiRand (read); turn, turnNode, live (written)
 //   opponent       the opponent's engine (engine-client.js Engine)
 //   coach          the coach's queue: coach.schedule() once the AI's roll is on the record
+//                  (the whole queue, though only schedule() is used: the moved line calls it unchanged)
 //   PACE           how long the AI's pauses are (aiRoll, aiStep, pass)
 //   later(fn, ms), drop(t), idleCheck()   the tracked timers (page.timers)
 //   cancelRoll(), rollEffect(side, settled)   the dice in the air
