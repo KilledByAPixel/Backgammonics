@@ -17,6 +17,8 @@ const RECORD = `(() => {
   walk(gammon.game.root);
   return { nodes, kinds, at: gammon.game.current.id };
 })()`;
+const BLOCK_STORAGE = `Object.defineProperty(window, 'localStorage', { configurable: true,
+  get() { throw new DOMException("Failed to read the 'localStorage' property from 'Window': Access is denied for this document.", 'SecurityError'); } });`;
 
 // One Chrome for a test file; open() gives each test a fresh page.
 export async function openBrowser() {
@@ -53,13 +55,24 @@ export async function openBrowser() {
     await waitFor(() => ev('!window.__gammonLeaving && document.readyState === "complete"'), `${url} to load`, { context: () => `loading ${url}\n${said()}` });
   };
 
-  async function open({ query = '?fast', storage = null, expectErrors = false, viewport = null } = {}) {
+  // The script that blocks storage in every document of the last open({ blockStorage }),
+  // reloads included; the next open() takes it away.
+  let blocker = null;
+
+  async function open({ query = '?fast', storage = null, expectErrors = false, viewport = null, blockStorage = false } = {}) {
+    if (blocker) { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: blocker }); blocker = null; }
     if (viewport) await send('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: !!viewport.mobile });
     else await send('Emulation.clearDeviceMetricsOverride');
-    // The same origin without the game's code: clear its storage, and set what the test brings.
-    // (A file served as text: the server sends LICENSE, having no extension, as a download, which aborts the navigation.)
-    await goto(URL + 'THIRD_PARTY_NOTICES.txt');
-    await ev(`localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(storage || {})})) localStorage.setItem(k, v);`);
+    if (blockStorage) {
+      if (storage) throw new Error('open: storage and blockStorage do not go together (the page could not read it)');
+      // Site data blocked: reading `localStorage` throws, as Chrome's does, before any of the page's scripts run.
+      blocker = (await send('Page.addScriptToEvaluateOnNewDocument', { source: BLOCK_STORAGE })).identifier;
+    } else {
+      // The same origin without the game's code: clear its storage, and set what the test brings.
+      // (A file served as text: the server sends LICENSE, having no extension, as a download, which aborts the navigation.)
+      await goto(URL + 'THIRD_PARTY_NOTICES.txt');
+      await ev(`localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(storage || {})})) localStorage.setItem(k, v);`);
+    }
     log = [];
     await goto(URL + query);
 

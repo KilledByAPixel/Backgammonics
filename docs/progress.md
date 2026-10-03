@@ -816,3 +816,19 @@ The review's findings, all fixed.
 **Tests.** `coach.test.mjs` 3 of 3 in 22 s. `npm run test:browser`: 42 of 42, exit 0, 170 s. `npm test`: 329 of 329.
 
 No fault in the page was found by these tests.
+
+## Browser tests, Task 6: saving and loading
+
+`test/browser/saving.test.mjs`, scenarios 20 to 24, 15 s on its own.
+
+- **20. Reload mid-turn.** Seed 11, level 0, cube off: the player's first roll (not a double) is played one checker of a two-checker play by clicks. After `reload()` the phase, dice, `steps` and turn are the same, so are `gammon.game.current.pos.key()`, the checkers the board draws (by `data-at` and side) and the record's shape. The second checker is then clicked and the play is made; the AI replies.
+- **21. Broken saves.** A real save is made in the test (three of the player's turns of seed 11). Three pages open with `backgammon.v1` set to `not json`, `{"text":42}`, and the real save with its `text` cut in half (a precondition checks the page's own `Game.fromText` refuses the half). Each: a fresh game at the opening, `#message` says "could not be read", the broken save is replaced by the new game's (path `[]`); after `settle()`, and after 1.5 s more (a `until` on the page's `Date.now()`, which also stops early if the message goes), the message is still there; the console is clean. A fourth page has the real save with `path: [99, 0, "at"]`: the game read back is the saved one (`toText()` equal), at its start (no child 99 at the root, so the deepest node that exists is the root), with no message.
+- **22. No roll yet.** A study game (`human: 0`) with nothing rolled reloads as a fresh game, in study mode, with nothing said about the save.
+- **23. Writes refused.** `gammon.storage.setItem` replaced by one throwing `QuotaExceededError`; a turn played: `#saveNote` shows "not being saved", `state().notSaved`, and play goes on to the player's next roll. The original put back and a turn played: the note is gone and storage holds `gammon.game.toText()`.
+- **24. Storage blocked.** `page.mjs` `open({ blockStorage: true })` installs a throwing `localStorage` getter on `window` with `Page.addScriptToEvaluateOnNewDocument` and skips the clearing visit (it would throw there too; `storage` with it is refused). The script stays for that page's reloads; the next `open()` removes it first (`Page.removeScriptToEvaluateOnNewDocument`). The test checks reading `localStorage` throws `SecurityError`, the page starts, `storage.durable` is false, a turn is played and `#saveNote` shows; then a following `open()` reads storage, `durable` is true, no note, and a new game is saved.
+
+**Mutations (then undone):** the flash's 5 s cut to 1 s: 21 fails ("still said 1.5 s later"); save() writing no `steps`: 20 fails; `#saveNote` never shown: 23 and 24 fail; the blocking script made empty: 24 fails ("storage is blocked").
+
+**Tests.** `saving.test.mjs` 5 of 5. `npm run test:browser`: 47 of 47, exit 0, 134 s. `npm test`: 329 of 329.
+
+No fault in the page was found by these tests.

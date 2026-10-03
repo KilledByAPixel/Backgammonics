@@ -156,9 +156,13 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
   must be finite (a non-finite one is refused: every wait has a deadline).
   Browser tests never sleep for a fixed time.
 - `page.mjs`: `openBrowser()` launches one Chrome for a test file (`before` /
-  `after`); its `open({ query = '?fast', storage, expectErrors, viewport })`
+  `after`); its `open({ query = '?fast', storage, expectErrors, viewport, blockStorage })`
   clears the origin's storage (on `THIRD_PARTY_NOTICES.txt`: the server sends
   `LICENSE` as a download), writes `storage` if given, and opens the page.
+  `blockStorage: true` skips the clearing and installs, before any page
+  script (`Page.addScriptToEvaluateOnNewDocument`), a `localStorage` getter
+  that throws `SecurityError`, as with site data blocked; it holds for that
+  page's reloads and the next `open()` removes it.
   The page object: `eval`, `state`, `settle({ coach, ms })`, `until(expr,
   what)`, real clicks (`click(slot)`, `clickDice()`, `clickSel(selector)`:
   mouse events at the element's centre, refused when something covers it;
@@ -209,6 +213,14 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
   words for the ear, "Coach: Blunder: 6 to 5, 6 to 2 — better was …").
   After Show answer the Try button lies under the pointer and previews the
   coach's play (the dice hidden): the test moves the pointer off the card.
+- `saving.test.mjs`: a reload with one checker of a two-checker play moved
+  (seed 11: the same dice, step and board; the turn then finishes), saves
+  that can't be read (not JSON, the wrong shape, a real save's game cut in
+  half: a fresh game and "could not be read", still shown 1.5 s after
+  `settle()`), a real save whose `path` leads nowhere (`[99, 0, "at"]`: the
+  game at its start, nothing said), a study game not yet rolled, writes
+  refused (`gammon.storage.setItem` replaced, then put back) and storage
+  blocked (`open({ blockStorage: true })`).
 
 ## What the build may clear
 
