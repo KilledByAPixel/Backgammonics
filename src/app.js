@@ -4,7 +4,7 @@ import { APP_NAME } from './name.js';
 import { Position, legalPlays, applySteps, formatPlay, parsePlay } from './board.js';
 import { Game } from './game.js';
 import { Turn } from './turn.js';
-import { loadScore, saveScore, resetScore, safeStorage, migrateSettings, SETTINGS_VERSION } from './session.js';
+import { loadScore, saveScore, resetScore, SETTINGS_VERSION } from './session.js';
 import { aiDoubles, aiTakes, doubledBefore, tookBefore, offerText, isTried, keepLine, scoreGame } from './cube-flow.js';
 import { Engine, EnginePool } from './engine-client.js';
 import { LEVELS, levelSearch, pickLevelPlay, nextLevel } from './levels.js';
@@ -20,16 +20,11 @@ import { pickupPhrase, linkPoints, pointReadout, playPhrase, cubePhrase, cubeLab
 import { renderGraph } from './graph.js';
 import { checkerSound, playSound, setSoundEnabled, SOUNDS, ZZFXSound } from './sound.js';
 import { makeTimers } from './page/timers.js';
+import { makePersist } from './page/persist.js';
 
 const $ = s => document.querySelector(s);
 // Everything announced is said for the ear: plays and rolls in words, not notation (access.js forEar).
 const announce = (text, opts) => say(forEar(text), opts);
-const STORE = 'backgammon.v1';
-// Everything the page keeps goes through this: the browser's storage, or a
-// stand-in in memory when the browser refuses it (session.js safeStorage).
-// The bare `localStorage` is named nowhere else: reading it can throw.
-// storage.durable: what is written will still be there after a reload (see kept()).
-const storage = safeStorage(() => localStorage);
 
 document.title = `${APP_NAME} · Learn backgammon`;
 
@@ -101,20 +96,21 @@ let lastPointer = '';        // the last pointer used (mouse, touch, pen), or ''
 let ending = false;          // ending a preview: the redraw's focus restore mustn't start it again
 let locatePt = null;         // a point the player is hovering in the coach's text (a slot): ringed on the board
 let prompted = null;         // the node whose "what to do now" was said
-let notSaved = false;        // the game and the score are not reaching the browser's storage (kept())
 
 // ------------------------------------------------------------------ page
 // The page as its modules (src/page/*.js) see it: one object, shared by all.
 // - Live state, as getters over the variables above (and the engines and the
 //   view below), so this file still reads and writes the variables themselves:
 //   game, settings, turn and turnNode (the play on the board and its roll
-//   node), live, fast, aiNode, rolling, coachOff, storage; opponent, coach, view.
+//   node), live, fast, aiNode, rolling, coachOff, storage (page.persist's);
+//   opponent, coach, view.
 // - Callbacks a module calls back into the page with: render, afterChange,
 //   announce, flash.
-// - One entry per module moved out of this file, made by its make<Name>():
-//   page.timers (src/page/timers.js). Later steps of the split add theirs
-//   (page.persist, …), and a getter gains a setter only when a module that
-//   writes the variable moves out.
+// - One entry per module moved out of this file, made by its make<Name>(hooks):
+//   page.timers (src/page/timers.js, here) and page.persist (src/page/persist.js,
+//   in the persistence section below). Later steps of the split add theirs.
+//   Each factory is given only the hooks it needs; a module that writes one of
+//   the variables is given accessors for it in its hooks (persist: `vars`).
 // A module reaches another module's functions only through here (page.timers.later), never by importing it.
 const page = {
   get game() { return game; },
@@ -1649,121 +1645,24 @@ function renderStatus() {
 }
 
 // ------------------------------------------------------------------ persistence
-
-// Child-index path from the root to node.
-const pathOf = node => { const p = []; for (let n = node; n.parent; n = n.parent) p.unshift(n.parent.children.indexOf(n)); return p; };
-
-function save() {
-  // A position set up by a test has no start the game record could be read back from: it is not kept.
-  if (game.unsaved) return;
-  let data;
-  // A game that can't be written down is a defect, not a full disk: say so.
-  try {
-    const steps = turn && turnNode === game.current && !turn.forced ? turn.paths : [];
-    data = JSON.stringify({ settings, text: game.toText(), path: pathOf(game.current), steps, scored: !!game.root.scored });
-  } catch (e) {
-    console.warn('The game could not be saved', e);
-    return;
-  }
-  let written = true;
-  try { storage.setItem(STORE, data); } catch { written = false; /* storage full, or writing refused */ }
-  kept(written);
-}
-
-// The page saves by itself, and says so when that is not happening: the
-// storage is full or refuses writes, or it is the stand-in in memory
-// (session.js safeStorage, `durable`). One line by the Save game button for as
-// long as it lasts, and the same sentence in the status line once, when it
-// starts; not again with every move. Play goes on as usual. A later write
-// that works takes the line away.
-// written: the write just made went through.
-const NOT_SAVED = 'Your game is not being saved in this browser. Use Save game to keep it.';
-function kept(written) {
-  const failing = !(written && storage.durable);
-  if (failing === notSaved) return;
-  notSaved = failing;
-  const note = $('#saveNote');
-  note.hidden = !notSaved;
-  note.textContent = notSaved ? NOT_SAVED : '';
-  if (notSaved) flash(NOT_SAVED);
-}
-
-// Saved settings, each one checked: anything odd falls back to its default.
-function readSettings(d) {
-  const s = structuredClone(DEFAULTS);
-  if (!d || typeof d !== 'object') return s;
-  d = migrateSettings(d);   // an old save: "Roll for me" off, once
-  if ([0, 1, 2].includes(d.human)) s.human = d.human;
-  if (Number.isInteger(d.level)) s.level = Math.min(LEVELS.length - 1, Math.max(0, d.level));
-  for (const k of ['cube', 'autoRoll', 'ladder', 'gradeAI', 'findYourself', 'speak', 'sound']) if (typeof d[k] === 'boolean') s[k] = d[k];
-  if (Object.hasOwn(COACH_DEPTHS, d.coachDepth)) s.coachDepth = d.coachDepth;
-  if (COACH_FOR.some(o => o.key === d.coachFor)) s.coachFor = d.coachFor;
-  for (const k in s.show) if (d.show && typeof d.show[k] === 'boolean') s.show[k] = d.show[k];
-  return s;
-}
-
-// The saved game, if there is one. A save that can't be read (cut short,
-// from another version, edited by hand) is thrown away and said so: it never
-// stops the page from starting.
-function load() {
-  let raw = null;
-  try { raw = storage.getItem(STORE); } catch { /* storage unavailable */ }
-  if (raw === null) return false;
-  try {
-    const d = JSON.parse(raw);
-    // The settings first: they are kept even when the game beside them is broken.
-    if (d && typeof d === 'object') settings = readSettings(d.settings);
-    if (!d || typeof d.text !== 'string') throw new Error('not a saved game');
-    const g = Game.fromText(d.text);
-    let n = g.root;
-    for (const i of Array.isArray(d.path) ? d.path : []) { if (!Number.isInteger(i) || !n.children[i]) break; n = n.children[i]; }
-    g.goTo(n);
-    g.root.scored = !!(d.scored ?? d.counted);   // counted: the name in saves from before the cube
-    game = g;
-    resumePaths = Array.isArray(d.steps) ? d.steps : null;
-    overShown = game.isOver() ? game.current : null; // don't cheer again on reload
-    live = false;
-    return true;
-  } catch {
-    try { storage.removeItem(STORE); } catch { /* storage unavailable */ }
-    flash('Your saved game could not be read, so a new one was started.');
-    return false;
-  }
-}
-
-function exportGame() {
-  if (game.unsaved) { flash('This position was set up by hand and can\'t be saved as a game.'); return; }
-  const name = c => !settings.human ? SIDE_NAME[c] : c === settings.human ? 'Human' : `${APP_NAME} ${level().name}`;
-  const r = game.result(game.line().at(-1));
-  const date = new Date().toISOString().slice(0, 10);
-  const head = [`# ${APP_NAME} game, ${date}`, `# Side 1 (${SIDE_NAME[1].toLowerCase()}): ${name(1)}`, `# Side 2 (${SIDE_NAME[2].toLowerCase()}): ${name(2)}`];
-  if (r) head.push(`# Result: side ${r.winner} wins ${plural(r.points, 'point')}`);
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([`${head.join('\n')}\n${game.toText()}`], { type: 'text/plain' }));
-  a.download = `${APP_NAME.toLowerCase()}-${date}.txt`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-
-function importGame(text) {
-  try {
-    const g = Game.fromText(text);
-    cancelAI();
-    coach.stop();
-    clearCoachViews();
-    resetCoachHeight();
-    game = g;
-    settings.human = 0;
-    turn = null; turnNode = null; resumePaths = null; overShown = null; live = false;
-    syncOptions();
-    flash('Game loaded in study mode (you play both sides). Step through it with ◀ ▶ and watch the coach.');
-    afterChange();
-    return true;
-  } catch (e) {
-    flash(`Could not load that game: ${e.message}`, 'bad');
-    return false;
-  }
-}
+// Saving and loading, the "not being saved" line, Save game and Load game
+// (src/page/persist.js). Made here rather than in the page object above: its
+// hooks name helpers made after that.
+page.persist = makePersist({
+  vars: {
+    get game() { return game; }, set game(g) { game = g; },
+    get settings() { return settings; }, set settings(s) { settings = s; },
+    get turn() { return turn; }, set turn(t) { turn = t; },
+    get turnNode() { return turnNode; }, set turnNode(n) { turnNode = n; },
+    set resumePaths(p) { resumePaths = p; },
+    set overShown(n) { overShown = n; },
+    set live(on) { live = on; },
+  },
+  DEFAULTS, COACH_DEPTHS, SIDE_NAME, level, plural, flash,
+  saveNote: () => $('#saveNote'),
+  cancelAI, stopCoach: () => coach.stop(), clearCoachViews, resetCoachHeight, syncOptions, afterChange,
+});
+const { storage, save, kept, load, exportGame, importGame } = page.persist;
 
 // ------------------------------------------------------------------ dialogs & controls
 
@@ -1985,7 +1884,7 @@ window.gammon = {
       // The cube (null without it), and whether the player has a double to take or pass.
       cube: game.cubeOn ? { ...node.pos.cube } : null, mustAnswer: mustAnswer(node),
       aiThinking: !!aiNode,
-      coachBusy: coach.busy, coachOff, notSaved,
+      coachBusy: coach.busy, coachOff, notSaved: page.persist.notSaved,
       // What the coach is showing on request: the hint, their idea, and the Try preview (kept on by a first tap: armed).
       hint: hintOn, threat: threat === node, preview: { on: !!peek, armed: !!armed },
       over: game.isOver(node), result: game.result(node), score: { ...score },

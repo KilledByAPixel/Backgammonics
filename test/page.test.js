@@ -92,11 +92,13 @@ test('page: the footer credits GNU Backgammon and links the licence', () => {
 
 test('page: the browser\'s storage is reached in one place, through the safe accessor', () => {
   // Reading `localStorage` throws where site data is blocked: a bare use outside a try stops the page.
-  const code = app.split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
-  const uses = code.match(/\blocalStorage\b/g) || [];
-  assert.equal(uses.length, 1, 'app.js names localStorage once');
-  assert.ok(code.includes('const storage = safeStorage(() => localStorage);'));
-  assert.ok(!/\bsessionStorage\b/.test(code));
+  const uncommented = code => code.split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
+  const files = [{ file: 'src/app.js', code: app }, ...pageModules].map(({ file, code }) => ({ file, code: uncommented(code) }));
+  const uses = files.flatMap(({ file, code }) => (code.match(/\blocalStorage\b/g) || []).map(() => file));
+  assert.deepEqual(uses, ['src/page/persist.js'], 'localStorage is named once, in src/page/persist.js');
+  const persist = files.find(f => f.file === 'src/page/persist.js').code;
+  assert.ok(persist.includes('storage = safeStorage(() => localStorage),'), 'as the storage makePersist uses unless given one');
+  for (const { file, code } of files) assert.ok(!/\bsessionStorage\b/.test(code), file);
 });
 
 test('page: the take-or-pass window gives the rule of thumb, as part of what it says', () => {
@@ -126,8 +128,9 @@ test('page: a game that is not being saved says so, in one line by Save game', (
   const at = html.indexOf('id="saveNote"');
   assert.ok(at > html.indexOf('id="btnImport"') && at < html.indexOf('</section>', html.indexOf('id="btnExport"')), 'the line is with the Save game and Load game buttons');
   assert.ok(/<small[^>]*id="saveNote"[^>]*\shidden>/.test(html), 'hidden until there is something to say');
-  const said = app.split('Your game is not being saved in this browser. Use Save game to keep it.').length - 1;
-  assert.equal(said, 1, 'the sentence, once in the code');
-  assert.ok(!app.includes('catch { /* storage full */ }'), 'a failed write is not swallowed');
+  const code = [app, ...pageModules.map(m => m.code)].join('\n');
+  const said = code.split('Your game is not being saved in this browser. Use Save game to keep it.').length - 1;
+  assert.equal(said, 1, 'the sentence, once in the code (app.js and src/page/*.js)');
+  assert.ok(!code.includes('catch { /* storage full */ }'), 'a failed write is not swallowed');
   assert.ok(/get storage\(\) \{ return storage; \}/.test(app), 'gammon.storage, for a test to make a write fail');
 });

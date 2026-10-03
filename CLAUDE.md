@@ -9,7 +9,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 ## Commands
 
     node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
-    npm test                           = node --test test/*.test.js  (329 tests, about 90 s, longer on a busy machine; a bare directory is rejected by Node 22)
+    npm test                           = node --test test/*.test.js  (363 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
     npm run test:browser               the browser tests in a headless Chrome, against a fresh build (53 tests, 3 to 4.5 minutes; see Browser tests)
@@ -57,8 +57,9 @@ publishes on a push to `main`; this repo's branches are `master` and `build`.
 | `sound.js`, `zzfx.js` | sound effects, synthesised |
 | `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); the data download has a deadline (`DOWNLOAD_MS`, 30 s), a worker that broke is replaced by the next `search()`; `?noweights` simulates missing data |
 | `engine-worker.js` | the worker: one job at a time, progress streamed, pip-count fallback when the data fails |
-| `app.js` | the page controller (about 2,050 lines, being split into `src/page/`) and the `window.gammon` hooks; `page`, the object its modules share |
+| `app.js` | the page controller (about 1,950 lines, being split into `src/page/`) and the `window.gammon` hooks; `page`, the object its modules share |
 | `page/timers.js` | `makeTimers(hooks)`: the tracked timers (`later`, `drop`, `runTimers`) and `settle` / `idleCheck` |
+| `page/persist.js` | `makePersist(hooks)`: the page's `storage`, `save` / `load` (key `STORE`, `pathOf`, `readSettings`), the "not being saved" line (`kept`, `notSaved`), `exportGame` / `importGame` |
 
 `src/engine/` (ported from gnubg; every ported block names its source function):
 
@@ -344,13 +345,13 @@ The preview pane pauses animation and times out screenshots while hidden. So:
 - `?noweights` gives the page without its data (coach off, pip-count AI).
 - Finish with `read_console_messages`: it should be empty.
 - Storage keys: `backgammon.v1` (game, path, settings), `backgammon.score.v1`.
-  The page reaches storage only through `storage` in `app.js`
+  The page reaches storage only through `storage` (made in `src/page/persist.js`)
   (`session.js` `safeStorage`): the bare `localStorage` throws where site
   data is blocked. `storage.durable` says whether writes will last: false for
   the stand-in in memory and for a storage that refused the last write. The
   page then shows one line under Save game / Load game (`#saveNote`: "Your
   game is not being saved in this browser. Use Save game to keep it.") and
-  says it once in the status line (`kept()` in `app.js`); a later write that
+  says it once in the status line (`kept()` in `src/page/persist.js`); a later write that
   works takes it away.
 - An engine worker that breaks: the search in hand resolves null and
   `Engine.onError` is called once; the next `search()` starts a new worker
