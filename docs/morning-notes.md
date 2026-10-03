@@ -7,8 +7,8 @@ Written 2026-10-02 at the end of the unattended build. Everything is on branch
 
     cd C:\dev\claude\backgammon
     node serve.js 8135        (launch name "gammon"), then http://localhost:8135/
-    npm test                  399 tests, about 2 minutes (329 tests and about 90 seconds before
-                              the browser-tests branch: the time grew with its 70 new tests)
+    npm test                  399 tests, about 2 minutes (329 tests and 114 s on the last run
+                              before the browser-tests branch; the time varies with machine load)
     npm run test:browser      the page in a headless Chrome: 58 tests, 3 to 4 minutes
     npm run build             writes dist/ (classic scripts, stamped files, a zip)
 
