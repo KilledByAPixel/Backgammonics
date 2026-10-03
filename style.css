@@ -151,6 +151,8 @@ button.primary {
 }
 button.primary:hover:not(:disabled) { filter: brightness(1.08); background: linear-gradient(var(--accent), var(--accent-2)); border-color: var(--accent-2); }
 button.on { background: #fff3c4; border-color: #e2c35a; color: #3b2f00; }
+/* Hovered (or, on a touch screen, last tapped) it stays light, so its dark text stays readable in dark mode. */
+button.on:hover:not(:disabled) { background: #ffeca6; border-color: #e2c35a; }
 button.pass-btn { display: none; }
 .nav { align-items: center; }
 .nav button { min-width: 42px; }

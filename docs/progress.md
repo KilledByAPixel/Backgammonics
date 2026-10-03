@@ -1189,3 +1189,7 @@ The owner, on a small phone: the pills under the logo were cramped ("0 off" wrap
 Test: `test/browser/layout.test.mjs` 32, at 360 × 740 and 1280 × 900 (the texts, one line each, no sideways scroll). **Runs.** `npm test` 401 of 401. `npm run test:browser` 62 of 62.
 
 The owner's calls on the rest of the list: no dragging (click and tap are enough), and the top of the ladder stays unmeasured until someone asks.
+
+## Dark mode: Hint and Their idea readable when hovered (2026-10-03)
+
+A button that is on (`button.on`: Hint, Their idea) kept its dark text, but the general hover rule (more specific) gave it dark mode's dark hover colour (`--btn-hover`, `#323c34`): dark on dark while hovered, and on a touch screen after the last tap. `button.on:hover:not(:disabled)` now stays light (`#ffeca6`), as GoYomi's same fix (`95c0ca8`). Checked in headless Chrome, dark mode, Hint on and the pointer on it: background light, text `#3b2f00` (`local/hint-hover.mjs`). `npm run test:browser` 62 of 62.
