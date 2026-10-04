@@ -28,11 +28,11 @@ test('grades as each level sees them', () => {
   assert.equal(gradeLabel('blunder', 'strong'), 'Blunder');
   assert.equal(gradeLabel('inaccuracy', 'club'), 'Inaccuracy');
   // Beginners are not shown inaccuracies as faults.
-  assert.deepEqual(levelGrade(g('inaccuracy'), 'beginner'), { key: 'good', label: 'Good move', color: '#4f9fd6', flagged: false });
-  assert.deepEqual(levelGrade(g('inaccuracy'), 'club'), { key: 'inaccuracy', label: 'Inaccuracy', color: '#d9b43a', flagged: true });
-  assert.deepEqual(levelGrade(g('inaccuracy'), 'strong'), { key: 'inaccuracy', label: 'Inaccuracy', color: '#d9b43a', flagged: true });
+  assert.deepEqual(levelGrade(g('inaccuracy'), 'beginner'), { key: 'good', label: 'Good move', color: '#4f9fd6', ink: '#1d1d1d', flagged: false });
+  assert.deepEqual(levelGrade(g('inaccuracy'), 'club'), { key: 'inaccuracy', label: 'Inaccuracy', color: '#d9b43a', ink: '#1d1d1d', flagged: true });
+  assert.deepEqual(levelGrade(g('inaccuracy'), 'strong'), { key: 'inaccuracy', label: 'Inaccuracy', color: '#d9b43a', ink: '#1d1d1d', flagged: true });
   for (const level of ['beginner', 'club', 'strong']) {
-    assert.deepEqual(levelGrade(g('best'), level), { key: 'best', label: 'Best move', color: '#2f9e61', flagged: false });
+    assert.deepEqual(levelGrade(g('best'), level), { key: 'best', label: 'Best move', color: '#2f9e61', ink: '#1d1d1d', flagged: false });
     assert.equal(levelGrade(g('good'), level).flagged, false);
     assert.equal(levelGrade(g('mistake'), level).flagged, true);
     assert.equal(levelGrade(g('blunder'), level).key, 'blunder');

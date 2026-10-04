@@ -37,7 +37,7 @@
 <div class="app">
   <main class="board-col">
     <header class="topbar">
-      <div class="brand"><img class="logo" src="icon-192.png" alt="" width="28" height="28">Backgammonics</div>
+      <h1 class="brand"><img class="logo" src="icon-192.png" alt="" width="28" height="28">Backgammonics</h1>
       <button id="coachBadge" class="coach-badge" type="button" aria-label="Show the coach's comments" hidden></button>
       <div class="players">
         <div class="player" id="p1" title="Pip count, and checkers borne off">
@@ -134,6 +134,8 @@
         <label class="inline"><input type="checkbox" id="optFindYourself"> Find better moves yourself</label>
         <small class="muted help">After a mistake the coach doesn't name its play: try again, or ask to see it.</small>
         <label class="inline"><input type="checkbox" id="optSound"> Sound</label>
+        <label class="inline"><input type="checkbox" id="optShortcuts"> Single-key shortcuts</label>
+        <small class="muted help">Letter keys like H (hint) and D (double). Turn off if they get pressed by accident, say by speech input.</small>
         <label class="inline"><input type="checkbox" id="optSpeak"> Speak announcements</label>
         <small class="muted help" id="speakNote" hidden>Speech isn't available in this browser.</small>
         <div class="row">
@@ -201,9 +203,9 @@
         <summary>Keyboard</summary>
         <p><kbd>Tab</kbd> to the board, then <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> move around it and <kbd>Enter</kbd> picks a checker up and puts it down. The board says what is on each point when you reach it. When the dice wait to be rolled, one more <kbd>Tab</kbd> reaches them, and <kbd>Enter</kbd> or <kbd>Space</kbd> rolls.</p>
         <p><kbd>Space</kbd> roll · <kbd>Backspace</kbd> put a checker back · <kbd>D</kbd> double · <kbd>T</kbd> take and <kbd>P</kbd> pass when a double is offered · <kbd>U</kbd> take back · <kbd>H</kbd> hint · <kbd>O</kbd> their idea · <kbd>Esc</kbd> put away a hint or a preview<br>
-        <kbd>←</kbd> <kbd>→</kbd> step through the game when the board does not have the focus (on the board they move its cursor); <kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> and <kbd>PgDn</kbd> always do.</p>
+        <kbd>←</kbd> <kbd>→</kbd> step through the game when the board does not have the focus (on the board they move its cursor); <kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> and <kbd>PgDn</kbd> do too, on the board, its buttons or the graph (elsewhere they scroll the page).</p>
         <p>These switch what is shown on the board: <kbd>P</kbd> pip counts · <kbd>X</kbd> shots · <kbd>M</kbd> points to make · <kbd>V</kbd> destinations · <kbd>L</kbd> last play · <kbd>B</kbd> best play · <kbd>G</kbd> grades · <kbd>N</kbd> point numbers.</p>
-        <p><kbd>R</kbd> repeats the last announcement and <kbd>S</kbd> turns spoken announcements on or off.</p>
+        <p><kbd>R</kbd> repeats the last announcement and <kbd>S</kbd> turns spoken announcements on or off. The letter keys can be turned off in Settings (Single-key shortcuts).</p>
       </details>
     </section>
 

@@ -84,7 +84,7 @@ export function makePersist({
     d = migrateSettings(d);   // an old save: "Roll for me" off, once
     if ([0, 1, 2].includes(d.human)) s.human = d.human;
     if (Number.isInteger(d.level)) s.level = Math.min(LEVELS.length - 1, Math.max(0, d.level));
-    for (const k of ['cube', 'autoRoll', 'ladder', 'gradeAI', 'findYourself', 'speak', 'sound']) if (typeof d[k] === 'boolean') s[k] = d[k];
+    for (const k of ['cube', 'autoRoll', 'ladder', 'gradeAI', 'findYourself', 'speak', 'sound', 'shortcuts']) if (typeof d[k] === 'boolean') s[k] = d[k];
     if (Object.hasOwn(COACH_DEPTHS, d.coachDepth)) s.coachDepth = d.coachDepth;
     if (COACH_FOR.some(o => o.key === d.coachFor)) s.coachFor = d.coachFor;
     for (const k in s.show) if (d.show && typeof d.show[k] === 'boolean') s.show[k] = d.show[k];

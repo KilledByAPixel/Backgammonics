@@ -37,7 +37,7 @@ export const gradeLabel = (key, level) => (level === 'beginner' && BEGINNER_LABE
 // board, the graph and in the review.
 export function levelGrade(g, level, facts = []) {
   const key = SHOWN[level][g.grade];
-  return { key, label: gradeLabel(key, level), color: GRADES[key].color, flagged: key !== 'best' && key !== 'good' };
+  return { key, label: gradeLabel(key, level), color: GRADES[key].color, ink: GRADES[key].ink, flagged: key !== 'best' && key !== 'good' };
 }
 
 const FAULTS = ['inaccuracy', 'mistake', 'blunder'];

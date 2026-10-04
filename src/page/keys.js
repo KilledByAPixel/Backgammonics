@@ -54,6 +54,8 @@ export const TOGGLES = [
 //   inDialog   the focus is inside a dialog (the take-or-pass dialog has its own T and P)
 //   target     what has the focus: 'select', 'input' (a field to type in), 'textarea',
 //              'button' (a button, link, summary, checkbox or radio), 'board' or 'other'
+//   atGame     the focus is on the board, its buttons, the graph or the variations
+//   shortcuts  single-key shortcuts are on (settings.shortcuts; off for speech input, WCAG 2.1.4)
 //   aiTurn     the AI's turn, from its roll to its last checker (page.aiNode)
 //   repeat     the key is held: its repeat
 // Named keys by e.key as it is, letters in either case (Shift+D doubles too).
@@ -76,11 +78,15 @@ const NOT_IN_AI_TURN = new Set(['roll', 'undoStep', 'double']);
 // own keys, and typeahead.
 const pagesKey = (e, { inDialog, target }) =>
   !(e.ctrlKey || e.metaKey || e.altKey) && !inDialog && target !== 'input' && target !== 'textarea' && target !== 'select';
+// Home, End, Page Up and Page Down step through the game only from the game
+// itself; elsewhere they scroll the page (on a phone the panels are below the board).
+const SCROLL_KEYS = new Set(['Home', 'End', 'PageUp', 'PageDown']);
 // The page's key, whether or not it can act now. Space on a focused button
-// presses that button, not Roll as well.
+// presses that button, not Roll as well. Letters only with single-key shortcuts on.
 function keyOf(e, context) {
   if (!pagesKey(e, context) || (e.key === ' ' && context.target === 'button')) return null;
-  return NAMED.get(e.key) || LETTERS.get(e.key.toLowerCase()) || null;
+  if (SCROLL_KEYS.has(e.key) && !context.atGame) return null;
+  return NAMED.get(e.key) || (context.shortcuts ? LETTERS.get(e.key.toLowerCase()) : null) || null;
 }
 
 // What a key pressed on the page does: the name of its action (ACTIONS, in
@@ -159,7 +165,8 @@ export function makeKeys({
   }
 
   // A key's context for keyAction, read from the page: where the focus is (a
-  // text input is any input but a checkbox or a radio), whether the AI is at work.
+  // text input is any input but a checkbox or a radio), whether it is on the
+  // game, whether single-key shortcuts are on, whether the AI is at work.
   function keyContext(e) {
     const t = e.target instanceof Element ? e.target : null;
     const target = !t ? 'other'
@@ -168,7 +175,10 @@ export function makeKeys({
       : t.closest('select') ? 'select'
       : t.closest('button, summary, a, input') ? 'button'
       : t.closest('.board-svg') ? 'board' : 'other';
-    return { inDialog: !!(t && t.closest('dialog')), target, aiTurn: !!vars.aiNode, repeat: e.repeat };
+    return {
+      inDialog: !!(t && t.closest('dialog')), target, atGame: !!(t && t.closest('#board, .controls, .nav, #graph, .variations')),
+      shortcuts: vars.settings.shortcuts, aiTurn: !!vars.aiNode, repeat: e.repeat,
+    };
   }
 
   // The page's keys (in setupControls): the document's keydown listener.

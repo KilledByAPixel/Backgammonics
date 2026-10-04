@@ -72,6 +72,7 @@ const DEFAULTS = {
   findYourself: false,       // after a flagged play, the coach keeps its play to itself until asked
   speak: false,
   sound: true,
+  shortcuts: true,           // single-letter keys (H hint, D double, P pip counts…); can be turned off (WCAG 2.1.4)
   show: { pips: true, shots: false, make: false, targets: true, last: true, hints: false, grades: true, numbers: true },
 };
 
@@ -165,8 +166,9 @@ Engine.onError = (name, msg) => {
   if (name.startsWith('coach')) coachFailed(`The coach is off: it stopped working (${msg}). Reload the page to get it back.`);
   else flash(`The ${name} engine stopped working (${msg}). Press "AI move" to try again, or reload the page.`, 'bad');
 };
-// Every worker reports the same failed download: say it once.
-Engine.onWarning = () => coachFailed();
+// Every worker reports the same failed download: say it once. A browser that
+// won't start workers: the AI plays by pip count on the page, and the coach is off.
+Engine.onWarning = (name, msg, { noWorker = false } = {}) => coachFailed(noWorker ? 'The coach is off: this browser could not start it. The AI plays by pip count.' : undefined);
 const view = new BoardView($('#board'), { onPoint, onCursor: slot => onCursor(slot), onDice });
 
 // ------------------------------------------------------------------ helpers
@@ -627,6 +629,7 @@ page.review = makeReview({
   },
   $, coach, SIDE_NAME, name, diceText, plural, turnOf, coachLevel, reasonsFor, answerTexts, sideCtx, CUBE_DID,
   setHTML, announce, flash, playSound, save: () => save(), kept: written => kept(written), render, goTo, openNewGame,
+  exportGame: () => exportGame(),
 });
 const { gameOver, resultText, ladderLevel, renderScorePanel } = page.review;
 
@@ -892,7 +895,7 @@ function renderReview() {
     }
     if (!n) return '';
     const pills = ['blunder', 'mistake', 'inaccuracy'].filter(k => counts[k])
-      .map(k => `<span class="pill" style="--pill:${GRADES[k].color}">${countLabel(counts[k], gradeLabel(k, level).toLowerCase())}</span>`).join(' ');
+      .map(k => `<span class="pill" style="--pill:${GRADES[k].color};--pill-ink:${GRADES[k].ink}">${countLabel(counts[k], gradeLabel(k, level).toLowerCase())}</span>`).join(' ');
     return `<div class="rv-row"><span class="chk-icon ${c === 1 ? 'light' : 'dark'}"></span><b>${who(c)}</b>${pills || '<span class="muted">no mistakes yet</span>'}</div>`;
   };
   setHTML(el, coachOff ? '' : row(1) + row(2));
@@ -1062,6 +1065,7 @@ function syncOptions() {
   $('#optFindYourself').checked = settings.findYourself;
   $('#optSpeak').checked = settings.speak;
   $('#optSound').checked = settings.sound;
+  $('#optShortcuts').checked = settings.shortcuts;
   $('#toggles').querySelectorAll('input').forEach(i => { i.checked = !!settings.show[i.dataset.key]; });
 }
 
@@ -1124,6 +1128,7 @@ function setupControls() {
     box.addEventListener('focusout', () => locate(null));
   }
   $('#optSound').onchange = e => { settings.sound = e.target.checked; setSoundEnabled(settings.sound); save(); if (settings.sound) checkerSound(); };
+  $('#optShortcuts').onchange = e => { settings.shortcuts = e.target.checked; save(); };
   $('#optSpeak').onchange = e => { settings.speak = e.target.checked; setSpeech(settings.speak); save(); announce(settings.speak ? 'Speech on.' : 'Speech off.'); };
   if (!speechAvailable()) { $('#optSpeak').disabled = true; $('#speakNote').hidden = false; }
 

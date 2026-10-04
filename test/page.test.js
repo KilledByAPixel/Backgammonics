@@ -25,6 +25,10 @@ test('page: nothing is left over from the other apps', () => {
 test('page: the title names the app', () => {
   const title = /<title>([^<]*)<\/title>/.exec(html)[1];
   assert.ok(title.includes(APP_NAME), title);
+  // The logo is the page's one heading of the first rank, for screen readers.
+  const h1 = html.match(/<h1[^>]*>[\s\S]*?<\/h1>/g) || [];
+  assert.equal(h1.length, 1, 'one h1');
+  assert.ok(text(h1[0]).includes(APP_NAME), h1[0]);
 });
 
 test('page: the share tags are there, with the published address and the share image', () => {
@@ -121,9 +125,9 @@ test('page: the Learn text says what the page does about the cube in the middle,
   assert.ok(t.includes('In the middle the cube shows 64, as real cubes do; the game is worth 1 until someone doubles.'));
   assert.ok(!t.includes('changes who is ahead'), 'the coach mentions the race beside another reason; it does not announce a change of lead');
   assert.ok(/coach mentions the race/.test(t));
-  // The arrows are the board's own while it has the focus; the other four always step through the game.
+  // The arrows are the board's own while it has the focus; the other four step through the game from the game, and scroll the page elsewhere.
   assert.ok(t.includes('step through the game when the board does not have the focus'));
-  assert.ok(/Home\s+End\s+PgUp\s+and\s+PgDn\s+always do/.test(t), t.slice(t.indexOf('step through the game') - 80, t.indexOf('step through the game') + 160));
+  assert.ok(/Home\s+End\s+PgUp\s+and\s+PgDn\s+do too, on the board, its buttons or the graph \(elsewhere they scroll the page\)/.test(t), t.slice(t.indexOf('step through the game') - 80, t.indexOf('step through the game') + 160));
 });
 
 test('page: the cube on the board is given its label by the page', () => {

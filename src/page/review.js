@@ -23,7 +23,7 @@
 //   setHTML(el, html), announce(text), flash(text)   the page's drawing, speech and status line
 //   playSound(name)   sound.js's, passed in: importing sound.js needs an AudioContext (node tests have none)
 //   save(), kept(written)   page.persist's: the game saved, and whether the score's write will last
-//   render(), goTo(node), openNewGame()   the page redrawn; the score panel's links and buttons
+//   render(), goTo(node), openNewGame(), exportGame()   the page redrawn; the score panel's links and buttons
 import { formatPlay } from '../board.js';
 import { saveScore } from '../session.js';
 import { isTried, scoreGame } from '../cube-flow.js';
@@ -34,7 +34,7 @@ import { resultPhrase, linkPoints } from '../access.js';
 
 export function makeReview({
   vars, $, coach, SIDE_NAME, name, diceText, plural, turnOf, coachLevel, reasonsFor, answerTexts, sideCtx, CUBE_DID,
-  setHTML, announce, flash, playSound, save, kept, render, goTo, openNewGame,
+  setHTML, announce, flash, playSound, save, kept, render, goTo, openNewGame, exportGame,
 }) {
   function gameOver() {
     const node = vars.game.current, r = vars.game.result(node);
@@ -50,7 +50,9 @@ export function makeReview({
       playSound(vars.settings.human && r.winner !== vars.settings.human ? 'lose' : 'win');
     }
     save(); render();
-    $('#scorePanel').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // stacked below the board on phones
+    // Stacked below the board on phones; it glides unless the player asked their system for reduced motion.
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('#scorePanel').scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
   }
 
   const resultText = r => resultPhrase(r, name);
@@ -137,13 +139,14 @@ export function makeReview({
     setHTML(el, `<h2>${isTried(vars.game.line().at(-1)) ? 'The line you tried' : 'Game over'}</h2><p class="big">${resultText(r)}${vars.settings.human && r.winner === vars.settings.human ? ' 🎉' : ''}</p>` +
       (vars.settings.human ? `<p class="muted">The score so far: You ${vars.score.you} · AI ${vars.score.ai}${isTried(vars.game.line().at(-1)) ? '. A line you tried doesn\'t count' : ''}</p>` : '') +
       nextGameNote() + afterGameHtml() +
-      '<div class="fb-actions"><button data-act="review">Review the game</button><button data-act="new" class="primary">New game</button></div>');
+      '<div class="fb-actions"><button data-act="review">Review the game</button><button data-act="save">Save game</button><button data-act="new" class="primary">New game</button></div>');
     el.onclick = e => {
       const act = e.target.dataset && e.target.dataset.act;
       const moment = !act && e.target.closest && e.target.closest('[data-id]');
       const node = moment && vars.game.line().find(n => n.id === +moment.dataset.id);
       if (node) { goTo(node); return; }
       if (act === 'review') { goTo(vars.game.root); flash('Review: step through the game with ◀ ▶, or click the graph. Dots mark mistakes.'); }
+      if (act === 'save') exportGame();
       if (act === 'new') openNewGame();
     };
   }

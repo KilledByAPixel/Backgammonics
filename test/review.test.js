@@ -73,6 +73,7 @@ function setup(game, { settings: over = {}, vars: more = {} } = {}) {
     render: () => { page.calls.push('render'); },
     goTo: node => { page.calls.push(['goTo', node.id]); },
     openNewGame: () => { page.calls.push('openNewGame'); },
+    exportGame: () => { page.calls.push('exportGame'); },
   });
   return { page, review };
 }
@@ -232,4 +233,19 @@ test('gameOver: a loss, a tried line, study mode and a game still going', () => 
   const g = setup(going);
   g.review.gameOver();
   assert.deepEqual([g.page.said, g.page.sounds, g.page.calls, g.page.overShown], [[], [], [], null], 'not over: nothing');
+});
+
+test('the score panel: Review the game, Save game and New game, each doing its part', () => {
+  const g = passed(2);
+  const { page, review } = setup(g.game);
+  review.renderScorePanel();
+  const el = page.els.get('#scorePanel');
+  assert.equal(el.hidden, false);
+  assert.ok(el.html.includes('<button data-act="review">Review the game</button><button data-act="save">Save game</button><button data-act="new" class="primary">New game</button>'), el.html);
+  const click = act => el.onclick({ target: { dataset: { act }, closest: () => null } });
+  page.calls.length = 0;
+  click('save');
+  assert.deepEqual(page.calls, ['exportGame']);
+  click('new');
+  assert.deepEqual(page.calls, ['exportGame', 'openNewGame']);
 });

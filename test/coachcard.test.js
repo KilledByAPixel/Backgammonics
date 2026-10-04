@@ -204,7 +204,7 @@ test('renderCoach: the verdict, Try it instead, a first tap that keeps the previ
   const { card, page } = setup(game);
   card.renderCoach();
   const fb = page.els.get('#feedback');
-  assert.match(fb.html, /class="pill" style="--pill:#d2413a">Blunder</);
+  assert.match(fb.html, /class="pill" style="--pill:#d2413a;--pill-ink:#ffffff">Blunder</);
   assert.ok(fb.html.includes(`Blunder: ${POOR} — better was ${BEST}.`), fb.html);
   assert.ok(fb.html.includes(`data-act="try" data-id="${mine.id}">Try ${BEST} instead</button>`), fb.html);
   assert.equal(page.els.get('#coachNote').hidden, true);
@@ -256,7 +256,7 @@ test('renderCoach: Find better moves yourself, a grade still to come, and the co
 test('the badge: the grade of the player\'s latest decision on the card, drawn by renderCoach', () => {
   const { game, mine } = opening();
   const { card, page } = setup(game);
-  const blunder = { text: 'Blunder · 3-1', color: '#d2413a', aria: 'Coach: Blunder. You played 3-1. Show the coach\'s comments.' };
+  const blunder = { text: 'Blunder · 3-1', color: '#d2413a', ink: '#ffffff', aria: 'Coach: Blunder. You played 3-1. Show the coach\'s comments.' };
   assert.deepEqual(card.badge(), blunder);
   // The AI's reply, after it on the card: the badge is still about the player's play.
   reply(game, [5, 2]);
@@ -266,6 +266,7 @@ test('the badge: the grade of the player\'s latest decision on the card, drawn b
   assert.equal(el.hidden, false);
   assert.equal(el.textContent, 'Blunder · 3-1 ↓');
   assert.equal(el.style['--pill'], '#d2413a');
+  assert.equal(el.style['--pill-ink'], '#ffffff', 'white on the red');
   assert.equal(el.attrs['aria-label'], blunder.aria);
   assert.ok(!el.classes.has('pending'));
   // Still to be graded.
@@ -304,7 +305,7 @@ test('the badge for a cube decision: a missed double', () => {
   roll.couldDouble = true;
   roll.cubeGrade = gradeCube({ out: [0.8, 0.2, 0, 0.05, 0], cube: { mayDouble: true, nd: 0.5, dt: 0.9, dp: 1, double: 'take', take: true }, spread: 0 }, 'roll');
   const { card } = setup(game);
-  assert.deepEqual(card.badge(), { text: 'Blunder · no double', color: '#d2413a', aria: 'Coach: Blunder. You rolled without doubling. Show the coach\'s comments.' });
+  assert.deepEqual(card.badge(), { text: 'Blunder · no double', color: '#d2413a', ink: '#ffffff', aria: 'Coach: Blunder. You rolled without doubling. Show the coach\'s comments.' });
 });
 
 test('the card\'s height only grows during a game; a resize starts it afresh, and only once it has been held', () => {

@@ -90,3 +90,22 @@ test('26. A worker that fails is replaced: the next search runs on a new worker 
     assert.deepEqual(errors, ['console.error: probe worker error test'], 'the only error is the simulated one');
   } finally { p.done(); }
 });
+
+test('33. A browser that refuses workers: the page starts, the coach says it is off, and a whole game is played by pip count, with no error', async () => {
+  await browser.withPage({ noWorkers: true }, async p => {
+    assert.equal(await p.eval(`(() => { try { new Worker('x'); return 'made'; } catch (e) { return e.name; } })()`), 'SecurityError', 'workers are refused here');
+    await p.newGame({ human: 1, level: 2, cube: false, seed: 11 });
+    await p.until('gammon.state().coachOff', 'the coach to turn itself off');
+    assert.match(await p.text('#coachNote'), /The coach is off: this browser could not start it\. The AI plays by pip count\./);
+    const end = Date.now() + WHOLE_GAME_MS;
+    let turns = 0;
+    while (!(await p.state()).over) {
+      const left = end - Date.now();
+      if (left <= 0) throw new Error(`the game did not finish in ${WHOLE_GAME_MS / 1000} s (${turns} turns); state: ${JSON.stringify(await p.state())}`);
+      await p.playTurn({ ms: Math.min(20000, left) });
+      turns++;
+    }
+    assert.ok((await p.state()).result, `the game is over after ${turns} turns`);
+    assert.equal(await p.eval(`gammon.game.line().filter(n => n.grade || n.cubeGrade).length`), 0, 'nothing was graded');
+  });
+});

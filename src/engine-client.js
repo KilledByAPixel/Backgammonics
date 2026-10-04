@@ -1,7 +1,10 @@
 // Main-thread handle to an engine worker. search() returns a promise for the
 // final results and streams progress; starting a new search cancels the old one.
 // A search resolves with null when it was cancelled or its worker broke; after
-// a broken worker the next search runs on a new one.
+// a broken worker the next search runs on a new one. Where the browser won't
+// start a worker at all (a strict content policy, say), the pip-count stand-in
+// answers on the page itself, as it does when the data can't be had.
+import { PipEngine } from './engine/fallback.js';
 
 // The engine's data (the neural nets and the bearoff table), downloaded once
 // and handed to every worker. If either can't be had, the workers are told
@@ -50,7 +53,15 @@ export class Engine {
   // A worker of its own, with the engine's data on its way to it. What a
   // worker that has been replaced still says, or fails with, is nobody's.
   start() {
-    const worker = this.worker = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' });
+    let worker;
+    try { worker = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' }); } catch (e) {
+      // No worker at all: the stand-in, on the page (searchHere).
+      this.worker = null;
+      this.failed = false;
+      this.here = this.here || { engine: new PipEngine(), why: e.message || String(e), said: false };
+      return;
+    }
+    this.worker = worker;
     this.failed = false;
     loadData().then(d => {
       if (this.worker !== worker || this.failed) return;
@@ -85,13 +96,31 @@ export class Engine {
     return new Promise(resolve => {
       this.pending = { id, resolve, onProgress };
       const { pts1, pts2, turn, cube, dice = null } = job;
-      this.worker.postMessage({ type: 'search', id, job: { pts1: Array.from(pts1), pts2: Array.from(pts2), turn, cube: cube && { ...cube }, dice }, opts, reportMs });
+      const plain = { pts1: Array.from(pts1), pts2: Array.from(pts2), turn, cube: cube && { ...cube }, dice };
+      if (this.here) this.searchHere(id, plain, opts);
+      else this.worker.postMessage({ type: 'search', id, job: plain, opts, reportMs });
     });
+  }
+
+  // The stand-in's answer, a task later (it is quick: it counts pips), as a
+  // worker's would come; said once, as a worker says it played without its data.
+  searchHere(id, job, opts) {
+    setTimeout(() => {
+      if (!this.pending || this.pending.id !== id) return;
+      if (!this.here.said) {
+        this.here.said = true;
+        if (Engine.onWarning) Engine.onWarning(this.name, `this browser could not start the engine (${this.here.why})`, { noWorker: true });
+      }
+      const gen = this.here.engine.analyze(job, opts);
+      let x;
+      do x = gen.next(); while (!x.done);
+      this.onMessage({ type: 'done', id, results: x.value });
+    }, 0);
   }
 
   cancel() {
     if (!this.pending) return;
-    if (!this.failed) this.worker.postMessage({ type: 'stop' });
+    if (!this.failed && this.worker) this.worker.postMessage({ type: 'stop' });
     this.pending.resolve(null);
     this.pending = null;
   }
@@ -105,8 +134,8 @@ export class Engine {
     if (msg.type === 'progress') { if (job.onProgress) job.onProgress(msg.results, false); return; }
     if (msg.type === 'done') {
       this.pending = null;
-      if (job.onProgress) job.onProgress(msg.results, true);
-      job.resolve(msg.results);
+      // A callback that throws still lets the search resolve (its error is not hidden).
+      try { if (job.onProgress) job.onProgress(msg.results, true); } finally { job.resolve(msg.results); }
     }
   }
 }

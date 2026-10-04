@@ -13,8 +13,9 @@ const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const kbdSection = html.slice(html.indexOf('<summary>Keyboard</summary>'));
 const learnKeys = [...new Set([...kbdSection.slice(0, kbdSection.indexOf('</details>')).matchAll(/<kbd>([^<]*)<\/kbd>/g)].map(m => m[1]))];
 
-// A key as the page sees it, focus on the page itself unless the context says otherwise.
-const PAGE = { inDialog: false, target: 'other', aiTurn: false, repeat: false };
+// A key as the page sees it, focus on the game's controls unless the context says
+// otherwise, with single-key shortcuts on.
+const PAGE = { inDialog: false, target: 'other', atGame: true, shortcuts: true, aiTurn: false, repeat: false };
 const ev = (key, mods = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, ...mods });
 const action = (key, ctx = {}, mods) => keyAction(ev(key, mods), { ...PAGE, ...ctx });
 const kept = (key, ctx = {}, mods) => keyKept(ev(key, mods), { ...PAGE, ...ctx });
@@ -113,5 +114,30 @@ test('keys: with Ctrl, Meta or Alt held, no key is the page\'s; other keys are n
   for (const k of ['a', 'Shift', 'F5', 'Delete', 'Tab', '1', 'constructor', 'toString']) {
     assert.equal(action(k), null, k);
     assert.equal(kept(k), false, k);
+  }
+});
+
+test('keys: Home, End, Page Up and Page Down step through the game only from the game; elsewhere they scroll the page', () => {
+  const steps = { Home: 'first', End: 'last', PageUp: 'prev', PageDown: 'next' };
+  for (const [k, want] of Object.entries(steps)) {
+    assert.equal(action(k, { atGame: true }), want, `${k} at the game`);
+    assert.equal(action(k, { atGame: false }), null, `${k} elsewhere`);
+    assert.equal(kept(k, { atGame: false }), false, `${k} elsewhere is left to the browser`);
+  }
+  // The arrows step from anywhere (they do not scroll the page), and so does every other key.
+  assert.equal(action('ArrowLeft', { atGame: false }), 'prev');
+  assert.equal(action('ArrowRight', { atGame: false }), 'next');
+  assert.equal(action(' ', { atGame: false }), 'roll');
+  assert.equal(action('h', { atGame: false }), 'hint');
+});
+
+test('keys: with single-key shortcuts off, letters do nothing and reach the browser; the named keys still act', () => {
+  for (const k of ['s', 'r', 'd', 'u', 'h', 'o', ...TOGGLES.map(t => t[3].toLowerCase())]) {
+    assert.equal(action(k, { shortcuts: false }), null, `${k} off`);
+    assert.equal(action(k.toUpperCase(), { shortcuts: false }, { shiftKey: true }), null, `${k.toUpperCase()} off`);
+    assert.equal(kept(k, { shortcuts: false }), false, `${k} off is left to the browser`);
+  }
+  for (const [k, want] of [[' ', 'roll'], ['Backspace', 'undoStep'], ['Escape', 'clear'], ['ArrowLeft', 'prev'], ['Home', 'first']]) {
+    assert.equal(action(k, { shortcuts: false }), want, `${JSON.stringify(k)} still acts`);
   }
 });

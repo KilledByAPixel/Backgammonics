@@ -140,7 +140,7 @@ export function makeCoachCard({
   // one-column layout's rule in style.css. null: no badge, as the card would
   // show no grade for that decision (not an older grade instead).
   const BADGE_CUBE = { roll: 'no double', double: 'double', take: 'take', pass: 'pass' };
-  const BADGE_PENDING = { text: 'grading…', color: '', aria: 'Coach: still grading. Show the coach\'s comments.' };
+  const BADGE_PENDING = { text: 'grading…', color: '', ink: '', aria: 'Coach: still grading. Show the coach\'s comments.' };
   function badge(node = vars.game.current) {
     if (vars.coachOff || !vars.settings.show.grades) return null;
     const human = vars.settings.human;
@@ -155,10 +155,10 @@ export function makeCoachCard({
       if (heldBack(n)) return null;
       if (!n.cubeGrade) return n.cubeDone || n.kind === 'roll' ? null : BADGE_PENDING;
       const w = cubeWords(n);
-      shown = { label: w.wrong ? w.shown.label : gradeLabel('best', level), color: w.shown.color };
+      shown = { label: w.wrong ? w.shown.label : gradeLabel('best', level), color: w.shown.color, ink: w.shown.ink };
     }
     const play = n.kind === 'play', short = play ? diceText(n.dice) : BADGE_CUBE[n.kind];
-    return { text: `${shown.label} · ${short}`, color: shown.color, aria: `Coach: ${shown.label}. ${who(n.side)} ${play ? `played ${short}` : CUBE_DID[n.kind]}. Show the coach's comments.` };
+    return { text: `${shown.label} · ${short}`, color: shown.color, ink: shown.ink, aria: `Coach: ${shown.label}. ${who(n.side)} ${play ? `played ${short}` : CUBE_DID[n.kind]}. Show the coach's comments.` };
   }
   function renderBadge() {
     const el = $('#coachBadge'), b = badge();
@@ -167,6 +167,7 @@ export function makeCoachCard({
     el.textContent = `${b.text} ↓`;
     el.classList.toggle('pending', !b.color);
     el.style.setProperty('--pill', b.color);
+    el.style.setProperty('--pill-ink', b.ink || '');
     el.setAttribute('aria-label', b.aria);
   }
 
@@ -298,7 +299,7 @@ export function makeCoachCard({
       return wrap(head('<span class="pill pending">grading…</span>'));
     }
     const level = coachLevel(), shown = levelGrade(g, level), lines = reasonsFor(node);
-    const pill = `<span class="pill" style="--pill:${shown.color}">${shown.label}</span>`;
+    const pill = `<span class="pill" style="--pill:${shown.color};--pill-ink:${shown.ink}">${shown.label}</span>`;
     if (findIt(node, shown)) {
       return wrap(head(pill) + '<p>There was a better play here. Can you find it?</p>' +
         `<div class="fb-actions"><button data-act="retry" data-id="${node.id}">Try again</button><button data-act="reveal" data-id="${node.id}">Show answer</button></div>` +
@@ -326,7 +327,7 @@ export function makeCoachCard({
     const g = node.cubeGrade;
     if (!g) return wrap(head(node.cubeDone || node.kind === 'roll' ? '' : '<span class="pill pending">grading…</span>'));
     const w = cubeWords(node), level = coachLevel();
-    const pill = `<span class="pill" style="--pill:${w.shown.color}">${w.wrong ? w.shown.label : gradeLabel('best', level)}</span>`;
+    const pill = `<span class="pill" style="--pill:${w.shown.color};--pill-ink:${w.shown.ink}">${w.wrong ? w.shown.label : gradeLabel('best', level)}</span>`;
     if (w.hidden) {
       return wrap(head(pill) + `<p>${w.sentence}</p>` +
         `<div class="fb-actions"><button data-act="retry" data-id="${node.id}">Try again</button><button data-act="reveal" data-id="${node.id}">Show answer</button></div>`);

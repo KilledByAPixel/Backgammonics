@@ -9,10 +9,10 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 ## Commands
 
     node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
-    npm test                           = node --test test/*.test.js  (401 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
+    npm test                           = node --test test/*.test.js  (408 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
-    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (62 tests, about 3 to 4 minutes; see Browser tests)
+    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (63 tests, about 3 to 4 minutes; see Browser tests)
     npm run test:browser -- --dev test/browser/driver.test.mjs    the source page instead of the build; one file
     npm run test:all                   npm test, then npm run test:browser
     npm run build                      dist/: classic scripts, stamped files, backgammonics.zip
@@ -58,7 +58,7 @@ push to `main`, which this repo does not have, so it never runs.
 | `view.js` | `BoardView`: the SVG board, redrawn from a plain description |
 | `graph.js` | the win-chance graph |
 | `sound.js`, `zzfx.js` | sound effects, synthesised |
-| `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); the data download has a deadline (`DOWNLOAD_MS`, 30 s), a worker that broke is replaced by the next `search()`; `?noweights` simulates missing data |
+| `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); the data download has a deadline (`DOWNLOAD_MS`, 30 s), a worker that broke is replaced by the next `search()`; a browser that won't start workers at all gets the pip-count stand-in on the page (`searchHere`), said once by `Engine.onWarning(name, msg, { noWorker: true })`; a progress callback that throws still lets its search resolve; `?noweights` simulates missing data |
 | `engine-worker.js` | the worker: one job at a time, progress streamed, pip-count fallback when the data fails |
 | `app.js` | the page controller (about 1,280 lines; its areas are in `src/page/`): the state, the game flow, navigation, the top-level render and the board's, the controls, the boot and the `window.gammon` hooks; `page`, the object its modules are made on (see below the table) |
 | `page/timers.js` | `makeTimers(hooks)`: the tracked timers (`later`, `drop`, `runTimers`), `settle` and `idleCheck` |
@@ -69,7 +69,7 @@ push to `main`, which this repo does not have, so it never runs.
 | `page/coach-actions.js` | `makeCoachActions(hooks)`: the coach on request: Hint, Their idea, the Try preview, Try it instead, Back to my move, Try again / Show answer; its state (`hintOn`, `threat`, `peek`, `armed`, `ending`) read as `page.hintOn` and so on |
 | `page/review.js` | `makeReview(hooks)`: `gameOver` (the score counted once, never on a tried line), the result, the ladder and the score panel; no state of its own |
 | `page/cube-ui.js` | `makeCubeUI(hooks)`: `double`, `answer`, `offer`, `answered`, the take-or-pass dialog (`syncDoubleDlg`), the Double button, `cubeHint`, `tryCube`; the cube's rules stay in `cube-flow.js` |
-| `page/keys.js` | `makeKeys(hooks)`: the keys as data (`keyAction`, `keyKept`: pure, `test/keys.test.js`) and their listener (`setupKeys`), `TOGGLES`, the cursor readout (`onCursor`), `labelBoard`, `sayPrompt`, `sayRoll` |
+| `page/keys.js` | `makeKeys(hooks)`: the keys as data (`keyAction`, `keyKept`: pure, `test/keys.test.js`; Home, End, PgUp and PgDn only `atGame`, the focus on the board, its buttons, the graph or the variations, else they scroll the page; letters only with `settings.shortcuts`, the Settings switch "Single-key shortcuts", WCAG 2.1.4) and their listener (`setupKeys`), `TOGGLES`, the cursor readout (`onCursor`), `labelBoard`, `sayPrompt`, `sayRoll` |
 
 **How the page's modules are made.** Each `src/page/<name>.js` exports a
 factory, `make<Name>(hooks)`, and keeps no state at module level (beside
@@ -103,9 +103,10 @@ call sites did not change. The rules:
   calls (`setupKeys`, `setupCubeControls`, `setupCoachCard`).
 - A module never imports another page module; they reach each other only
   through the hooks `app.js` gives them. Imports of plain modules
-  (`board.js`, `coach.js`, …) are fine, except `sound.js` (it makes an
-  `AudioContext` at load, which node has not): `playSound` and
-  `checkerSound` are hooks. So every page module loads in node
+  (`board.js`, `coach.js`, …) are fine, but not `sound.js`: `playSound` and
+  `checkerSound` are hooks, so a test can record them. (`sound.js` itself
+  loads in node since 2026-10-04: with no `AudioContext` its context is null
+  and every effect is silent, `test/sound.test.js`.) So every page module loads in node
   (`test/aiturn.test.js` loads the AI's turn and makes it with fake hooks).
 - **After a change to `src/app.js` or `src/page/*`, run `npm run test:browser`.**
   The node tests of the modules (`test/timers.test.js`, `persist`,
@@ -167,7 +168,7 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
 
 **After a change to `src/app.js` or `src/page/*`, run `npm run test:browser`.**
 The node suite does not load the page; these tests are what hold it. The
-whole suite is 62 tests in about three to four minutes (one Chrome per
+whole suite is 63 tests in about three to four minutes (one Chrome per
 file; 165 s on 2026-10-03 after the final fixes, 189 s and 187 s in a row
 before them; 151 to 272 s over the runs before that). The spread is the machine's load, not any one
 test: the same whole game took 6 s on one run and 29 s on another. Nothing in it sleeps. A few tests were
@@ -237,13 +238,15 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   must be finite (a non-finite one is refused: every wait has a deadline).
   Browser tests never sleep for a fixed time.
 - `page.mjs`: `openBrowser()` launches one Chrome for a test file (`before` /
-  `after`); its `open({ query = '?fast', storage, expectErrors, viewport, blockStorage })`
+  `after`); its `open({ query = '?fast', storage, expectErrors, viewport, blockStorage, noWorkers })`
   clears the origin's storage (on `THIRD_PARTY_NOTICES.txt`: the server sends
   `LICENSE` as a download), writes `storage` if given, and opens the page.
   `blockStorage: true` skips the clearing and installs, before any page
   script (`Page.addScriptToEvaluateOnNewDocument`), a `localStorage` getter
   that throws `SecurityError`, as with site data blocked; it holds for that
-  page's reloads and the next `open()` removes it.
+  page's reloads and the next `open()` removes it. `noWorkers: true` the
+  same way makes `new Worker` throw `SecurityError`, as a strict content
+  policy does.
   The page object: `eval`, `state`, `settle({ coach, ms })`, `until(expr,
   what)`, `when(expr, what)` (the same wait checked in the page between every
   two of its tasks: for a state that lasts a moment; an expression that acts
@@ -334,6 +337,9 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   its `worker.onerror` called as the client sees it) is replaced by the next
   `search()`, which reads the roll on the board with the data (plays, no
   `fallback`); the only error is the simulated one, and the coach stays on.
+  33: workers refused (`open({ noWorkers: true })`): the page starts, the
+  coach says "this browser could not start it", and a seeded game against
+  level 2 plays to the end by pip count, with no error at all.
 - `keys.test.mjs`: a turn by keys only (from the start position, seed 5):
   Tab to the board (at most 30 presses), Space rolls, the arrows walk the
   cursor until a readout says "Can move" (the walk covers the 14 × 2 grid,
@@ -539,7 +545,9 @@ what it is. Do not loosen one without reading that.
 - **Grades**, by equity lost: 0 best, up to 0.02 good, up to 0.05 inaccuracy,
   up to 0.10 mistake, above that blunder; a loss of 0.10 or more in win chance
   is never less than a mistake. Colours: best `#2f9e61`, good `#4f9fd6`,
-  inaccuracy `#d9b43a`, mistake `#e07b2c`, blunder `#d2413a`.
+  inaccuracy `#d9b43a`, mistake `#e07b2c`, blunder `#d2413a`. A pill's text
+  is the grade's `ink` (`--pill-ink`): `#1d1d1d` on all but blunder, white
+  on blunder, each 4.5:1 or better (`test/coach.test.js`).
 - **The name** is `APP_NAME` in `src/name.js`; `index.html`, `README.md` and
   `package.json` are the only other places it appears.
 - **Ported code** names its gnubg source function in a comment above the block.

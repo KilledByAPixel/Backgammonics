@@ -210,3 +210,40 @@ test('client: the engines of a pool recover the same way, each by itself', async
     assert.equal((await first).kind, 'plays');
   });
 });
+
+// The start position, as a job: the pip-count stand-in has plays to rank.
+const START = (() => {
+  const pts = new Array(25).fill(0);
+  pts[23] = 2; pts[12] = 5; pts[7] = 3; pts[5] = 5;
+  return { pts1: pts.slice(), pts2: pts.slice(), turn: 1, cube: { value: 1, owner: 0 }, dice: [3, 1] };
+})();
+
+test('client: a browser that refuses workers: the engine answers by pip count on the page itself, and says so once', async () => {
+  const { Engine, errors } = await client(() => Promise.resolve(bytes(8)));
+  globalThis.Worker = class { constructor() { throw new Error('refused by the content policy'); } };
+  const warned = [];
+  Engine.onWarning = (name, msg, how) => warned.push(`${name}: ${msg}${how && how.noWorker ? ' (no worker)' : ''}`);
+  const e = new Engine('opponent');   // making it does not throw
+  const r = await e.search(START);
+  assert.equal(r.fallback, true, 'the pip-count stand-in answered');
+  assert.ok(r.plays.length > 1, 'with the plays of the roll');
+  assert.equal(e.busy, false);
+  assert.equal((await e.search(START)).fallback, true, 'and again');
+  assert.equal(warned.length, 1, `said once: ${warned}`);
+  assert.equal(warned[0], 'opponent: this browser could not start the engine (refused by the content policy) (no worker)');
+  assert.deepEqual(errors, [], 'not an error: the page goes on');
+  // A search cancelled before its answer resolves null, as with a worker.
+  const p = e.search(START);
+  e.cancel();
+  assert.equal(await p, null);
+});
+
+test('client: a progress callback that throws on the final report still resolves the search', async () => {
+  const { Engine } = await client(() => Promise.resolve(bytes(8)));
+  const e = new Engine('a');
+  await tick(); await tick();
+  const p = e.search(JOB, { onProgress: (res, done) => { if (done) throw new Error('a bug in the caller'); } });
+  assert.throws(() => workers[0].answer({ kind: 'plays', plays: [1] }), /a bug in the caller/, 'the caller\'s error is not hidden');
+  assert.deepEqual(await p, { kind: 'plays', plays: [1] });
+  assert.equal(e.busy, false);
+});

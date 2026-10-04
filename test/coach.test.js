@@ -8,6 +8,21 @@ const before = () => annotate({ kind: 'plays', turn: 1, dice: [3, 1], plies: 2, 
   play('a', 0.20, 0.60), play('b', 0.19, 0.598), play('c', 0.16, 0.58), play('d', 0.12, 0.56), play('e', 0.02, 0.50), play('f', -0.30, 0.34),
 ] });
 
+// WCAG's contrast ratio of two colours (#rrggbb).
+const luminance = hex => {
+  const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+};
+const contrast = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+
+test('grade colours: each grade\'s text colour (ink) reads on it at 4.5:1 or better', () => {
+  assert.deepEqual(Object.keys(GRADES), ['best', 'good', 'inaccuracy', 'mistake', 'blunder']);
+  for (const [k, g] of Object.entries(GRADES)) {
+    assert.ok(contrast(g.color, g.ink) >= 4.5, `${k}: ${g.ink} on ${g.color} is ${contrast(g.color, g.ink).toFixed(2)}:1`);
+  }
+  assert.ok(contrast(GRADES.inaccuracy.color, '#ffffff') < 2.5, 'white on the yellow is what this replaced');
+});
+
 test('grade thresholds', () => {
   assert.deepEqual([0, 0.02, 0.021, 0.05, 0.051, 0.10, 0.101].map(l => classify(l, 0)), ['best', 'good', 'inaccuracy', 'inaccuracy', 'mistake', 'mistake', 'blunder']);
   assert.equal(classify(0.03, 0.12), 'mistake', 'giving up 12 points of winning chance is never small');

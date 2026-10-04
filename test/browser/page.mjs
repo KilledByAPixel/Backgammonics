@@ -19,6 +19,8 @@ const RECORD = `(() => {
 })()`;
 const BLOCK_STORAGE = `Object.defineProperty(window, 'localStorage', { configurable: true,
   get() { throw new DOMException("Failed to read the 'localStorage' property from 'Window': Access is denied for this document.", 'SecurityError'); } });`;
+// Workers refused, as by a strict content policy: making one throws.
+const NO_WORKERS = `window.Worker = class { constructor() { throw new DOMException('Workers are not allowed here', 'SecurityError'); } };`;
 
 // One Chrome for a test file; open() (or withPage) gives each test a fresh page.
 export async function openBrowser() {
@@ -57,7 +59,7 @@ export async function openBrowser() {
 
   // The script that blocks storage in every document of the last open({ blockStorage }),
   // reloads included; the next open() takes it away.
-  let blocker = null;
+  let blockers = [];
 
   // The safety net: the last page opened, whose check (done()) has not run yet.
   // A test that forgets done() still fails: the check runs on the next open()
@@ -73,21 +75,24 @@ export async function openBrowser() {
     }
   };
 
-  async function open({ query = '?fast', storage = null, expectErrors = false, viewport = null, blockStorage = false } = {}) {
+  async function open({ query = '?fast', storage = null, expectErrors = false, viewport = null, blockStorage = false, noWorkers = false } = {}) {
     checkForgotten('at the next open()');
-    if (blocker) { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: blocker }); blocker = null; }
+    for (const identifier of blockers) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    blockers = [];
+    const block = async source => { blockers.push((await send('Page.addScriptToEvaluateOnNewDocument', { source })).identifier); };
     if (viewport) await send('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: !!viewport.mobile });
     else await send('Emulation.clearDeviceMetricsOverride');
     if (blockStorage) {
       if (storage) throw new Error('open: storage and blockStorage do not go together (the page could not read it)');
       // Site data blocked: reading `localStorage` throws, as Chrome's does, before any of the page's scripts run.
-      blocker = (await send('Page.addScriptToEvaluateOnNewDocument', { source: BLOCK_STORAGE })).identifier;
+      await block(BLOCK_STORAGE);
     } else {
       // The same origin without the game's code: clear its storage, and set what the test brings.
       // (A file served as text: the server sends LICENSE, having no extension, as a download, which aborts the navigation.)
       await goto(URL + 'THIRD_PARTY_NOTICES.txt');
       await ev(`localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(storage || {})})) localStorage.setItem(k, v);`);
     }
+    if (noWorkers) await block(NO_WORKERS);
     log = [];
     await goto(URL + query);
 

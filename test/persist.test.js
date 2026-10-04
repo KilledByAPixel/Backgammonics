@@ -14,7 +14,7 @@ import { safeStorage, SETTINGS_VERSION } from '../src/session.js';
 // The page's defaults and coach depths, as app.js has them (the module is given them).
 const DEFAULTS = {
   v: SETTINGS_VERSION, human: 1, level: 2, cube: true, autoRoll: false, ladder: true,
-  coachDepth: 'normal', coachFor: 'auto', gradeAI: false, findYourself: false, speak: false, sound: true,
+  coachDepth: 'normal', coachFor: 'auto', gradeAI: false, findYourself: false, speak: false, sound: true, shortcuts: true,
   show: { pips: true, shots: false, make: false, targets: true, last: true, hints: false, grades: true, numbers: true },
 };
 const COACH_DEPTHS = { quick: { plies: 0 }, normal: { plies: 2 }, deep: { plies: 2, wide: true } };
@@ -93,7 +93,7 @@ test('persist: readSettings keeps every value that is right', () => {
   const { persist } = setup();
   const d = {
     v: SETTINGS_VERSION, human: 0, level: 6, cube: false, autoRoll: true, ladder: false,
-    coachDepth: 'deep', coachFor: 'strong', gradeAI: true, findYourself: true, speak: true, sound: false,
+    coachDepth: 'deep', coachFor: 'strong', gradeAI: true, findYourself: true, speak: true, sound: false, shortcuts: false,
     show: { pips: false, shots: true, make: true, targets: false, last: false, hints: true, grades: false, numbers: false },
   };
   assert.deepEqual(persist.readSettings(d), d);
@@ -106,7 +106,7 @@ test('persist: readSettings, anything odd falls back to its default; a level out
   const { persist } = setup();
   const s = persist.readSettings({
     v: 2, human: 3, level: '5', cube: 'no', autoRoll: 1, ladder: null, coachDepth: 'toString', coachFor: 'nobody',
-    gradeAI: 'true', findYourself: 0, speak: {}, sound: [], extra: 'kept?',
+    gradeAI: 'true', findYourself: 0, speak: {}, sound: [], shortcuts: 'off', extra: 'kept?',
     show: { pips: 'off', shots: true, unknown: true },
   });
   assert.deepEqual(s, { ...DEFAULTS, show: { ...DEFAULTS.show, shots: true } });
