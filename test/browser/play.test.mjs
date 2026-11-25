@@ -121,7 +121,7 @@ test('the status line leads with whose turn, then what to do, and never shows no
   } finally { p.done(); }
 });
 
-test('the turn line under the controls: dice in words, the play in words below Strong and in notation at Strong', async () => {
+test('the turn line under the controls: who rolled what below Strong, with the play in notation only at Strong', async () => {
   const p = await browser.open();
   try {
     await p.newGame({ human: 1, level: 3, cube: false, seed: 11 });

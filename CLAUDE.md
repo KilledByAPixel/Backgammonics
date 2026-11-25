@@ -65,7 +65,7 @@ push to `main`, which this repo does not have, so it never runs.
 | `page/persist.js` | `makePersist(hooks)`: the page's `storage`, `save` / `load` (`STORE`, `pathOf`, `readSettings`), the "not being saved" line (`kept`, `notSaved`), `exportGame` / `importGame` |
 | `page/ai-turn.js` | `makeAITurn(hooks)`: the AI's turn (`aiMove`) and `cancelAI`; its state behind getters (`node`, read as `page.aiNode`; `thinking`; `anim`); every `await` followed by its token check |
 | `page/dice-roll.js` | `makeDiceRoll(hooks)`: the dice in the air (`rollEffect`, `cancelRoll`, `ROLL`); `rolling` behind a getter, read as `page.rolling` |
-| `page/coach-card.js` | `makeCoachCard(hooks)`: the coach's card (`renderCoach`, its height and the resize listener that resets it, `setupCoachCard`), which decisions it is about (`cardEntries`, `feedbackNode`, `cubeFeedbackNode`), the coach badge beside the logo for the one-column layout (`badge`, its tap from `setupCoachCard`) and the coach's words (`reasonsFor`, `praiseFor`: what a Best or Good play did, kept on the grade as `g.did`; `gradeSpeech`, `cubeSpeech`, `CUBE_DID`) and its chips: every play the card names is `<button type="button" class="chip" data-chip="<node id>:<played|best|hintN>">` in `playWords`, and `chipSpec(key)` gives what it shows on the board (`{ node, steps, text, color, best }`, null when the node is gone or Find better moves yourself keeps the play back) |
+| `page/coach-card.js` | `makeCoachCard(hooks)`: the coach's card (`renderCoach`, its height and the resize listener that resets it, `setupCoachCard`), which decisions it is about (`cardEntries`, `feedbackNode`, `cubeFeedbackNode`), the coach badge beside the logo for the one-column layout (`badge`, its tap from `setupCoachCard`), the coach's words (`reasonsFor`, `praiseFor`: what a Best or Good play did, kept on the grade as `g.did`; `gradeSpeech`, `cubeSpeech`, `CUBE_DID`), and its chips: every play the card names is `<button type="button" class="chip" data-chip="<node id>:<played|best|hintN>">` in `playWords`, and `chipSpec(key)` gives what it shows on the board (`{ node, steps, text, color, best }`, null when the node is gone or Find better moves yourself keeps the play back) |
 | `page/coach-actions.js` | `makeCoachActions(hooks)`: the coach on request: Hint, Their idea (its play a chip, its rolls in words below Strong), a play shown on the board (`showPlay(spec)`: a chip's, from `chipSpec`, or the Try preview's, `peekAt`; null puts the board back), Try it instead, Back to my move, Try again / Show answer; its state (`hintOn`, `threat`, `peek`: the play shown, `pinned`: the key of a chip a tap keeps shown, `armed`, `ending`) read as `page.hintOn` and so on; `clearCoachViews()` ends them all |
 | `page/review.js` | `makeReview(hooks)`: `gameOver` (the score counted once, never on a tried line), the result, the ladder and the score panel; no state of its own |
 | `page/cube-ui.js` | `makeCubeUI(hooks)`: `double`, `answer`, `offer`, `answered`, the take-or-pass dialog (`syncDoubleDlg`), the Double button, `cubeHint`, `tryCube`; the cube's rules stay in `cube-flow.js` |
@@ -284,11 +284,11 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   `driver.test.mjs` runs the fixture whose last test forgets `done()`
   (exit 1, "found at close()").
 - `play.test.mjs`: turns by clicks, one destination, one legal play (real
-  pauses), no legal play, whole games with the cube off (seed 11) and on
-  (seed 48: the AI doubles once; on the cube-off game, at the end, the last play's
-  arrows and dice stay), the turn line under the controls (`#moveLabel`: dice in
-  words, the play in words below Strong and in notation at Strong), only the dice
-  to click after the AI's move, and storage that does not carry over.
+  pauses), no legal play, whole games with the cube off (seed 11: at the end the
+  last play's arrows and dice stay) and on (seed 48: the AI doubles once), the
+  turn line under the controls (`#moveLabel`: who rolled what, dice in words,
+  below Strong; the play, in notation, only at Strong), only the dice to click
+  after the AI's move, and storage that does not carry over.
 - `mind.test.mjs` (pacing on, no `?fast`, except Take back after the turn):
   Backspace in the pause before the turn ends, Take back (also while the
   AI's dice are in the air and while it plays), a new game in the middle of
