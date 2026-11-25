@@ -122,7 +122,8 @@ test('page: the take-or-pass window gives the rule of thumb, as part of what it 
 
 test('page: the Learn text says what the page does about the cube in the middle, the race and the keys', () => {
   const t = text(learn).replace(/\s+/g, ' ');
-  assert.ok(t.includes('In the middle the cube shows 64, as real cubes do; the game is worth 1 until someone doubles.'));
+  assert.ok(t.includes('In the middle the cube reads 1: the game is worth 1 until someone doubles.'));
+  assert.ok(!t.includes('shows 64'), 'the cube in the middle no longer shows 64');
   assert.ok(!t.includes('changes who is ahead'), 'the coach mentions the race beside another reason; it does not announce a change of lead');
   assert.ok(/coach mentions the race/.test(t));
   // The arrows are the board's own while it has the focus; the other four step through the game from the game, and scroll the page elsewhere.

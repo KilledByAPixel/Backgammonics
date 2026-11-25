@@ -1208,3 +1208,7 @@ GoYomi's seven commits since the coach badge were read (`1a12d5f` to `8ad1a0a`).
 8. **A progress callback that throws** on the final report no longer leaves its search pending: the search resolves in a `finally`, and the caller's error still surfaces (`test/client.test.js`).
 
 Looked at: the coach card, the counts under the graph and the top bar in light mode at 1280 (dark text on the yellow, white on the red; the `h1` logo unchanged). **Runs.** `npm test` 408 of 408. `npm run test:browser` 63 of 63. `npm run build` passes.
+
+## Clear board, task 1: the view (2026-11-25)
+
+`src/view.js`: a cube in the middle reads 1 (`drawCube` prints `c.value`; the 64 case is gone, the font rule is as it was). `render` takes an optional `color` on a `last` entry (the arrow's stroke and fill, in place of its side's colour) and on a `ghost` entry (a ring of that colour, `stroke-width` 6, round the translucent checker, a borne-off one too); without `color` both draw as before. Nothing passes `color` yet: the coach's green and grade colours come in later tasks. The Learn text (`index.html`), the comment above `cubeLabel` and morning-notes ruling 31 say the middle cube reads 1. Tests: `test/view.test.js` (four new, two cube texts now '1'), `test/page.test.js` (the Learn sentence). **Runs.** `node --test test/view.test.js test/access.test.js test/page.test.js` passes.

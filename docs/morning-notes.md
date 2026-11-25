@@ -244,7 +244,8 @@ area, with what it costs if it was wrong.
 31. *A cube in the middle keeps showing 64*, as real cubes do; the Learn text,
     the cube's accessible name and its tooltip say the game is worth 1 until
     someone doubles. Cost if wrong: a beginner misreads the stake; one line in
-    `src/view.js` (`drawCube`) prints 1 instead.
+    `src/view.js` (`drawCube`) prints 1 instead. *Changed 2026-11-25: a cube
+    in the middle reads 1.*
 32. *Tests of the page itself (`src/app.js`) are not in the suite yet.* They
     are the first thing to do before splitting `app.js` (gap 13). Cost if
     wrong: a regression in the page's flow, such as cancelling the AI on a

@@ -100,7 +100,7 @@ export function pickupPhrase(targets) {
 // cube: { value, owner, offered } as the board draws it (offered: a double is
 // waiting for its answer, and value is what the cube would be turned to).
 // who: side -> its name inside a sentence ('you', 'the AI', 'Light').
-// A cube in the middle shows 64 and the game is worth 1: this says so.
+// A cube in the middle reads 1 and the game is worth 1: this says so.
 export function cubeLabel(cube, who) {
   const v = cube.value;
   if (cube.offered) return `The cube is offered at ${v}: taking plays on for ${plural(v, 'point')}, passing loses ${plural(v / 2, 'point')}.`;

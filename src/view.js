@@ -285,14 +285,14 @@ export class BoardView {
   //   movable,                   [slot], optional: a soft yellow ring on the top checker of each of the mover's points (or the
   //                              bar) that can move with the dice left; the page leaves it out while a checker is picked up
   //   used,                      array of booleans, one per die shown (2, or 4 for doubles); true = played, dimmed
-  //   cube: { value, owner, offered, label },  value is printed as given (1 with owner 0 prints 64); owner 0 centred, else
+  //   cube: { value, owner, offered, label },  value is printed as given (a centred cube reads 1); owner 0 centred, else
   //                              near that side's edge; offered: pos.turn has doubled, drawn mid-way in the other side's half;
   //                              label: what the cube means, its accessible name and its tooltip
   //   selected,                  a slot, ringed on its top checker
   //   targets,                   [slot], rings where the next checker lands (round the blot when it hits one)
   //   marks,                     [{ slot, color, label }] badges
-  //   ghost,                     [{ slot, side }] translucent checkers, a previewed play
-  //   last,                      [{ fromSlot, toSlot, side }] arrows
+  //   ghost,                     [{ slot, side, color? }] translucent checkers, a previewed play; color: a ring of it round the checker
+  //   last,                      [{ fromSlot, toSlot, side, color? }] arrows; color: stroke and fill, in place of the side's colour
   //   numbers, pips,             booleans: point numbers (the mover's numbering) and pip counts
   //   animate,                   { steps, side } | null: steps as board.js makes them (from, to, hit) in the mover's own numbering
   //   cursor,                    a slot to put the keyboard cursor on; null clears it, undefined leaves it
@@ -415,25 +415,25 @@ export class BoardView {
 
   drawGhosts(s, bottom) {
     const used = new Map();
-    this.layers.ghosts.replaceChildren(...(s.ghost || []).map(({ slot, side }) => {
+    this.layers.ghosts.replaceChildren(...(s.ghost || []).map(({ slot, side, color }) => {
       const have = isPoint(slot) ? s.pos.pts[side][pointOf(side, slot)] : 0;
       const n = used.get(slot + ':' + side) || 0;
       used.set(slot + ':' + side, n + 1);
       const p = layout(slot, have + n, bottom);
       return place(mk('g', { class: (slot === 'off' + side ? 'borne ghost s' : 'checker ghost s') + side },
         slot === 'off' + side
-          ? mk('rect', { x: -40, y: -11, width: 80, height: 22, rx: 6, fill: fill(side) })
-          : mk('circle', { r: R, fill: fill(side) })), p);
+          ? mk('rect', { x: -40, y: -11, width: 80, height: 22, rx: 6, fill: fill(side), ...(color && { stroke: color, 'stroke-width': 6 }) })
+          : mk('circle', { r: R, fill: fill(side), ...(color && { stroke: color, 'stroke-width': 6 }) })), p);
     }));
   }
 
   drawArrows(s, bottom) {
-    this.layers.arrows.replaceChildren(...(s.last || []).map(({ fromSlot, toSlot, side }) => {
+    this.layers.arrows.replaceChildren(...(s.last || []).map(({ fromSlot, toSlot, side, color }) => {
       const a = layout(fromSlot, 1, bottom), b = layout(toSlot, 1, bottom);
       const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
       // End short of the target's middle and finish with a head.
       const ex = b.x - ux * 30, ey = b.y - uy * 30, sx = a.x + ux * 30, sy = a.y + uy * 30;
-      const col = ARROW[side] || ARROW[1];
+      const col = color || ARROW[side] || ARROW[1];
       const head = `${ex + ux * 22},${ey + uy * 22} ${ex - uy * 14},${ey + ux * 14} ${ex + uy * 14},${ey - ux * 14}`;
       return mk('g', { class: 'arrow s' + side, stroke: col, fill: col },
         mk('line', { x1: sx, y1: sy, x2: ex, y2: ey, 'stroke-width': 9, 'stroke-linecap': 'round', opacity: 0.8 }),
@@ -518,7 +518,7 @@ export class BoardView {
     let x = BARX, y = MID;
     if (c.offered) { x = HALF_X[s.pos.turn === bottom ? 0 : 1]; }
     else if (c.owner) y = c.owner === bottom ? 952 : 48;
-    const v = c.owner === 0 && !c.offered && c.value === 1 ? 64 : c.value;
+    const v = c.value;
     const named = c.label ? { role: 'img', 'aria-label': c.label } : {};
     l.replaceChildren(mk('g', { class: c.offered ? 'cube offered' : 'cube', 'data-owner': c.owner, transform: `translate(${x} ${y})`, ...named },
       mk('rect', { x: -32, y: -32, width: 64, height: 64, rx: 9 }),

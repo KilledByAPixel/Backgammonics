@@ -80,13 +80,47 @@ test('the start position: fifteen checkers a side, a hit area for every slot', (
   assert.equal(find(root, 'pipct').map(e => e.text).join('|'), 'Pips 167|Pips 167');
   assert.equal(find(root, 'die').length, 0);
   const cube = find(root, 'cube')[0];
-  assert.equal(cube.kids[1].text, '64', 'a centred cube reads 64');
+  assert.equal(cube.kids[1].text, '1', 'a centred cube reads 1');
   assert.equal(cube.attrs.transform, 'translate(600 500)');
   assert.equal(root.kids[0].attrs.tabindex, '0');
   assert.equal(root.kids[0].attrs.role, 'application');
   // each checker sits where layout puts it
   const c = find(root, 'checker').find(e => e.cls.includes('s1') && e.attrs['data-at'] === '5');
   assert.ok(c.style.transform.startsWith('translate(') && !c.style.transform.includes('NaN'));
+});
+
+test('a centred cube worth 1 reads 1', () => {
+  const { root, view } = mount();
+  view.render({ ...base(Position.start()), cube: { value: 1, owner: 0 } });
+  assert.equal(find(root, 'cube-v')[0].text, '1');
+});
+
+test('an arrow takes a colour', () => {
+  const { root, view } = mount();
+  view.render({ ...base(Position.start()), last: [{ fromSlot: 12, toSlot: 7, side: 1, color: '#2f9e61' }] });
+  const arrow = layer(root, 'arrows').kids[0];
+  assert.equal(arrow.attrs.stroke, '#2f9e61');
+  assert.equal(arrow.attrs.fill, '#2f9e61');
+});
+
+test('without a colour an arrow is drawn as before: its side\'s colour', () => {
+  const { root, view } = mount();
+  view.render({ ...base(Position.start()), last: [{ fromSlot: 12, toSlot: 7, side: 1 }, { fromSlot: 'bar2', toSlot: 20, side: 2 }] });
+  const [a, b] = layer(root, 'arrows').kids;
+  assert.equal(a.attrs.stroke, '#2f7fbf');
+  assert.equal(a.attrs.fill, '#2f7fbf');
+  assert.equal(b.attrs.stroke, '#d9822b');
+  assert.equal(b.attrs.fill, '#d9822b');
+});
+
+test('a ghost takes a colour: a ring round the translucent checker; without one it has no ring', () => {
+  const { root, view } = mount();
+  view.render({ ...base(Position.start()), ghost: [{ slot: 7, side: 1, color: '#2f9e61' }, { slot: 9, side: 1 }, { slot: 'off1', side: 1, color: '#d2413a' }] });
+  const [coloured, plain, borne] = find(root, 'ghost');
+  const ring = g => g.all(e => e.attrs.stroke).map(e => [e.attrs.stroke, e.attrs['stroke-width']]);
+  assert.deepEqual(ring(coloured), [['#2f9e61', '6']]);
+  assert.deepEqual(ring(plain), []);
+  assert.deepEqual(ring(borne), [['#d2413a', '6']], 'a checker borne off gets its ring too');
 });
 
 test('the numbers follow the side to move, and the board turns round with `bottom`', () => {
@@ -385,7 +419,7 @@ test('the cube says what it means: a name for screen readers, and a tooltip wher
   const cube = find(root, 'cube')[0];
   assert.equal(cube.attrs.role, 'img');
   assert.equal(cube.attrs['aria-label'], label);
-  assert.equal(cube.kids.find(k => k.tag === 'text').text, '64', 'a centred cube still reads 64');
+  assert.equal(cube.kids.find(k => k.tag === 'text').text, '1', 'a centred cube reads 1');
   // The click areas lie over the cube, so its tooltip is on areas of its own, on top of them:
   // one for each slot the cube covers, which clicks and hovers as that slot does.
   const tips = find(root, 'cube-tip');
