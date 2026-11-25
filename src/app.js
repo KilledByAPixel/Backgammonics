@@ -180,7 +180,6 @@ const SIDE_NAME = { 1: 'Light', 2: 'Dark' };
 const aiSide = () => settings.human ? 3 - settings.human : 0;
 const humanActs = side => !settings.human || side === settings.human;
 const level = () => LEVELS[settings.level];
-const aiLabel = () => `AI (${level().name})`;
 const who = c => !settings.human ? SIDE_NAME[c] : c === settings.human ? 'You' : 'AI';
 // A side inside a sentence ("for you", "the AI wants").
 const whoIn = c => !settings.human ? SIDE_NAME[c] : c === settings.human ? 'you' : 'the AI';
@@ -994,39 +993,46 @@ function renderNav() {
   };
 }
 
-// For the first few turns of a game: the player's play was just made by itself, and Take back is how to change it.
-function takeBackHint() {
-  if (!live || game.isOver()) return '';
-  const p = recentPlays().filter(n => humanActs(n.side) && n.steps.length).at(-1);
-  return p && turnOf(p) <= 6 && takeBackTarget() ? ' Take back (U) if you want to play your move differently.' : '';
-}
+// The status line: whose turn it is (bold), then what to do, in a few words and
+// no notation. A message that is not about a turn has no bold part.
+// "Your turn." for the player, "AI's turn." for the AI, "Light's turn." in study mode.
+const turnLead = c => !settings.human ? `${SIDE_NAME[c]}'s turn.` : c === settings.human ? 'Your turn.' : "AI's turn.";
 
 function renderStatus() {
   const el = $('#message');
-  let text = '', kind = '';
+  let lead = '', text = '', kind = '', before = '';
   const node = game.current, c = node.pos.turn, mine = !!turn && turnNode === node;
-  const name = !settings.human ? SIDE_NAME[c] : c === settings.human ? 'You' : 'AI';
-  const yours = !!settings.human && c === settings.human;
   if (page.peek) text = `Coach's choice: ${page.peek.text}.`;
   else if (flashMsg) { text = flashMsg.text; kind = flashMsg.kind; }
-  else if (page.aiNode) text = page.aiNode.pos.turn === settings.human || !settings.human ? 'The AI is choosing a play…' : `${aiLabel()} is ${page.aiNode.phase === 'roll' ? 'rolling' : 'thinking'}…${takeBackHint()}`;
+  else if (page.aiNode) { lead = turnLead(aiSide()); text = page.aiNode.phase === 'roll' ? 'Rolling…' : 'Moving…'; }
   else if (game.isOver(node)) text = `Game over. ${resultText(game.result(node))}`;
-  else if (page.rolling) text = 'Rolling…';
+  else if (page.rolling) { lead = node.phase === 'opening' ? '' : turnLead(c); text = 'Rolling…'; }
   else {
     // Short, so the line never wraps further and moves the controls below it.
-    const earlier = node.children.length ? 'Earlier position · ' : '';
+    if (node.children.length) before = 'Earlier position · ';
     const first = canDouble(node) ? ', or double first' : '';
     if (node.phase === 'opening') text = 'Click the dice to see who starts.';
-    else if (node.phase === 'roll') text = (yours ? `Your roll: click the dice${first}.` : humanActs(c) ? `${name} to roll: click the dice${first}.` : `${name} to roll.`) + (earlier ? '' : takeBackHint());
-    else if (node.phase === 'answer') text = `${who(c)} doubled. ${who(3 - c)} to take or pass.`;
-    else if (!mine) text = `${name} to play ${diceText(node.dice)}.`;
-    else if (turn.forced && !turn.steps.length) text = `${name} rolled ${diceText(node.dice)}: no legal move.`;
-    else if (turn.forced) text = `Only one play: ${formatPlay(turn.steps)}.`;
-    else if (turn.complete) text = `${formatPlay(turn.steps)}.`;
-    else text = `${yours ? 'Your move' : `${name} to play`}: ${diceText(node.dice)}.`;
-    text = earlier + text;
+    else if (node.phase === 'answer') { lead = `${who(c)} doubled.`; text = `${who(3 - c)} to take or pass.`; }
+    else {
+      lead = turnLead(c);
+      const acts = humanActs(c);
+      if (node.phase === 'roll') text = acts ? `Click the dice to roll${first}.` : 'Rolling…';
+      else if (!acts) text = 'Moving…';
+      else if (!mine) text = `Move ${diceText(node.dice)}.`;
+      else if (turn.forced && !turn.steps.length) text = `${capital(diceText(node.dice))}: no move is possible.`;
+      else if (turn.forced) text = 'Only one move is possible; it is made for you.';
+      else if (turn.complete) text = 'Done.';
+      else text = `Move ${diceText(node.dice)}.`;
+    }
   }
-  if (el.textContent !== text) el.textContent = text; // aria-live: don't re-announce on every redraw
+  const plain = before + lead + (lead && text ? ' ' : '') + text;
+  // aria-live: don't re-announce on every redraw, so compare the plain text (and where the bold part is).
+  const bold = el.querySelector('.who');
+  if (el.textContent !== plain || (bold ? bold.textContent : '') !== lead) {
+    el.textContent = before;
+    if (lead) { const b = document.createElement('b'); b.className = 'who'; b.textContent = lead; el.append(b); }
+    el.append(lead && text ? ' ' + text : text);
+  }
   el.className = `message ${kind}`;
 }
 

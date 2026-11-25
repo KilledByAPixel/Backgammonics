@@ -83,6 +83,44 @@ test('a turn by clicks only: the dice, a checker, a ring; the turn ends by itsel
   } finally { p.done(); }
 });
 
+test('the status line leads with whose turn, then what to do, and never shows notation', async () => {
+  const p = await browser.open();
+  try {
+    await p.newGame({ human: 1, level: 3, cube: false, seed: 11 });
+    // Every text the status line takes, in the page: none may hold a slash (a play written 24/18).
+    await p.eval(`(() => { const seen = window.__status = []; const el = document.querySelector('#message');
+      new MutationObserver(() => seen.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+      seen.push(el.textContent); })()`);
+    let yours = 0;
+    for (let k = 0; yours < 3; k++) {
+      await p.settle();
+      const s = await p.state();
+      if (s.over) throw new Error('the game ended before three turns of the player');
+      if (k >= 12) throw new Error(`three turns of the player took more than ${k} tries; state: ${JSON.stringify(s)}`);
+      if (s.canRoll && s.turn === 1 && s.phase === 'roll') {
+        assert.equal(await p.text('#message'), 'Your turn. Click the dice to roll.', 'at the roll, the cube off');
+        assert.equal(await p.text('#message .who'), 'Your turn.', 'the who is the bold part');
+        // A redraw of the same text leaves the live region alone (it would be announced again if it were rebuilt).
+        assert.equal(await p.eval(`(() => { const b = document.querySelector('#message .who'); gammon.render(); return b === document.querySelector('#message .who'); })()`), true, 'a redraw keeps the same text');
+        await p.clickDice();
+        await p.until(`(() => { const s = gammon.state(); return s.phase === 'play' && !s.rolling && s.turn === 1; })()`, 'the dice to land');
+        if ((await p.legal()).length > 1) {
+          assert.match(await p.text('#message'), /^Your turn\. Move \d and \d\.$|^Your turn\. Move double \d\.$/, 'after the roll: the dice, in words');
+          assert.equal(await p.text('#message .who'), 'Your turn.');
+        }
+        yours++;
+      }
+      await p.playTurn();
+    }
+    await p.settle();
+    const seen = await p.eval('window.__status');
+    assert.ok(seen.length > 5, `the line was drawn many times: ${seen.length}`);
+    assert.ok(seen.every(t => !t.includes('/')), `no notation in the status line: ${JSON.stringify(seen.filter(t => t.includes('/')))}`);
+    assert.ok(seen.some(t => t.startsWith("AI's turn.")), `the AI's turn is led by its name: ${JSON.stringify(seen)}`);
+    assert.ok(seen.every(t => !t.includes('Take back')), 'no standing Take back tail');
+  } finally { p.done(); }
+});
+
 test('one destination waits for the click: the checker moves only when its ring is clicked', async () => {
   const p = await browser.open();
   try {
@@ -125,7 +163,7 @@ test('one legal play plays itself, after the page says so', async () => {
     const pending = await p.until(`(() => { const s = gammon.state(); return s.phase === 'play' && !s.rolling
       && { text: document.querySelector('#message').textContent, steps: s.steps, playing: gammon.game.current.parent.id === ${rollNode} }; })()`, 'the dice to land');
     assert.equal(pending.playing, true, 'the roll is on the record and nothing played yet');
-    assert.match(pending.text, /Only one play: 24\/19\./);
+    assert.equal(pending.text, 'Your turn. Only one move is possible; it is made for you.');
     assert.equal(pending.steps, '24/19', 'the play is on the board, not yet made');
     const legal = await p.legal();
     assert.equal(legal.length, 1, 'the roll has one legal play');
@@ -151,7 +189,7 @@ test('no legal play passes by itself, twice running', async () => {
       // Read in the same script as the roll: with ?fast the pass follows a moment later.
       const said = await p.eval(`(() => { const ok = gammon.roll(${dice}); return { ok, text: document.querySelector('#message').textContent }; })()`);
       assert.equal(said.ok, true);
-      assert.match(said.text, new RegExp(`You rolled ${dice[0]} and ${dice[1]}: no legal move\\.`), `round ${round}: the status line says so, with this round's dice`);
+      assert.equal(said.text, `Your turn. ${dice[0]} and ${dice[1]}: no move is possible.`, `round ${round}: the status line says so, with this round's dice`);
       await p.settle();
       assert.equal(await passes(), round, `round ${round}: a play node with no steps, made without a click`);
       assert.equal(await p.eval(`gammon.game.line().filter(n => n.kind === 'play' && n.side === 2 && n.steps.length === 0).length`), round, `round ${round}: the AI passed too`);

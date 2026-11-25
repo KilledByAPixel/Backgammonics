@@ -136,6 +136,7 @@ kbd {
   padding: 8px 4px 0; text-align: center; color: var(--muted);
 }
 .message.bad { color: var(--warn); font-weight: 600; }
+.message .who { color: var(--ink); font-weight: 700; }
 
 .controls, .nav { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 6px; }
 /* Study mode: the dice set by hand, a row of six for each die. */
