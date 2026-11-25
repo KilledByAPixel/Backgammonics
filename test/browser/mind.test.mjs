@@ -36,7 +36,8 @@ async function oneRoll(p) {
 }
 
 // Installed on each page. __snap(): what the tests compare (the record's size, where it
-// stands, the turn, the checkers the board draws, the sounds played so far); __keys and
+// stands, the turn, the checkers and arrows the board draws, whether the previous play's
+// arrows are lingering, the sounds played so far); __keys and
 // __clicks: __snap() at the moment each key and click arrived, taken on the window in the
 // capture phase, before any handler of the page's own; __sounds: every sound effect played
 // (gammon.sounds are the page's own), with the node current at the time. A late AI step
@@ -48,7 +49,8 @@ const PROBE = `(() => {
     let nodes = 0; const walk = n => { nodes++; n.children.forEach(walk); }; walk(gammon.game.root);
     const s = gammon.state(), c = gammon.game.current;
     return { nodes, at: c.id, kind: c.kind, side: c.side, children: c.children.length, phase: s.phase, turn: s.turn, dice: s.dice,
-      steps: s.steps, canRoll: s.canRoll, canDone: s.canDone, rolling: s.rolling, aiThinking: s.aiThinking, movable: s.movable, over: s.over,
+      steps: s.steps, canRoll: s.canRoll, canDone: s.canDone, rolling: s.rolling, aiThinking: s.aiThinking, movable: s.movable, over: s.over, lingering: s.lingering,
+      arrows: document.querySelectorAll('.l-arrows .arrow').length,
       board: [...document.querySelectorAll('.l-checkers .checker, .l-checkers .borne')].map(e => e.getAttribute('class') + '@' + e.getAttribute('data-at')).sort().join(' '),
       sounds: __sounds.length };
   };
@@ -328,6 +330,71 @@ test('11. The dice in the air show changing faces, then settle on the roll; a se
       assert.ok(faces.every(f => !f.rolling));
       assert.equal(s.nodes, first.nodes + 1, 'one node added');
       assert.deepEqual(await children(p, first.at), [{ kind: 'roll', side: 1 }], 'a roll node, under the position rolled from');
+    });
+  } finally { p.done(); }
+});
+
+test('35. The AI\'s arrows linger, then clear by themselves; a roll ends them at once; never two pairs of dice', async t => {
+  const p = await open(PACED);
+  try {
+    // Armed before the AI's play lands: at every change to the board and between every two of
+    // the page's tasks, whether the previous roll's dice and the dice to click are up together.
+    const PAIRS = `(() => {
+      const me = window.__pairs = { lingered: 0, both: [] }, board = document.querySelector('#board');
+      const look = () => {
+        if (window.__pairs !== me) { watch.disconnect(); return; }
+        const s = gammon.state(), old = document.querySelectorAll('.l-dice .die').length,
+          click = document.querySelector('g.roll-dice').getAttribute('display') !== 'none';
+        if (s.lingering) me.lingered++;
+        if (old && click) me.both.push({ old, lingering: s.lingering, at: gammon.game.current.id });
+      };
+      const watch = new MutationObserver(look);
+      watch.observe(board, { subtree: true, childList: true, attributes: true });
+      const f = () => { if (window.__pairs === me) { look(); setTimeout(f, 0); } };
+      f();
+      return true;
+    })()`;
+    const AI_MOVED = `(n => n.kind === 'play' && n.side === 2 && n.steps.length > 0)(gammon.game.current)`;
+    // The player's play by clicks, then the AI's reply arriving: its arrows are up, lingering.
+    const toLinger = async () => {
+      const play = (await p.legal())[0];
+      await clickPlay(p, play);
+      return p.when(`${AI_MOVED} && (s => s.lingering && s.arrows > 0 && s)(__snap())`, 'the AI\'s play to land, its arrows lingering');
+    };
+    await twice(t, async () => {
+      await p.newGame({ human: 1, level: 5, cube: false, seed: 5 });
+      await toMyChoice(p);
+      assert.equal(await p.eval(PAIRS), true);
+
+      // The first reply: left alone, its arrows clear by themselves and nothing else changes.
+      const landed = await toLinger();
+      assert.ok(landed.canRoll && !landed.rolling, 'the dice to click are up at once, during the moment');
+      const cleared = await p.until(`(s => !s.lingering && s.arrows === 0 && s)(__snap())`, 'the arrows to clear by themselves');
+      assert.deepEqual({ nodes: cleared.nodes, at: cleared.at, canRoll: cleared.canRoll }, { nodes: landed.nodes, at: landed.at, canRoll: true },
+        'the arrows cleared on the same position, the player still to roll');
+
+      // The player's roll and play; the second reply: a click on the dice ends the moment at once.
+      await p.clickDice();
+      await toMyChoice(p);
+      await toLinger();
+      // Seen in the page in the first of its tasks after the click (the dice are in the air 0.5 s).
+      const inAir = armed(p.when(`(s => s.rolling ? s : null)(__snap())`, 'the dice in the air'));
+      await p.clickDice();
+      const click = await p.eval('__clicks.at(-1)');
+      inWindow(click.lingering, 'the click on the dice came after the arrows had cleared by themselves', click);
+      const rolling = await inAir;
+      assert.deepEqual({ lingering: rolling.lingering, arrows: rolling.arrows }, { lingering: false, arrows: 0 }, 'the roll ended the moment at once, before the dice settled');
+
+      // Nothing arrives late: the record and the arrows as they were once the roll is made.
+      await p.settle();
+      const then = await snap(p);
+      assert.equal(then.arrows, 0, 'no arrows come back with the roll');
+      await pass(1500);
+      assert.deepEqual(await snap(p), then, '1.5 s later the record, the state and the arrows are as they were');
+
+      const pairs = await p.eval('(() => { const r = window.__pairs; window.__pairs = null; return r; })()');
+      assert.ok(pairs.lingered > 0, 'the moment was seen');
+      assert.deepEqual(pairs.both, [], 'never two pairs of dice on the board');
     });
   } finally { p.done(); }
 });

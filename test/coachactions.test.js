@@ -54,6 +54,7 @@ function setup(game, over = {}) {
     sideCtx: side => ({ level: 'strong', who: side === 1 ? 'You' : 'The AI', whose: side === 1 ? 'your' : 'its' }),
     cubeSpeech: node => `cube speech ${node.id}`,
     cancelAI: call('cancelAI'), afterChange: call('afterChange'), gameOver: call('gameOver'),
+    startLinger: node => { page.calls.push(['startLinger', node.id]); },
     goTo: (node, opts) => { page.calls.push(['goTo', node.id, opts]); },
     render: () => { page.renders.push('render'); page.endingSeen = actions.ending; },
     renderBoard: () => { page.renders.push('board'); }, renderStatus: () => { page.renders.push('status'); },
@@ -180,8 +181,9 @@ test('Try it instead: the coach\'s play as a branch from the same roll; Back to 
   assert.equal(roll.helped, true);
   assert.equal(page.live, true);
   assert.equal(page.overShown, null);
-  assert.deepEqual(page.calls.map(c => c[0]), ['cancelAI', 'playSound', 'afterChange']);
-  assert.deepEqual(page.calls[1], ['playSound', 'undo']);
+  assert.deepEqual(page.calls.map(c => c[0]), ['cancelAI', 'startLinger', 'playSound', 'afterChange']);
+  assert.deepEqual(page.calls[1], ['startLinger', tried.id], 'the coach\'s play tried lingers as any play made does');
+  assert.deepEqual(page.calls[2], ['playSound', 'undo']);
   assert.equal(page.said.at(-1), `Back to 3 and 1. The coach's play: ${BEST}.`);
   assert.equal(actions.backToMine(), true);
   assert.deepEqual(page.calls.at(-1), ['goTo', mine.id, { verdict: false }]);

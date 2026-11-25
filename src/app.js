@@ -38,7 +38,7 @@ import { checkerSound, playSound, setSoundEnabled, SOUNDS, ZZFXSound } from './s
 import { makeTimers } from './page/timers.js';
 import { makePersist } from './page/persist.js';
 import { makeAITurn } from './page/ai-turn.js';
-import { makeDiceRoll } from './page/dice-roll.js';
+import { makeDiceRoll, reducedMotion } from './page/dice-roll.js';
 import { makeCoachActions } from './page/coach-actions.js';
 import { makeCoachCard } from './page/coach-card.js';
 import { makeReview } from './page/review.js';
@@ -78,7 +78,8 @@ const DEFAULTS = {
 
 // How long things take, in ms; all 0 with ?fast in the address (for tests).
 // done: between the player's last checker and the play being made by itself; only: the same for a roll with one legal play.
-const PACE = { roll: 400, pass: 1200, aiRoll: 450, aiStep: 420, done: 350, only: 900 };
+// linger: how long a play's arrows stay up once it has landed and the other side is to roll (0 with reduced motion too).
+const PACE = { roll: 400, pass: 1200, aiRoll: 450, aiStep: 420, done: 350, only: 900, linger: 1200 };
 let fast = new URLSearchParams(location.search).has('fast');
 
 let settings = structuredClone(DEFAULTS);
@@ -98,6 +99,7 @@ let swallowClick = false;    // a board click that only ended an armed preview
 let lastPointer = '';        // the last pointer used (mouse, touch, pen), or '' after a key
 let locatePt = null;         // a point the player is hovering in the coach's text (a slot): ringed on the board
 let prompted = null;         // the node whose "what to do now" was said
+let lingerNode = null, lingerTimer = null;   // the node whose previous play's arrows are still up (PACE.linger), and its timer
 
 // ------------------------------------------------------------------ page
 // The page's modules (src/page/*.js), one entry each, made by its
@@ -230,6 +232,7 @@ function newGame(g = new Game({ cube: settings.cube })) {
 
 function afterChange() {
   locatePt = null;
+  if (lingerNode && game.current !== lingerNode) endLinger();   // the game moved on (a double, a take): the moment was its node's
   if (page.aiNode && game.current !== page.aiNode) cancelAI();
   syncTurn();
   save();
@@ -281,6 +284,32 @@ function endTurnSoon(node) {
 // The turn is no longer complete (a checker put back): the play is not made.
 function holdTurn() { drop(flowTimer); flowTimer = null; }
 
+// "Now": the game stands at the end of its line and a side is to roll (or to
+// double). The board then draws no leftovers of the play before: not its
+// dice, and its arrows only for a moment after it landed (lingerNode). A
+// finished game is not now: its last play keeps its arrows and dice.
+const isNow = node => node === game.current && !node.children.length && node.phase === 'roll' && !game.isOver(node);
+
+// A play has just been made on the live game: where the other side is now to
+// roll, its arrows stay up for PACE.linger, then clear by themselves. On the
+// tracked timer (settle() waits for it); none with ?fast or reduced motion.
+// Never started again by a reload or a step back to the end of the line.
+function startLinger(node) {
+  endLinger();
+  if (fast || reducedMotion() || !isNow(node)) return;
+  lingerNode = node;
+  lingerTimer = later(() => {
+    lingerTimer = null;
+    if (lingerNode !== node) return;
+    lingerNode = null;
+    renderBoard();
+  }, PACE.linger);
+}
+// The moment ends at once: a roll starting (rollEffect below), a double or
+// anything else that moves the game on (afterChange), and cancelAI (so a new
+// game, a take-back, a step through the game, a load). Input is never held for it.
+function endLinger() { drop(lingerTimer); lingerTimer = null; lingerNode = null; }
+
 function canRoll(node = game.current) {
   if (page.aiNode || page.rolling) return false;   // dice in the air: the roll is already made
   return node.phase === 'opening' || (node.phase === 'roll' && humanActs(node.pos.turn));
@@ -307,7 +336,12 @@ page.diceRoll = makeDiceRoll({
   },
   later, drop, render, renderBoard,
 });
-const { rollEffect, cancelRoll } = page.diceRoll;
+const { cancelRoll } = page.diceRoll;
+// Every roll starts here, the player's and the AI's (its hook): the previous play's arrows go at once.
+function rollEffect(side, settled) {
+  endLinger();
+  return page.diceRoll.rollEffect(side, settled);
+}
 
 // The half the dice to roll are on: the roller's; at the opening the player's.
 const rollSide = node => node.phase === 'opening' ? settings.human || 1 : node.pos.turn;
@@ -365,6 +399,7 @@ function commitPlay(steps, mine = false, only = false) {
   if (!next) return false;
   if (mine) keepLine(next);
   live = true;
+  startLinger(next);
   clearCoachViews();
   // The same play again after Try again: its grade is said again.
   if (next.grade) next.announced = false;
@@ -489,7 +524,12 @@ page.ai = makeAITurn({
   answered: (take, mine) => answered(take, mine), offer: mine => offer(mine), commitPlay, render, renderBoard, renderPlayers, flash,
   playSound, checkerSound,
 });
-const { cancelAI, aiMove } = page.ai;
+const { aiMove } = page.ai;
+// Overtakes the AI's turn and the dice in the air (page.ai's cancelAI), and ends the lingering arrows.
+function cancelAI() {
+  endLinger();
+  page.ai.cancelAI();
+}
 
 // ------------------------------------------------------------------ coach
 
@@ -578,7 +618,7 @@ page.coachActions = makeCoachActions({
   },
   coach, whoIn, diceText, coachLevel, canRoll, cubeHint: node => cubeHint(node),
   feedbackNode: () => feedbackNode(), sideCtx: side => sideCtx(side), cubeSpeech: node => cubeSpeech(node),
-  cancelAI, afterChange, goTo, gameOver: () => gameOver(), render, renderBoard, renderStatus, announce, flash, playSound,
+  cancelAI, afterChange, goTo, gameOver: () => gameOver(), startLinger, render, renderBoard, renderStatus, announce, flash, playSound,
 });
 const {
   clearCoachViews, hintsFor, hintsWanted, toggleHint, threatPlay, toggleThreat, threatHtml,
@@ -752,12 +792,14 @@ function shown() {
   return { node, steps, pos: steps ? applySteps(node.pos, steps) : node.pos };
 }
 
-// The dice on the board: the roll being played, or the roll just played,
-// which stays up on its own side's half until the next side rolls. roll: its node.
+// The dice on the board: the roll being played, or the roll that led to an
+// earlier position or to the end of a game, on its own side's half. Not "now"
+// (isNow), where the next side is to roll: only the dice to click are up there.
+// roll: its node.
 function shownDice() {
   const { node, steps } = shown();
   if (node.phase === 'play') return { side: node.pos.turn, dice: node.dice, used: usedDice(node.dice, steps || []), roll: node };
-  if (node.kind === 'play') return { side: node.side, dice: node.dice, used: usedDice(node.dice, node.steps), roll: node.parent };
+  if (node.kind === 'play' && !isNow(node)) return { side: node.side, dice: node.dice, used: usedDice(node.dice, node.steps), roll: node.parent };
   return null;
 }
 
@@ -846,10 +888,13 @@ function renderBoard() {
     if (sh.targets) s.targets = turn.targets().map(t => slotOf(side, t));
     s.movable = movableSlots(node);
   }
-  // The play that led here, until a checker moves.
+  // The play that led here, until a checker moves. At the end of the line
+  // (not a finished game) it is no longer "now": its arrows only for the
+  // moment after it landed (lingerNode), and not again once the next roll is made.
   if (sh.last && !(steps && steps.length)) {
     const p = node.kind === 'play' ? node : node.kind === 'roll' && node.parent.kind === 'play' ? node.parent : null;
-    if (p) s.last = arrowsOf(p.side, p.steps);
+    const atEnd = node === game.current && !node.children.length && !game.isOver(node);
+    if (p && (!atEnd || lingerNode === node)) s.last = arrowsOf(p.side, p.steps);
   } else if (sh.last && turn && turnNode === node && turn.forced) s.last = arrowsOf(side, steps);
   // The coach's best play for this roll, until a checker moves.
   const hints = hintsWanted() ? hintsFor(node) : null;
@@ -1192,8 +1237,11 @@ window.gammon = {
     return {
       phase: node.phase, turn: node.pos.turn,
       dice: node.phase === 'play' ? node.dice.slice() : null,
-      // The dice drawn on the board and whose half they are on: the last roll stays up until the next.
+      // The dice drawn on the board and whose half they are on (not the dice to click): none
+      // where a side is to roll at the end of the line.
       shownDice: (d => d && { side: d.side, dice: d.dice.slice() })(shownDice()),
+      // The play before is still drawn with its arrows, for the moment after it landed (PACE.linger).
+      lingering: !!lingerNode && lingerNode === node,
       // The player's own turn in progress; the AI's checkers on their way are not in it.
       steps: turn && turnNode === node && turn.steps.length ? formatPlay(turn.steps) : '',
       canRoll: canRoll(node), canDouble: canDouble(node), canDone: canDone(),

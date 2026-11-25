@@ -78,6 +78,43 @@ test('20. A reload in the middle of a turn: the same roll, the checker moved so 
   } finally { p.done(); }
 });
 
+// What the board draws beside the checkers: the arrows of a play, the dice of a roll, and whether the dice to click are up.
+const LEFTOVERS = `(() => ({ arrows: document.querySelectorAll('.l-arrows .arrow').length,
+  dice: document.querySelectorAll('.l-dice .die').length,
+  rollable: document.querySelector('g.roll-dice').getAttribute('display') !== 'none' }))()`;
+const ONLY_MY_DICE = { arrows: 0, dice: 0, rollable: true };
+
+test('34. A reload on my roll brings no arrows back, nor the AI\'s dice; nor does a step back and forward to the end', async () => {
+  // With the page's own pauses: the moment is real here, and must not be started again by the reload.
+  await browser.withPage({ query: '' }, async p => {
+    await p.newGame(GAME);
+    // Turns until the AI has just moved checkers, and the player is to roll.
+    for (let k = 0; !(await p.eval(`(n => n.kind === 'play' && n.side === 2 && n.steps.length > 0)(gammon.game.current)`)); k++) {
+      assert.ok(k < 6, 'the AI has moved within six turns');
+      await playersTurn(p);
+    }
+    // Where the game stands (node ids are made afresh by a reload): the position, how deep, what led there.
+    const WHERE = `(n => ({ key: n.pos.key(), depth: n.depth, kind: n.kind, side: n.side }))(gammon.game.current)`;
+    const at = await p.eval(WHERE);
+    assert.deepEqual(await p.eval(LEFTOVERS), ONLY_MY_DICE, 'before the reload: only the dice to click');
+
+    await p.reload();
+    await p.settle();
+    assert.deepEqual(await p.eval(WHERE), at, 'the same position after the reload');
+    assert.equal((await p.state()).lingering, false, 'the moment is not started again');
+    assert.deepEqual(await p.eval(LEFTOVERS), ONLY_MY_DICE, 'after the reload: only the dice to click');
+
+    await p.eval(`gammon.nav('prev')`);
+    await p.settle();
+    assert.notDeepEqual(await p.eval(WHERE), at, 'a step back');
+    await p.eval(`gammon.nav('last')`);
+    await p.settle();
+    assert.deepEqual(await p.eval(WHERE), at, 'and forward to the end');
+    assert.equal((await p.state()).lingering, false, 'the moment is not started again');
+    assert.deepEqual(await p.eval(LEFTOVERS), ONLY_MY_DICE, 'back at the end: only the dice to click');
+  });
+});
+
 test('21. Broken saves are thrown away with a message that stays; a path that leads nowhere is not broken', async () => {
   // A real save, of a few turns played here.
   let real;

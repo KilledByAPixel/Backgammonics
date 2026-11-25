@@ -9,10 +9,10 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 ## Commands
 
     node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
-    npm test                           = node --test test/*.test.js  (408 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
+    npm test                           = node --test test/*.test.js  (417 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
-    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (63 tests, about 3 to 4 minutes; see Browser tests)
+    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (66 tests, about 3 to 4 minutes; see Browser tests)
     npm run test:browser -- --dev test/browser/driver.test.mjs    the source page instead of the build; one file
     npm run test:all                   npm test, then npm run test:browser
     npm run build                      dist/: classic scripts, stamped files, backgammonics.zip
@@ -73,7 +73,7 @@ push to `main`, which this repo does not have, so it never runs.
 
 **How the page's modules are made.** Each `src/page/<name>.js` exports a
 factory, `make<Name>(hooks)`, and keeps no state at module level (beside
-the factories only constants and pure functions are exported: `ROLL`,
+the factories only constants and pure functions are exported: `ROLL`, `reducedMotion`,
 `STORE`, `pathOf`, `TOGGLES`, `keyAction`, `keyKept`). `app.js` calls each factory once, in the section the
 code came from, and keeps the result on `page` (`page.timers`,
 `page.persist`, `page.ai`, `page.diceRoll`, `page.coachActions`,
@@ -168,7 +168,7 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
 
 **After a change to `src/app.js` or `src/page/*`, run `npm run test:browser`.**
 The node suite does not load the page; these tests are what hold it. The
-whole suite is 63 tests in about three to four minutes (one Chrome per
+whole suite is 66 tests in about three to four minutes (one Chrome per
 file; 165 s on 2026-10-03 after the final fixes, 189 s and 187 s in a row
 before them; 151 to 272 s over the runs before that). The spread is the machine's load, not any one
 test: the same whole game took 6 s on one run and 29 s on another. Nothing in it sleeps. A few tests were
@@ -283,19 +283,22 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   (exit 1, "found at close()").
 - `play.test.mjs`: turns by clicks, one destination, one legal play (real
   pauses), no legal play, whole games with the cube off (seed 11) and on
-  (seed 48: the AI doubles once), and storage that does not carry over.
+  (seed 48: the AI doubles once; at the end the last play's arrows and dice
+  stay), only the dice to click after the AI's move, and storage that does not carry over.
 - `mind.test.mjs` (pacing on, no `?fast`, except Take back after the turn):
   Backspace in the pause before the turn ends, Take back (also while the
   AI's dice are in the air and while it plays), a new game in the middle of
-  things, the dice in the air (faces from each die's `data-value`), and
-  inputs that arrive twice. A probe on the window (capture phase) records the
+  things, the dice in the air (faces from each die's `data-value`),
+  inputs that arrive twice, and 35: the AI's arrows linger, clear by
+  themselves, end at once on a click on the dice, and never two pairs of
+  dice (sampled in the page). A probe on the window (capture phase) records the
   state at the moment each key and click arrived, so a test knows its key
   came while the dice were in the air. It also records every sound effect
   played (`gammon.sounds` wrapped): a cancelled AI step still on its way is
   heard, not drawn (the board draws the AI's checkers in flight only on its
   own roll node). "Nothing arrives late" is 3.5 s of real time (the AI's
   whole turn by `PACE` and `ROLL`, rounded up) as a `waitFor` condition,
-  then the same record, state, checkers drawn and count of sounds. Held
+  then the same record, state, checkers and arrows drawn and count of sounds. Held
   Backspace and held `u` act once (the repeat rule in `src/page/keys.js` `keyAction`).
   The moments are waited for in the page: 10 makes its new game inside the
   page task that sees the dice in the air or the AI at work (armed before
@@ -328,8 +331,9 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   stands at the deepest node the path reaches, nothing said: `[99, 0, "at"]`
   fails at its first step, so the start; `[0, 0, 99]` (seed 11) at depth 2,
   the node its two good steps reach), a study game not yet rolled, writes
-  refused (`gammon.storage.setItem` replaced, then put back) and storage
-  blocked (`open({ blockStorage: true })`).
+  refused (`gammon.storage.setItem` replaced, then put back), storage
+  blocked (`open({ blockStorage: true })`), and 34 (pacing on): a reload, or
+  a step back and to the end, at the player's roll brings no arrows back.
 - `failure.test.mjs`: the page without its data (`?fast&noweights`): the
   coach card says it is off, a seeded game against level 2 plays to the end
   by pip count, nothing is ever graded, and the only errors are the two 404s
@@ -396,12 +400,13 @@ after touching imports.
 - `game`, `settings`, `fast` (get and set); `storage` (the page's storage, `session.js`
   `safeStorage`: a test makes a write fail by replacing `gammon.storage.setItem`,
   and puts the original back afterwards)
-- `state()`: `phase, turn, dice, shownDice, steps, canRoll, canDouble, canDone,
+- `state()`: `phase, turn, dice, shownDice, lingering, steps, canRoll, canDouble, canDone,
   rolling, movable, cube, mustAnswer, aiThinking, coachBusy, coachOff, hint,
   threat, preview, over, result, score, notSaved`. `rolling`: dice are in the air (the
   player's or the AI's); the roll is not on the record, and `dice` is null,
   until they settle. `movable`: the slots ringed as able to move. `notSaved`: the "not being saved"
-  line is showing.
+  line is showing. `lingering`: the previous play's arrows are up for their
+  moment (`PACE.linger`, below).
 - `newGame({ human, level, cube, seed })`: a seed fixes the dice and the AI's choices
 - `setPosition({ pts1, pts2, turn, cube, human, level, seed })`: a game from a
   set position (not saved)
@@ -485,6 +490,8 @@ listed in the comment above `render` in `src/view.js`. Added in feel pass 1:
   bar) that can move with the dice left (`Turn.movablePoints()`). Always on;
   left out while a checker is picked up, on the AI's turn, while the dice are
   in the air, and at earlier positions.
+- Only "now" (`isNow` in `app.js`: the end of the line, a side to roll, not over): no previous dice, and the previous play's arrows only while `lingerNode` is that node (`PACE.linger`, 1.2 s, tracked; none with `?fast` or reduced motion; a roll, a double, `cancelAI` end it at once, a reload never restarts it).
+  Earlier positions and a finished game keep their play's arrows and dice; at the end of the line the arrows do not come back once the next roll is made.
 
 ## Fixtures from GNU Backgammon
 

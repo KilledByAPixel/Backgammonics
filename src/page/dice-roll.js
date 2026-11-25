@@ -6,7 +6,8 @@
 //
 // Owns: ROLL (how long the dice are in the air, how often the faces change);
 // rolling (the dice in the air; read by the page as page.diceRoll.rolling,
-// which app.js reads as page.rolling); the reduced-motion check; the passing
+// which app.js reads as page.rolling); the reduced-motion check (exported,
+// reducedMotion: app.js skips the lingering arrows by it too); the passing
 // faces; rollEffect(side, settled), cancelRoll().
 //
 // Needs from the page (makeDiceRoll's argument):
@@ -17,7 +18,9 @@
 // The dice in the air: how long, and how often the faces change (skipped with ?fast and with reduced motion).
 export const ROLL = { ms: 500, tick: 60 };
 
-const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+// The player asked for less motion: the page's moments are skipped (here the dice in the air;
+// in app.js the previous play's arrows lingering, PACE.linger).
+export const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Two faces to show in passing, each unlike the one before it. Never the dice's own generator: a seeded game stays as it is.
 const passingFaces = (prev = [0, 0]) => prev.map(p => { let v; do v = 1 + ((Math.random() * 6) | 0); while (v === p); return v; });
 

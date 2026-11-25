@@ -22,6 +22,7 @@
 //   canRoll(node), cubeHint(node)   whether the player may roll; the cube's hint (page.cubeUI's)
 //   feedbackNode(), sideCtx(side), cubeSpeech(node)   from the coach's card (page.coachCard)
 //   cancelAI(), afterChange(), goTo(node, opts), gameOver()   the game moved on
+//   startLinger(node)   the coach's play tried is a play made: its arrows stay up a moment, as any play's
 //   render(), renderBoard(), renderStatus(), announce(text), flash(text)
 //   playSound(name)   sound.js's, passed in: importing sound.js needs an AudioContext (node tests have none)
 import { formatPlay } from '../board.js';
@@ -31,7 +32,7 @@ import { linkPoints } from '../access.js';
 
 export function makeCoachActions({
   vars, coach, whoIn, diceText, coachLevel, canRoll, cubeHint, feedbackNode, sideCtx, cubeSpeech,
-  cancelAI, afterChange, goTo, gameOver, render, renderBoard, renderStatus, announce, flash, playSound,
+  cancelAI, afterChange, goTo, gameOver, startLinger, render, renderBoard, renderStatus, announce, flash, playSound,
 }) {
   let hintOn = false;          // the one-off hint is showing
   let threat = null;           // the node Their idea was asked at
@@ -148,6 +149,7 @@ export function makeCoachActions({
     if (!tried) { vars.game.goTo(back); vars.live = false; afterChange(); return false; }
     if (tried !== node) tried.backTo = { node: back, text: formatPlay(node.steps) };
     vars.live = true; vars.overShown = null;
+    startLinger(tried);
     playSound('undo');
     announce(`Back to ${diceText(roll.dice)}. The coach's play: ${formatPlay(tried.steps)}.`);
     afterChange();

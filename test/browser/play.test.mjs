@@ -36,6 +36,12 @@ async function thirty(p, when) {
   assert.equal(c.drawn, 30, `${when}: the board draws 30 checkers: ${JSON.stringify(c)}`);
 }
 
+// What the board draws beside the checkers: the arrows of a play, the dice of a roll (a pair,
+// or four for a double), and whether the dice to click are up (a pair of their own).
+const LEFTOVERS = `(() => ({ arrows: document.querySelectorAll('.l-arrows .arrow').length,
+  dice: document.querySelectorAll('.l-dice .die').length,
+  rollable: document.querySelector('g.roll-dice').getAttribute('display') !== 'none' }))()`;
+
 // Plays a seeded game to the end by clicks: the player takes every double and never offers one.
 async function wholeGame(p) {
   const end = Date.now() + WHOLE_GAME_MS;
@@ -166,7 +172,26 @@ test('a whole seeded game by clicks, cube off: 30 checkers after every turn, and
     assert.equal(s.cube, null, 'no cube in the game');
     assert.equal(await p.visible('#scorePanel'), true, 'the score panel shows');
     assert.match(await p.text('#scorePanel'), s.result.winner === 1 ? /You win/ : /The AI wins/, 'and names the winner');
+    // A finished game is not "now": nobody waits to roll, and the last play keeps its arrows and dice.
+    const left = await p.eval(LEFTOVERS);
+    assert.ok(left.arrows > 0 && left.dice > 0, `the last play's arrows and dice stay on the finished board: ${JSON.stringify(left)}`);
   } finally { p.done(); }
+});
+
+test('after the AI\'s move the board holds only my dice: no arrows, no AI dice, the dice to click', async () => {
+  await browser.withPage({}, async p => {
+    await p.newGame({ human: 1, level: 3, cube: false, seed: 11 });
+    // Turns until the AI has just moved checkers (a pass would leave no arrows to clear).
+    for (let k = 0; !(await p.eval(`(n => n.kind === 'play' && n.side === 2 && n.steps.length > 0)(gammon.game.current)`)); k++) {
+      assert.ok(k < 6, 'the AI has moved within six turns');
+      await p.playTurn();
+    }
+    const s = await p.state();
+    assert.ok(s.canRoll && s.turn === 1 && !s.over, 'the player is to roll');
+    assert.equal(s.lingering, false, 'with ?fast the moment is over by the time the page settles');
+    assert.equal(s.shownDice, null, 'no roll is shown as played');
+    assert.deepEqual(await p.eval(LEFTOVERS), { arrows: 0, dice: 0, rollable: true }, 'one pair of dice on the board: the dice to click');
+  });
 });
 
 test('a whole seeded game by clicks, cube on: every double taken, the score adds the game\'s points once', async () => {
