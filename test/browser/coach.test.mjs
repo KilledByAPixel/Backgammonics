@@ -108,14 +108,14 @@ test('17. A poor play is graded at one depth, and the coach names the better pla
     const best = g.best.text;
     assert.ok(best && best !== g.played.text, `the better play has its own text (${best})`);
     const card = await p.text('#feedback');
-    assert.ok(card.includes(`better was ${best}`), `the coach's card names the better play ${best}:\n${card}`);
+    assert.ok(card.includes(`Better was ${best}`), `the coach's card names the better play ${best}:\n${card}`);
     assert.ok(card.includes(`Try ${best} instead`), `and offers to try it:\n${card}`);
     // Said once in the live region: the grade and the better play, in words for the ear
-    // ("Coach: Blunder: 6 to 5, 6 to 2 — better was 24 to 23, 13 to 9.").
+    // ("Coach: Blunder. Played 6 to 5, 6 to 2. Better was 24 to 23, 13 to 9.").
     const said = await p.until(`(a => a.length && a)(__said.filter(t => t.includes('Coach:')))`, 'the verdict in the live region');
     const label = g.grade[0].toUpperCase() + g.grade.slice(1);
     assert.equal(said.length, 1, `the verdict is announced once: ${JSON.stringify(said)}`);
-    assert.ok(said[0].includes(`Coach: ${label}: `) && said[0].includes(' — better was '), `the verdict names the grade and the better play: ${said[0]}`);
+    assert.ok(said[0].includes(`Coach: ${label}. Played `) && said[0].includes(". Better was "), `the verdict names the grade and the better play: ${said[0]}`);
   } finally { p.done(); }
 });
 
@@ -162,7 +162,7 @@ test('18. Try it instead and Back to my move; Find better moves yourself keeps t
     assert.ok(!card.includes(hidden), `the card does not name the better play ${hidden}:\n${card}`);
     await p.clickSel(`button[data-act="reveal"][data-id="${next.id}"]`);
     card = await p.text('#feedback');
-    assert.ok(card.includes(`better was ${hidden}`), `Show answer names it:\n${card}`);
+    assert.ok(card.includes(`Better was ${hidden}`), `Show answer names it:\n${card}`);
     // The Try button that took Show answer's place, under the pointer, previews the coach's
     // play on the board (hiding the dice): the pointer leaves the card, as a player's would.
     await p.burst([['Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }]]);

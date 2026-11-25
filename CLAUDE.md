@@ -317,7 +317,7 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   instead / Back to my move / Find better moves yourself, and a take-back
   while the coach reads, whose play is graded but never announced. A probe
   records every text of the live region (`#announcer`: verdicts are said in
-  words for the ear, "Coach: Blunder: 6 to 5, 6 to 2 — better was …").
+  words for the ear, "Coach: Blunder. Played 6 to 5, 6 to 2. Better was …").
   After Show answer the Try button lies under the pointer and previews the
   coach's play (the dice hidden): the test moves the pointer off the card.
 - `saving.test.mjs`: a reload with one checker of a two-checker play moved

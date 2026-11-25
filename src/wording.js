@@ -7,6 +7,7 @@ import { formatPlay, opp } from './board.js';
 import { GRADES } from './coach.js';
 import { shots, contact, pipLead } from './concepts.js';
 import { PRIME_MIN } from './explain.js';
+import { stepWords } from './access.js';
 
 export const COACH_FOR = [
   { key: 'auto', name: 'Match the AI level' },
@@ -16,11 +17,16 @@ export const COACH_FOR = [
 ];
 
 // 'auto' follows the AI level (index into LEVELS): Pebble to Sprout are for
-// beginners, Reed to River for improving players, Mountain and up for strong ones.
+// beginners, the rest for improving players. Auto never gives 'strong': the
+// notation and the bare equities are chosen, not assumed from a strong AI.
 export function resolveLevel(coachFor, aiLevel) {
   if (coachFor !== 'auto') return coachFor;
-  return aiLevel <= 2 ? 'beginner' : aiLevel <= 5 ? 'club' : 'strong';
+  return aiLevel <= 2 ? 'beginner' : 'club';
 }
+
+// A play as the coach says it: in words ("13 to 9, 6 to 5") below 'strong',
+// in the game's notation ("13/9 6/5") at 'strong'. steps are the mover's own.
+export const playWords = (steps, level) => level === 'strong' ? formatPlay(steps) : stepWords(steps);
 
 // The grade each level shows for each underlying grade: beginners are not
 // shown inaccuracies as faults.
@@ -44,12 +50,12 @@ const FAULTS = ['inaccuracy', 'mistake', 'blunder'];
 const games = n => `${n} ${n === 1 ? 'game' : 'games'}`;
 const pct = x => `${Math.round(x * 100)}%`;
 
-// What a decision cost: for beginners in games out of 100 (from the winning
-// chance given up), for the rest in equity. A fault that costs under 1 game
+// What a decision cost: for beginners and improving players in games out of
+// 100 (from the winning chance given up), for strong players in equity. A fault that costs under 1 game
 // in 100 costs gammons instead, so the beginner is told the points
 // (equity times 100): never "less than 1 game" beside a fault.
 export function lossText(g, level) {
-  if (level !== 'beginner') return `−${g.loss.toFixed(3)}`;
+  if (level === 'strong') return `−${g.loss.toFixed(3)}`;
   const n = Math.round(g.wrLoss * 100);
   if (n >= 1) return `gave up about ${games(n)} in 100`;
   if (!FAULTS.includes(g.grade)) return 'gave up less than 1 game in 100';
@@ -57,13 +63,12 @@ export function lossText(g, level) {
   return `gave up about ${points} ${points === 1 ? 'point' : 'points'} in 100 games`;
 }
 
-const playText = p => p.text || formatPlay(p.steps);
-
-// The headline: the grade, the play, and the better play.
+// The headline, as plain text (it is also what is spoken): the grade, the
+// play, and the better play, each a sentence.
 export function verdict(g, level, shown = levelGrade(g, level)) {
   if (g.grade === 'best') return 'Best move.';
-  const played = playText(g.played), best = playText(g.best);
-  return shown.flagged ? `${shown.label}: ${played} — better was ${best}.` : `${shown.label}: ${played} — a little better was ${best}.`;
+  const played = playWords(g.played.steps, level), best = playWords(g.best.steps, level);
+  return `${shown.label}. Played ${played}. ${shown.flagged ? 'Better' : 'A little better'} was ${best}.`;
 }
 
 // Words for the side whose decision it is. ctx.who is 'You' (the default),

@@ -32,7 +32,7 @@ import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, verdict, luckText } fr
 import { rng, rollDice, openingRoll } from './dice.js';
 import { BoardView, slotOf, pointOf } from './view.js';
 import { initAnnouncer, announce as say, hush, setSpeech, speechAvailable } from './announce.js';
-import { pickupPhrase, playPhrase, cubeLabel, resultPhrase, positionPhrase, stepWords, forEar } from './access.js';
+import { pickupPhrase, playPhrase, cubeLabel, resultPhrase, positionPhrase, stepWords, forEar, diceWords } from './access.js';
 import { renderGraph } from './graph.js';
 import { checkerSound, playSound, setSoundEnabled, SOUNDS, ZZFXSound } from './sound.js';
 import { makeTimers } from './page/timers.js';
@@ -186,7 +186,7 @@ const capital = s => s[0].toUpperCase() + s.slice(1);
 // The two sides as speech names them, from the one place that knows: "You", "The AI", "Light".
 const name = c => capital(whoIn(c));
 const plural = (n, w) => `${n} ${n === 1 ? w : w + 's'}`;
-const diceText = d => `${d[0]}-${d[1]}`;
+const diceText = diceWords;
 
 // Whose decision a position is: the side to move, or after a double the other side, which answers it.
 const actor = node => node.phase === 'answer' ? 3 - node.pos.turn : node.pos.turn;

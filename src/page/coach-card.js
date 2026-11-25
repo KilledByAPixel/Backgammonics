@@ -157,8 +157,9 @@ export function makeCoachCard({
       const w = cubeWords(n);
       shown = { label: w.wrong ? w.shown.label : gradeLabel('best', level), color: w.shown.color, ink: w.shown.ink };
     }
-    const play = n.kind === 'play', short = play ? diceText(n.dice) : BADGE_CUBE[n.kind];
-    return { text: `${shown.label} · ${short}`, color: shown.color, ink: shown.ink, aria: `Coach: ${shown.label}. ${who(n.side)} ${play ? `played ${short}` : CUBE_DID[n.kind]}. Show the coach's comments.` };
+    // The badge sits beside the logo on a phone: the dice are "3-1" there, in words in what is read aloud.
+    const play = n.kind === 'play', short = play ? `${n.dice[0]}-${n.dice[1]}` : BADGE_CUBE[n.kind];
+    return { text: `${shown.label} · ${short}`, color: shown.color, ink: shown.ink, aria: `Coach: ${shown.label}. ${who(n.side)} ${play ? `played ${diceText(n.dice)}` : CUBE_DID[n.kind]}. Show the coach's comments.` };
   }
   function renderBadge() {
     const el = $('#coachBadge'), b = badge();

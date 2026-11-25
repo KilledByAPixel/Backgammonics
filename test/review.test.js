@@ -10,6 +10,7 @@ import { legalPlays, formatPlay } from '../src/board.js';
 import { LEVELS } from '../src/levels.js';
 import { annotate, gradePlay } from '../src/coach.js';
 import { resolveLevel, levelGrade } from '../src/wording.js';
+import { diceWords } from '../src/access.js';
 
 const SIDE_NAME = { 1: 'Light', 2: 'Dark' };
 const playOf = (node, text) => legalPlays(node.pos, node.dice).find(p => formatPlay(p.steps) === text);
@@ -56,7 +57,7 @@ function setup(game, { settings: over = {}, vars: more = {} } = {}) {
     },
     $, coach: { queue: () => Array(page.waiting).fill({}) }, SIDE_NAME,
     name: c => { const w = whoIn(c); return w[0].toUpperCase() + w.slice(1); },
-    diceText: d => `${d[0]}-${d[1]}`,
+    diceText: diceWords,
     plural: (n, w) => `${n} ${n === 1 ? w : w + 's'}`,
     turnOf,
     coachLevel: () => resolveLevel(page.settings.coachFor, page.settings.level),
@@ -168,7 +169,7 @@ test('key moments: a blunder as a link to its play, with its size and why, and t
   const strong = setup(game).review.afterGameHtml();
   const label = levelGrade(mine.grade, 'strong').label;
   assert.ok(strong.includes(
-    `<li><button class="chip" data-id="${mine.id}" title="Jump to this play">Turn 1 · 3-1: 24/23 24/21</button> ${label} −0.150. ` +
+    `<li><button class="chip" data-id="${mine.id}" title="Jump to this play">Turn 1 · 3 and 1: 24/23 24/21</button> ${label} −0.150. ` +
     '<span class="muted">It leaves a shot on the <span class="pt" data-side="1" data-pt="4">5-point</span>.</span></li>'), strong);
   assert.doesNotMatch(strong, /Nicely played/);
 

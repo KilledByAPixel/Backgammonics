@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, lossText, verdict, describe, cubeVerdict, describeCube, luckText, hideAnswer, positionNotes } from '../src/wording.js';
+import { COACH_FOR, resolveLevel, playWords, gradeLabel, levelGrade, lossText, verdict, describe, cubeVerdict, describeCube, luckText, hideAnswer, positionNotes } from '../src/wording.js';
+import { formatPlay } from '../src/board.js';
+import { stepWords } from '../src/access.js';
 import { setup } from './helpers.js';
 
 const B = { level: 'beginner' }, C = { level: 'club' }, S = { level: 'strong' };
@@ -16,9 +18,44 @@ const deck = (fact, sentences) => assert.deepEqual([B, C, S].map(ctx => describe
 
 test('who the coach explains for', () => {
   assert.deepEqual(COACH_FOR, [{ key: 'auto', name: 'Match the AI level' }, { key: 'beginner', name: 'Beginner' }, { key: 'club', name: 'Improving player' }, { key: 'strong', name: 'Strong player' }]);
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].map(l => resolveLevel('auto', l)), ['beginner', 'beginner', 'beginner', 'club', 'club', 'club', 'strong', 'strong', 'strong']);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].map(l => resolveLevel('auto', l)), ['beginner', 'beginner', 'beginner', 'club', 'club', 'club', 'club', 'club', 'club']);
   assert.equal(resolveLevel('strong', 0), 'strong');
   assert.equal(resolveLevel('beginner', 8), 'beginner');
+});
+
+test('auto never resolves to strong', () => {
+  for (let i = 0; i < 9; i++) assert.notEqual(resolveLevel('auto', i), 'strong');
+  assert.equal(resolveLevel('auto', 2), 'beginner');
+  assert.equal(resolveLevel('auto', 8), 'club');
+  assert.equal(resolveLevel('strong', 0), 'strong');
+});
+
+test('playWords: words below strong, notation at strong', () => {
+  const steps = [{ from: 24, to: 21, hit: false }, { from: 21, to: 17, hit: true }];   // bar/22 22/18*
+  assert.equal(playWords(steps, 'beginner'), stepWords(steps));
+  assert.equal(playWords(steps, 'club'), stepWords(steps));
+  assert.equal(playWords(steps, 'strong'), formatPlay(steps));
+  assert.doesNotMatch(playWords(steps, 'beginner'), /\//);
+  assert.equal(playWords(steps, 'beginner'), 'bar to 22, 22 to 18, hitting');
+});
+
+test('playWords: the awkward plays', () => {
+  const four = [12, 12, 12, 12].map(from => ({ from, to: from - 4, hit: false }));              // a double 4: 13/9(4)
+  assert.equal(playWords(four, 'beginner'), '13 to 9, four times');
+  const hitFromBar = [{ from: 24, to: 20, hit: true }, { from: 12, to: 10, hit: false }];       // bar/21* 13/11
+  assert.equal(playWords(hitFromBar, 'club'), 'bar to 21, hitting, 13 to 11');
+  const off = [{ from: 5, to: -1, hit: false }, { from: 5, to: -1, hit: false }];                // 6/off(2)
+  assert.equal(playWords(off, 'beginner'), '6 off, twice');
+  const oneDie = [{ from: 7, to: 2, hit: false }];                                               // a roll only one die of which plays
+  assert.equal(playWords(oneDie, 'beginner'), '8 to 3');
+  assert.equal(playWords(oneDie, 'strong'), formatPlay(oneDie));
+});
+
+test('club is told the loss as the beginner is', () => {
+  const g = { grade: 'blunder', loss: 0.319, wrLoss: 0.12 };
+  assert.equal(lossText(g, 'club'), lossText(g, 'beginner'));
+  assert.equal(lossText(g, 'club'), 'gave up about 12 games in 100');
+  assert.equal(lossText(g, 'strong'), '−0.319');
 });
 
 test('grades as each level sees them', () => {
@@ -41,7 +78,7 @@ test('grades as each level sees them', () => {
 
 test('the loss, in games for beginners and in equity for the rest', () => {
   assert.equal(lossText({ grade: 'mistake', loss: 0.081, wrLoss: 0.057 }, 'beginner'), 'gave up about 6 games in 100');
-  assert.equal(lossText({ loss: 0.081, wrLoss: 0.057 }, 'club'), '−0.081');
+  assert.equal(lossText({ grade: 'mistake', loss: 0.081, wrLoss: 0.057 }, 'club'), 'gave up about 6 games in 100');
   assert.equal(lossText({ loss: 0.081, wrLoss: 0.057 }, 'strong'), '−0.081');
   assert.equal(lossText({ loss: 0.03, wrLoss: 0.012 }, 'beginner'), 'gave up about 1 game in 100');
   assert.equal(lossText({ grade: 'good', loss: 0.015, wrLoss: 0.002 }, 'beginner'), 'gave up less than 1 game in 100');
@@ -55,18 +92,32 @@ test('the loss, in games for beginners and in equity for the rest', () => {
 });
 
 test('the headline', () => {
-  const g = (grade, played = '13/9 6/5', best = '8/5 6/5') => ({ grade, loss: 0.081, wrLoss: 0.057, played: { text: played, steps: [] }, best: { text: best, steps: [] } });
-  for (const level of ['beginner', 'club', 'strong']) assert.equal(verdict(g('best', '8/5 6/5'), level, levelGrade(g('best'), level)), 'Best move.');
-  assert.equal(verdict(g('mistake'), 'strong', levelGrade(g('mistake'), 'strong')), 'Mistake: 13/9 6/5 — better was 8/5 6/5.');
-  assert.equal(verdict(g('mistake'), 'club'), 'Mistake: 13/9 6/5 — better was 8/5 6/5.', 'the shown grade is worked out when not given');
-  assert.equal(verdict(g('blunder'), 'beginner'), 'Big mistake: 13/9 6/5 — better was 8/5 6/5.');
-  assert.equal(verdict(g('inaccuracy'), 'strong'), 'Inaccuracy: 13/9 6/5 — better was 8/5 6/5.');
-  // Not a fault at this level: the better play is named without blame.
-  assert.equal(verdict(g('inaccuracy'), 'beginner'), 'Good move: 13/9 6/5 — a little better was 8/5 6/5.');
-  assert.equal(verdict(g('good'), 'strong'), 'Good: 13/9 6/5 — a little better was 8/5 6/5.');
-  // A play without its text is written from its steps.
   const steps = (a, b) => [{ from: a, to: b, die: a - b, hit: false }];
-  assert.equal(verdict({ grade: 'mistake', played: { steps: steps(12, 8) }, best: { steps: steps(7, 3) } }, 'strong'), 'Mistake: 13/9 — better was 8/4.');
+  const PLAYED = [{ from: 12, to: 8 }, { from: 5, to: 4 }], BEST = [{ from: 7, to: 4 }, { from: 5, to: 4 }];   // 13/9 6/5, 8/5 6/5
+  const g = grade => ({ grade, loss: 0.081, wrLoss: 0.057, played: { steps: PLAYED }, best: { steps: BEST } });
+  for (const level of ['beginner', 'club', 'strong']) assert.equal(verdict(g('best'), level, levelGrade(g('best'), level)), 'Best move.');
+  assert.equal(verdict(g('mistake'), 'strong', levelGrade(g('mistake'), 'strong')), 'Mistake. Played 13/9 6/5. Better was 8/5 6/5.');
+  assert.equal(verdict(g('mistake'), 'club'), 'Mistake. Played 13 to 9, 6 to 5. Better was 8 to 5, 6 to 5.', 'the shown grade is worked out when not given');
+  assert.equal(verdict(g('blunder'), 'beginner'), 'Big mistake. Played 13 to 9, 6 to 5. Better was 8 to 5, 6 to 5.');
+  assert.equal(verdict(g('inaccuracy'), 'strong'), 'Inaccuracy. Played 13/9 6/5. Better was 8/5 6/5.');
+  // Not a fault at this level: the better play is named without blame.
+  assert.equal(verdict(g('inaccuracy'), 'beginner'), 'Good move. Played 13 to 9, 6 to 5. A little better was 8 to 5, 6 to 5.');
+  assert.equal(verdict(g('good'), 'strong'), 'Good. Played 13/9 6/5. A little better was 8/5 6/5.');
+  const one = { grade: 'mistake', played: { steps: steps(12, 8) }, best: { steps: steps(7, 3) } };
+  assert.equal(verdict(one, 'strong'), 'Mistake. Played 13/9. Better was 8/4.');
+});
+
+test('the verdict has no notation below strong', () => {
+  const played = [{ from: 24, to: 20, hit: true }, { from: 12, to: 10 }], best = [{ from: 12, to: 8 }, { from: 12, to: 10 }];
+  for (const grade of ['mistake', 'blunder', 'inaccuracy', 'good']) {
+    const g = { grade, loss: 0.2, wrLoss: 0.1, played: { steps: played }, best: { steps: best } };
+    for (const level of ['beginner', 'club']) {
+      const v = verdict(g, level);
+      assert.doesNotMatch(v, /\//, v);
+      assert.match(v, /^[A-Za-z ]+\. Played .+\. (A little b|B)etter was .+\.$/);
+    }
+    assert.match(verdict(g, 'strong'), /bar\/21\*/);
+  }
 });
 
 // ------------------------------------------------------------------ the copy deck: checker plays

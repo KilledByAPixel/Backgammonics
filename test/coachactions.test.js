@@ -11,6 +11,7 @@ import { Turn } from '../src/turn.js';
 import { legalPlays, formatPlay } from '../src/board.js';
 import { annotate, gradePlay, hintList } from '../src/coach.js';
 import { resolveLevel } from '../src/wording.js';
+import { diceWords } from '../src/access.js';
 
 const BEST = '8/5 6/5', POOR = '24/23 24/21';
 const playOf = (node, text) => legalPlays(node.pos, node.dice).find(p => formatPlay(p.steps) === text);
@@ -46,7 +47,7 @@ function setup(game, over = {}) {
     },
     coach: { inGame: () => page.inGame },
     whoIn: c => c === page.settings.human ? 'you' : 'the AI',
-    diceText: d => `${d[0]}-${d[1]}`,
+    diceText: diceWords,
     coachLevel: () => resolveLevel(page.settings.coachFor, page.settings.level),
     canRoll: () => page.canRoll, cubeHint: () => page.cubeHint,
     feedbackNode: () => page.feedback || null,
@@ -181,7 +182,7 @@ test('Try it instead: the coach\'s play as a branch from the same roll; Back to 
   assert.equal(page.overShown, null);
   assert.deepEqual(page.calls.map(c => c[0]), ['cancelAI', 'playSound', 'afterChange']);
   assert.deepEqual(page.calls[1], ['playSound', 'undo']);
-  assert.equal(page.said.at(-1), `Back to 3-1. The coach's play: ${BEST}.`);
+  assert.equal(page.said.at(-1), `Back to 3 and 1. The coach's play: ${BEST}.`);
   assert.equal(actions.backToMine(), true);
   assert.deepEqual(page.calls.at(-1), ['goTo', mine.id, { verdict: false }]);
   // Nothing to try: the best play, a node no longer in the game, a node with no backTo.
@@ -221,7 +222,7 @@ test('Find better moves yourself: Try again goes back to the roll, Show answer s
   actions.reveal(mine);
   assert.equal(mine.revealed, true);
   assert.equal(roll.helped, true);
-  assert.equal(page.said.at(-1), `Coach: Blunder: ${POOR} — better was ${BEST}.`);
+  assert.equal(page.said.at(-1), `Coach: Blunder. Played ${POOR}. Better was ${BEST}.`);
   // A cube decision: made again from where it was made; Show answer says the cube's verdict.
   const cube = { kind: 'double', id: 99, parent: roll };
   page.calls.length = 0;

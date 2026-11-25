@@ -10,9 +10,11 @@ import { legalPlays, formatPlay } from '../src/board.js';
 import { annotate, gradePlay, gradeCube, gradesNode } from '../src/coach.js';
 import { holds } from '../src/explain.js';
 import { resolveLevel, levelGrade, describe, cubeVerdict } from '../src/wording.js';
+import { diceWords } from '../src/access.js';
 
 const SIDE_NAME = { 1: 'Light', 2: 'Dark' };
 const BEST = '8/5 6/5', POOR = '24/23 24/21';
+const BEST_W = '8 to 5, 6 to 5', POOR_W = '24 to 23, 24 to 21';   // the same plays in words
 const playOf = (node, text) => legalPlays(node.pos, node.dice).find(p => formatPlay(p.steps) === text);
 const read = (key, steps, equity, win) => ({ key, steps, text: formatPlay(steps), equity, cubeless: equity, out: [win, 0, 0, 0, 0], plies: 2 });
 
@@ -69,7 +71,7 @@ function setup(game, { settings: over = {}, vars: more = {} } = {}) {
     $, coach: { wants: () => false }, SIDE_NAME,
     who: c => !page.settings.human ? SIDE_NAME[c] : c === page.settings.human ? 'You' : 'AI',
     whoIn: c => !page.settings.human ? SIDE_NAME[c] : c === page.settings.human ? 'you' : 'the AI',
-    diceText: d => `${d[0]}-${d[1]}`,
+    diceText: diceWords,
     isGraded: node => gradesNode(node, page.settings.human, page.settings.gradeAI),
     coachLevel: () => resolveLevel(page.settings.coachFor, page.settings.level),
     heldBack: () => false,
@@ -150,7 +152,7 @@ test('reasonsFor follows the grade as the level shows it: an inaccuracy has reas
   assert.deepEqual(strong, describe(holds(g.facts, levelGrade(g, 'strong')), { level: 'strong', who: 'You', whose: 'your' }));
   page.settings.coachFor = 'beginner';
   assert.deepEqual(card.reasonsFor(mine), [], 'a beginner told "Good move" is given no fault');
-  assert.equal(card.gradeSpeech(mine), `Coach: Good move: ${POOR} — a little better was ${BEST}.`);
+  assert.equal(card.gradeSpeech(mine), `Coach: Good move. Played ${POOR_W}. A little better was ${BEST_W}.`);
   page.settings.coachFor = 'club';
   assert.deepEqual(card.reasonsFor(mine), describe(holds(g.facts, levelGrade(g, 'club')), { level: 'club', who: 'You', whose: 'your' }));
   assert.ok(card.reasonsFor(mine).length > 0);
@@ -160,16 +162,16 @@ test('gradeSpeech: the verdict and reasons; Find better moves yourself keeps the
   const { game, mine } = opening();
   const { card, page } = setup(game);
   const reasons = card.reasonsFor(mine);
-  assert.equal(card.gradeSpeech(mine), ['Coach:', `Blunder: ${POOR} — better was ${BEST}.`, ...reasons].join(' '));
+  assert.equal(card.gradeSpeech(mine), ['Coach:', `Blunder. Played ${POOR}. Better was ${BEST}.`, ...reasons].join(' '));
   page.settings.coachFor = 'beginner';
-  assert.match(card.gradeSpeech(mine), new RegExp(`^Coach: Big mistake: ${POOR} — better was ${BEST}\\.`));
+  assert.match(card.gradeSpeech(mine), new RegExp(`^Coach: Big mistake\\. Played ${POOR_W}\\. Better was ${BEST_W}\\.`));
   page.settings.coachFor = 'strong';
   page.settings.findYourself = true;
   const kept = card.gradeSpeech(mine);
   assert.match(kept, /^Coach: Blunder\. There was a better play here\. Can you find it\?/);
   assert.ok(!kept.includes(BEST), `the coach's play is not named: ${kept}`);
   mine.revealed = true;
-  assert.match(card.gradeSpeech(mine), new RegExp(`^Coach: Blunder: ${POOR} — better was ${BEST}\\.`), 'Show answer');
+  assert.match(card.gradeSpeech(mine), new RegExp(`^Coach: Blunder\\. Played ${POOR}\\. Better was ${BEST}\\.`), 'Show answer');
   assert.deepEqual(card.answerTexts(mine), [BEST]);
   // The best play found again on a roll gone back to with Try again, without help.
   const found = opening(BEST);
@@ -195,7 +197,7 @@ test('a missed double: in the card, said with its grade, and Try doubling instea
   assert.equal(card.CUBE_DID.double, 'doubled');
   card.renderCoach();
   const html = page.els.get('#feedback').html;
-  assert.ok(html.includes('<b>You</b> rolled 6-6 without doubling'), html);
+  assert.ok(html.includes('<b>You</b> rolled double 6 without doubling'), html);
   assert.ok(html.includes(`data-act="trycube" data-id="${roll.id}">Try doubling instead</button>`), html);
 });
 
@@ -205,7 +207,7 @@ test('renderCoach: the verdict, Try it instead, a first tap that keeps the previ
   card.renderCoach();
   const fb = page.els.get('#feedback');
   assert.match(fb.html, /class="pill" style="--pill:#d2413a;--pill-ink:#ffffff">Blunder</);
-  assert.ok(fb.html.includes(`Blunder: ${POOR} — better was ${BEST}.`), fb.html);
+  assert.ok(fb.html.includes(`Blunder. Played ${POOR}. Better was ${BEST}.`), fb.html);
   assert.ok(fb.html.includes(`data-act="try" data-id="${mine.id}">Try ${BEST} instead</button>`), fb.html);
   assert.equal(page.els.get('#coachNote').hidden, true);
   // The buttons, as a click on each finds them.
@@ -256,7 +258,7 @@ test('renderCoach: Find better moves yourself, a grade still to come, and the co
 test('the badge: the grade of the player\'s latest decision on the card, drawn by renderCoach', () => {
   const { game, mine } = opening();
   const { card, page } = setup(game);
-  const blunder = { text: 'Blunder · 3-1', color: '#d2413a', ink: '#ffffff', aria: 'Coach: Blunder. You played 3-1. Show the coach\'s comments.' };
+  const blunder = { text: 'Blunder · 3-1', color: '#d2413a', ink: '#ffffff', aria: 'Coach: Blunder. You played 3 and 1. Show the coach\'s comments.' };
   assert.deepEqual(card.badge(), blunder);
   // The AI's reply, after it on the card: the badge is still about the player's play.
   reply(game, [5, 2]);

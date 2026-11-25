@@ -145,7 +145,7 @@ test('no legal play passes by itself, twice running', async () => {
       // Read in the same script as the roll: with ?fast the pass follows a moment later.
       const said = await p.eval(`(() => { const ok = gammon.roll(${dice}); return { ok, text: document.querySelector('#message').textContent }; })()`);
       assert.equal(said.ok, true);
-      assert.match(said.text, new RegExp(`You rolled ${dice[0]}-${dice[1]}: no legal move\\.`), `round ${round}: the status line says so, with this round's dice`);
+      assert.match(said.text, new RegExp(`You rolled ${dice[0]} and ${dice[1]}: no legal move\\.`), `round ${round}: the status line says so, with this round's dice`);
       await p.settle();
       assert.equal(await passes(), round, `round ${round}: a play node with no steps, made without a click`);
       assert.equal(await p.eval(`gammon.game.line().filter(n => n.kind === 'play' && n.side === 2 && n.steps.length === 0).length`), round, `round ${round}: the AI passed too`);
