@@ -433,6 +433,54 @@ test('with "Roll for me" on, a countdown: "Rolling in 3", 2, 1, and a click on i
   });
 });
 
+const autoRollOn = on => `(() => { const e = document.querySelector('#optAutoRoll'); e.checked = ${on}; e.dispatchEvent(new Event('change')); })()`;
+const sleep = ms => `new Promise(r => setTimeout(r, ${ms}))`;
+
+test('during the countdown: a click on a checker leaves the count going; New game pauses it, and a cancel starts it again', async () => {
+  await browser.withPage({ query: '' }, async p => {
+    await p.eval(autoRollOn(true));
+    await p.eval(`gammon.newGame({ human: 1, level: 3, cube: true, seed: 11 })`);
+    // A checker clicked at "Rolling in 3": the line keeps counting.
+    await p.click(12);
+    await p.until(`document.querySelector('#message').textContent === 'Rolling for you in 2…'`, 'the line to count on to 2');
+    // New game: the count stops while the dialog is open.
+    await p.eval(`gammon.newGame({ human: 1, level: 3, cube: true, seed: 11 })`);
+    await p.eval(`document.querySelector('#btnNew').click()`);
+    await p.eval(sleep(3600), { awaitPromise: true });
+    assert.equal((await p.state()).phase, 'opening', 'nothing rolled behind the dialog');
+    await p.eval(`(d => { d.returnValue = ''; d.close(); })(document.querySelector('#newGameDlg'))`);
+    assert.equal(await p.eval(`document.querySelector('g.roll-dice .roll-label').textContent`), 'Rolling in 3', 'cancelled: the count starts again');
+    await p.until(`gammon.state().phase !== 'opening'`, 'the roll after the count');
+    await p.settle();
+  });
+});
+
+test('a roll taken back is the present: no "Earlier position", no AI dice; "Roll for me" does not roll it again; a double in the count', async () => {
+  await browser.withPage({}, async p => {
+    await p.newGame({ human: 1, level: 3, cube: true, seed: 11 });
+    await untilAIMoved(p);
+    const at = await p.eval('gammon.game.current.id');
+    // In the count, with the cube in reach: the line says so, and a double is made there.
+    const counted = await p.eval(`(() => { ${autoRollOn(true)}; return { line: document.querySelector('#message').textContent,
+      label: document.querySelector('g.roll-dice .roll-label').textContent }; })()`);
+    assert.deepEqual(counted, { line: 'Your turn. Rolling for you in 3, or double first.', label: 'Rolling in 3' });
+    await p.settle();
+    assert.equal((await p.state()).phase, 'play', 'it rolled');
+    // Take back: the same roll point, as the present.
+    assert.equal(await p.eval('gammon.takeBack()'), true);
+    await p.settle();
+    assert.equal(await p.eval('gammon.game.current.id'), at, 'back at the roll');
+    const s = await p.state();
+    assert.equal(s.phase, 'roll', '"Roll for me" does not roll a position gone back to');
+    assert.equal(await p.text('#message'), 'Your turn. Click to roll, or double first.');
+    const left = await p.eval(LEFTOVERS);
+    assert.ok(left.arrows > 0 && left.dice === 0 && left.rollable, `the AI's arrows, no dice: ${JSON.stringify(left)}`);
+    await p.eval(autoRollOn(false));
+    assert.equal(await p.eval('gammon.double()'), true, 'a double from here');
+    await p.settle();
+  });
+});
+
 test('the roll button lights blue under the mouse, and says "Tap to roll" once the screen is touched', async () => {
   await browser.withPage({}, async p => {
     const label = () => p.eval(`document.querySelector('g.roll-dice .roll-label').textContent`);

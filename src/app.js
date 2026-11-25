@@ -232,7 +232,7 @@ function newGame(g = new Game({ cube: settings.cube })) {
   clearCoachViews();
   game = g;
   turn = null; turnNode = null; resumePaths = null; overShown = null; live = true; prompted = null;
-  flashMsg = null;
+  flashMsg = null; autoRolled = null;
   afterChange();
 }
 
@@ -260,8 +260,8 @@ function syncTurn() {
   if (paths) try { turn.resume(paths); } catch { turn = new Turn(node.pos, node.dice); }
 }
 
-// What happens next by itself: the AI's turn, the player's roll when there is
-// nothing to decide before it, the pass when a roll can't be played, or the
+// What happens next by itself: the AI's turn, the player's roll with "Roll for
+// me" (after its countdown, autoRolls), the pass when a roll can't be played, or the
 // play when the turn on the board is complete (a roll with one legal play, or
 // a finished turn found on the board after a reload).
 function proceed() {
@@ -304,8 +304,11 @@ function holdTurn() { drop(flowTimer); flowTimer = null; }
 // sees where the other side moved, until the roll; after a roll "Roll for me"
 // made (autoRolled), until the first checker moves. A finished game is not
 // now: its last play keeps its arrows and dice.
-const isNow = node => node === game.current && !node.children.length && node.phase === 'roll' && !game.isOver(node);
-const atEnd = node => node === game.current && !node.children.length && !game.isOver(node);
+// The present is the end of the line, or a position gone back to in play
+// (`live`: a take-back, Try again), not one being stepped through.
+const present = node => node === game.current && (live || !node.children.length) && !game.isOver(node);
+const isNow = node => present(node) && node.phase === 'roll';
+const atEnd = present;
 // The arrows of the play before are up at the end of the line (see isNow);
 // dice in the air are the roll begun (not on the record until they settle).
 const keepsArrows = node => atEnd(node) && (node.phase === 'roll' && node.kind === 'play' && node.steps.length > 0 && !page.rolling
@@ -359,6 +362,7 @@ function roll(d1, d2, auto = false) {
     return false;
   }
   if (!auto) { hush(); flashMsg = null; }   // the player has moved on: the line says what the roll means
+  holdTurn(); counting = 0;   // a countdown the click overtook ends here
   picked = [0, 0];
   playSound('dice');
   if (!rollEffect(rollSide(node), () => rolled(node, dice, auto))) return rolled(node, dice, auto);
@@ -422,7 +426,8 @@ function onPoint(slot) {
   if (page.aiNode || page.rolling) return;   // the AI's turn, from its roll to its last checker, or dice in the air: clicks do nothing
   const node = game.current;
   if (!turn || turnNode !== node) {
-    if (canRoll(node)) flash(autoRolls(node) ? `${countLine()}…` : `${rollWords(node)} first.`);
+    if (autoRolls(node)) return;   // the countdown's line already says what comes (a flash would freeze it)
+    if (canRoll(node)) flash(`${rollWords(node)} first.`);
     else if (node.phase === 'play') flash('It\'s the AI\'s turn in this position. Press "AI move" to let it play, or step forward.');
     return;
   }
@@ -998,11 +1003,13 @@ function renderNav() {
 // "Your turn." for the player, "AI's turn." for the AI, "Light's turn." in study mode.
 const turnLead = c => !settings.human ? `${SIDE_NAME[c]}'s turn.` : c === settings.human ? 'Your turn.' : "AI's turn.";
 
-// "Roll for me" is about to roll here (proceed): study mode never rolls by
-// itself (the dice may be set by hand), nor does an earlier position. It rolls
-// with the cube in play too, after a countdown (PACE.count, `counting` the
-// seconds left) in which the player may still double, or click to roll now.
-const autoRolls = node => canRoll(node) && !!settings.human && settings.autoRoll && (live || !node.children.length);
+// "Roll for me" is about to roll here (proceed): only at a position not rolled
+// from before. Study mode never rolls by itself (the dice may be set by hand),
+// nor does an earlier position, nor one gone back to (a take-back, Try again
+// on a cube decision: the player came back to decide). It rolls with the cube
+// in play too, after a countdown (PACE.count, `counting` the seconds left) in
+// which the player may still double, or click to roll now.
+const autoRolls = node => canRoll(node) && !!settings.human && settings.autoRoll && !node.children.length;
 let counting = 0;
 
 // The button's words: "Rolling in 3" while "Roll for me" counts down; else
@@ -1035,7 +1042,7 @@ function renderStatus() {
   else if (page.rolling) { lead = node.phase === 'opening' ? '' : turnLead(c); text = 'Rolling…'; }
   else {
     // Short, so the line never wraps further and moves the controls below it.
-    if (node.children.length) before = 'Earlier position · ';
+    if (node.children.length && !live) before = 'Earlier position · ';
     const first = canDouble(node) ? ', or double first' : '';
     if (node.phase === 'opening') text = before ? 'The start of the game.' : autoRolls(node) ? `${countLine()}…` : `${rollWords(node)} and see who starts.`;
     else if (before && node.phase === 'answer') text = `${who(c)} doubled. ${who(3 - c)} to take or pass.`;
@@ -1116,6 +1123,7 @@ function openNewGame() {
   f.elements.level.value = String(ladderLevel()); // a finished game moves the ladder
   f.elements.cube.checked = settings.cube;
   dlg.returnValue = ''; // Esc keeps the previous returnValue, which would re-run newGame()
+  holdTurn(); counting = 0;   // nothing rolls or plays by itself behind the dialog; a cancel starts it again (setupDialog)
   dlg.showModal();
 }
 
@@ -1124,7 +1132,7 @@ function setupDialog() {
     `<label class="level"><input type="radio" name="level" value="${i}"><span><b>${i + 1} · ${l.name}</b><small>${l.blurb}</small></span></label>`).join('');
   const dlg = $('#newGameDlg'), f = dlg.querySelector('form');
   dlg.addEventListener('close', () => {
-    if (dlg.returnValue !== 'ok') return;
+    if (dlg.returnValue !== 'ok') { render(); proceed(); return; }   // cancelled: what was held goes on
     settings.human = +f.elements.color.value;
     settings.level = +f.elements.level.value;
     settings.cube = f.elements.cube.checked;
@@ -1268,7 +1276,7 @@ function setupControls() {
   $('#btnUndo').onclick = keep(takeBack);
   $('#btnHint').onclick = toggleHint;
   $('#btnThreat').onclick = toggleThreat;
-  $('#btnAI').onclick = () => aiMove(true);
+  $('#btnAI').onclick = () => { holdTurn(); counting = 0; aiMove(true); };   // overtakes a countdown
   $('#btnResign').onclick = resign;
   $('#btnNew').onclick = openNewGame;
   $('#btnExport').onclick = exportGame;

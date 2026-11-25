@@ -12,7 +12,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
     npm test                           = node --test test/*.test.js  (443 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
-    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (81 tests, about 4 to 5 minutes; see Browser tests)
+    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (83 tests, about 4 to 5 minutes; see Browser tests)
     npm run test:browser -- --dev test/browser/driver.test.mjs    the source page instead of the build; one file
     npm run test:all                   npm test, then npm run test:browser
     npm run build                      dist/: classic scripts, stamped files, backgammonics.zip
@@ -168,7 +168,7 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
 
 **After a change to `src/app.js` or `src/page/*`, run `npm run test:browser`.**
 The node suite does not load the page; these tests are what hold it. The
-whole suite is 81 tests in about four to five minutes (one Chrome per
+whole suite is 83 tests in about four to five minutes (one Chrome per
 file; 285 s on 2026-11-25, 165 s on 2026-10-03 after the final fixes, 189 s and 187 s in a row
 before them; 151 to 272 s over the runs before that). The spread is the machine's load, not any one
 test: the same whole game took 6 s on one run and 29 s on another. Nothing in it sleeps. A few tests were
@@ -493,7 +493,10 @@ The preview pane pauses animation and times out screenshots while hidden. So:
   2026-11-25), after a countdown: the button reads "Rolling in 3", 2, 1 and
   the status line "Rolling for you in 3, or double first." (`PACE.count`
   seconds, one tracked timer a second, `counting`; with `?fast` each is a
-  microtask). In it the player may double, or click the button to roll now.
+  microtask). In it the player may double, or click the button to roll now
+  (a click on a checker does not interrupt it). It never runs at a position
+  gone back to (a take-back, Try again: `autoRolls` wants no children), and
+  New game holds it while its dialog is open (a cancel starts it again).
 - The button to roll says "Tap to roll" where the screen is worked by a
   finger (`(pointer: coarse)` at load, or the last `pointerdown` a touch;
   a mouse's turns it back), else "Click to roll": `rollWords()` in `app.js`,
@@ -530,7 +533,7 @@ listed in the comment above `render` in `src/view.js`. Added in feel pass 1:
   bar) that can move with the dice left (`Turn.movablePoints()`). Always on;
   left out while a checker is picked up, on the AI's turn, while the dice are
   in the air, and at earlier positions.
-- Only "now" (`isNow` in `app.js`: the end of the line, a side to roll, not over): no previous dice, but the previous play's arrows stay (`keepsArrows`), so the player sees where the other side moved, until the next roll starts (the dice in the air end them) or the game moves on (a double); a reload or a step back to the end shows them again. After a roll "Roll for me" made (`autoRolled`) they stay until the first checker moves. (Until 2026-11-25 they lingered only 1.2 s; the owner asked for them to stay.)
+- Only "now" (`isNow` in `app.js`: a side to roll, not over, at the end of the line or at a position gone back to in play, `live`: a take-back, Try again; not one being stepped through): no previous dice, but the previous play's arrows stay (`keepsArrows`), so the player sees where the other side moved, until the next roll starts (the dice in the air end them) or the game moves on (a double); a reload or a step back to the end shows them again. After a roll "Roll for me" made (`autoRolled`) they stay until the first checker moves. (Until 2026-11-25 they lingered only 1.2 s; the owner asked for them to stay.)
   Earlier positions and a finished game keep their play's arrows and dice; at the end of the line the arrows do not come back once the next roll is made.
 
 ## Fixtures from GNU Backgammon
