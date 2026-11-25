@@ -95,7 +95,8 @@ let picked = [0, 0];         // study mode: the dice chosen by hand so far
 let coachOff = false;        // the engine's data didn't load: it plays by pip count, and the coach says nothing
 let coachNote = '';          // why the coach is off
 let overShown = null;        // the finished position whose result was announced
-let swallowClick = false;    // a board click that only ended an armed preview
+let swallowClick = false;    // a board click that only ended an armed preview or a play kept shown by a tap
+let restoring = false;       // setHTML is putting the focus back after a redraw: not a focus of the player's
 let lastPointer = '';        // the last pointer used (mouse, touch, pen), or '' after a key
 let locatePt = null;         // a point the player is hovering in the coach's text (a slot): ringed on the board
 let prompted = null;         // the node whose "what to do now" was said
@@ -116,8 +117,8 @@ let lingerNode = null, lingerTimer = null;   // the node whose previous play's a
 // and picked stay here, and TOGGLES, the toggle-key table, is imported).
 // Beside them, getters of the old names over the module state this file and
 // other modules read: aiNode (page.ai's), rolling (page.diceRoll's), hintOn,
-// threat, peek, armed and ending (page.coachActions': what the coach shows on
-// request). A getter over a module's state (these, the timers' isBusy, any
+// threat, peek, pinned, armed and ending (page.coachActions': what the coach
+// shows on request). A getter over a module's state (these, the timers' isBusy, any
 // page.<module>.<getter>) throws if read before that module is made: nothing
 // that runs at load reads one before its section.
 // Each factory is given only the hooks it needs, never `page`; a module that
@@ -126,8 +127,9 @@ let lingerNode = null, lingerTimer = null;   // the node whose previous play's a
 // coachCard, review, cubeUI, keys); its own state it keeps and shows through
 // getters (page.ai.node, page.diceRoll.rolling, page.coachActions.peek). The
 // card writes one of the actions' (armed, on a first tap of Try) through
-// their setter. Two hooks reach the same thing by another road and are
-// equivalent: the timers' isFast() and the dice's vars.fast both read `fast`,
+// their setter, and this file another (pinned, on a tap of a chip). Two hooks
+// reach the same thing by another road and are equivalent: the timers'
+// isFast() and the dice's vars.fast both read `fast`,
 // and persist's stopCoach() is the coach.stop() of the queue others get whole.
 // A module reaches another module's functions only through the hooks made
 // here (page.timers.later), never by importing it.
@@ -138,6 +140,7 @@ const page = {
   get threat() { return page.coachActions.threat; },
   get peek() { return page.coachActions.peek; },
   get armed() { return page.coachActions.armed; },
+  get pinned() { return page.coachActions.pinned; },
   get ending() { return page.coachActions.ending; },
   // Everything the page does by itself after a pause (src/page/timers.js):
   // settle() waits for it, as for the AI's turn; settle({ coach: true }) for the coach as well.
@@ -601,7 +604,7 @@ const nodeById = id => {
 // ------------------------------------------------------------------ the coach on request
 // The hint, Their idea, the Try preview, Try it instead, Back to my move and
 // Find better moves yourself, and what the coach shows on request
-// (page.hintOn, page.threat, page.peek, page.armed, page.ending)
+// (page.hintOn, page.threat, page.peek, page.pinned, page.armed, page.ending)
 // (src/page/coach-actions.js). Made before the card, which calls into it; what
 // it needs from the card, and cubeHint (page.cubeUI's), is reached when called.
 page.coachActions = makeCoachActions({
@@ -621,7 +624,7 @@ page.coachActions = makeCoachActions({
 });
 const {
   clearCoachViews, hintsFor, hintsWanted, toggleHint, threatPlay, toggleThreat, threatHtml,
-  disarm, peekAt, tryInstead, backToMine, retry, reveal,
+  showPlay, disarm, peekAt, tryInstead, backToMine, retry, reveal,
 } = page.coachActions;
 
 // ------------------------------------------------------------------ the coach's card
@@ -648,7 +651,7 @@ page.coachCard = makeCoachCard({
   hintsWanted, hintsFor, cubeHint: node => cubeHint(node), threatHtml, peekAt, tryInstead, tryCube: node => tryCube(node), backToMine, retry, reveal,
 });
 const {
-  recentPlays, feedbackNode, cardEntries, cubeFeedbackNode, sideCtx, reasonsFor, answerTexts,
+  recentPlays, feedbackNode, cardEntries, cubeFeedbackNode, sideCtx, reasonsFor, answerTexts, chipSpec,
   gradeSpeech, CUBE_DID, cubeSpeech, renderCoach, resetCoachHeight, setupCoachCard,
 } = page.coachCard;
 
@@ -727,10 +730,13 @@ function setHTML(el, html) {
   el._html = html;
   const f = document.activeElement;
   const sel = f && f !== el && el.contains(f) && (f.id ? `#${CSS.escape(f.id)}`
-    : ['act', 'id'].filter(k => f.dataset && f.dataset[k]).map(k => `[data-${k}="${CSS.escape(f.dataset[k])}"]`).join(''));
+    : ['act', 'id', 'chip'].filter(k => f.dataset && f.dataset[k]).map(k => `[data-${k}="${CSS.escape(f.dataset[k])}"]`).join(''));
   el.innerHTML = html;
   const again = sel && el.querySelector(sel);
-  if (again) again.focus({ preventScroll: true });
+  // The focus put back is not the player's: a chip or Try button given it again shows nothing
+  // (what the card shows was settled before this redraw, or ended by it).
+  restoring = true;
+  try { if (again) again.focus({ preventScroll: true }); } finally { restoring = false; }
 }
 
 // Graph dot for a play or a cube decision flagged at the coach's level.
@@ -862,10 +868,11 @@ function renderBoard() {
   const sh = settings.show;
   labelBoard();
   if (page.peek) {
-    const n = page.peek.node, by = n.pos.turn;
+    // A play shown (a chip, or Try's preview): the roll it was played from, its dice, and the play in its colour.
+    const n = page.peek.node, by = n.pos.turn, color = page.peek.color, paint = list => color ? list.map(x => ({ ...x, color })) : list;
     view.render({ pos: n.pos, bottom: settings.human || 1, numbers: sh.numbers, pips: sh.pips, dice: n.dice, used: [], diceSide: by,
       cube: cubeShownAt(n, false),
-      ghost: ghostsOf(by, page.peek.steps), last: arrowsOf(by, page.peek.steps), locate: locatePt });
+      ghost: paint(ghostsOf(by, page.peek.steps)), last: paint(arrowsOf(by, page.peek.steps)), locate: locatePt });
     return;
   }
   const { node, steps, pos } = shown(), side = node.pos.turn;
@@ -1002,7 +1009,7 @@ function renderStatus() {
   const el = $('#message');
   let lead = '', text = '', kind = '', before = '';
   const node = game.current, c = node.pos.turn, mine = !!turn && turnNode === node;
-  if (page.peek) text = `Coach's choice: ${page.peek.text}.`;
+  if (page.peek) text = page.peek.best ? `Coach's choice: ${page.peek.text}.` : `Showing: ${page.peek.text}.`;
   else if (flashMsg) { text = flashMsg.text; kind = flashMsg.kind; }
   else if (page.aiNode) { lead = turnLead(settings.human ? aiSide() : actor(page.aiNode)); text = page.aiNode.phase === 'roll' ? 'Rolling…' : 'Moving…'; }
   else if (game.isOver(node)) text = `Game over. ${resultText(game.result(node))}`;
@@ -1142,31 +1149,54 @@ function setupControls() {
   $('#optGradeAI').onchange = e => { settings.gradeAI = e.target.checked; save(); render(); };
   $('#optFindYourself').onchange = e => { settings.findYourself = e.target.checked; save(); render(); };
 
-  // Pointing at (or tabbing to) a Try button previews the coach's play on the board.
+  // Pointing at (or tabbing to) a play's chip shows that play on the board, and a
+  // Try button the coach's play; leaving it puts the board back. A tap keeps a
+  // chip's play shown (pinned) and a first tap on Try its preview (armed), until
+  // the next tap: pointing at or focusing anything else meanwhile changes nothing.
   const tryOf = el => el && el.closest ? el.closest('[data-act=try]') : null;
-  const peekFrom = btn => {
-    const node = btn ? nodeById(+btn.dataset.id) : null;
-    // A preview kept on by a first tap stays until it's ended (a tap elsewhere, a play, Esc):
-    // pointing at or focusing anything else in the card doesn't change it.
-    if (page.ending || (page.armed && node !== page.armed)) return;
-    peekAt(node);
+  const chipOf = el => el && el.closest ? el.closest('[data-chip]') : null;
+  const shownBy = el => tryOf(el) || chipOf(el);
+  const showFrom = el => {
+    if (page.ending || restoring || page.armed || page.pinned) return;
+    if (!el) showPlay(null);
+    else if (el.dataset.chip) showPlay(chipSpec(el.dataset.chip));
+    else peekAt(nodeById(+el.dataset.id));
   };
-  const fbox = $('#feedback');
-  fbox.addEventListener('pointerover', e => peekFrom(tryOf(e.target)));
-  fbox.addEventListener('pointerout', e => { if (!page.armed && !tryOf(e.relatedTarget)) peekFrom(null); });
-  fbox.addEventListener('focusin', e => {
-    peekFrom(tryOf(e.target));
-    if (page.peek) announce(`Coach's choice: ${page.peek.text}.`);
-  });
-  fbox.addEventListener('focusout', e => { if (!page.armed && !tryOf(e.relatedTarget)) peekFrom(null); });
-  // A tap outside the armed Try button ends its preview; one on the board plays nothing.
+  for (const id of ['#feedback', '#hintBox', '#threatBox']) {
+    const box = $(id);
+    box.addEventListener('pointerover', e => showFrom(shownBy(e.target)));
+    box.addEventListener('pointerout', e => { if (!shownBy(e.relatedTarget)) showFrom(null); });
+    box.addEventListener('focusin', e => {
+      if (restoring) return;
+      const el = shownBy(e.target);
+      showFrom(el);
+      if (el && page.peek) announce(el.dataset.chip ? `Showing: ${page.peek.text}.` : `Coach's choice: ${page.peek.text}.`);
+    });
+    box.addEventListener('focusout', e => { if (!shownBy(e.relatedTarget)) showFrom(null); });
+    // A tap on a chip keeps its play shown, and a second tap on it puts the board back.
+    box.addEventListener('click', e => {
+      const c = chipOf(e.target);
+      if (!c || lastPointer !== 'touch') return;
+      const key = c.dataset.chip, spec = page.pinned === key ? null : chipSpec(key);
+      page.coachActions.pinned = spec ? key : null;
+      showPlay(spec);
+    });
+  }
+  // A tap outside the armed Try button ends its preview, and one outside a chip a
+  // play kept shown; one on the board plays nothing.
   document.addEventListener('keydown', () => { lastPointer = ''; }, true);
   document.addEventListener('pointerdown', e => {
     lastPointer = e.pointerType;
     swallowClick = false;
-    if (!page.armed || (e.target.closest && e.target.closest('[data-act=try]'))) return;
+    const onBoard = !!(e.target.closest && e.target.closest('.board-svg'));
+    if (page.pinned && !chipOf(e.target)) {
+      page.coachActions.pinned = null;
+      showPlay(null);
+      if (onBoard) swallowClick = true;
+    }
+    if (!page.armed || tryOf(e.target)) return;
     disarm();
-    if (e.target.closest && e.target.closest('.board-svg')) swallowClick = true;
+    if (onBoard) swallowClick = true;
   }, true);
   // Hovering (or focusing) a point the coach names rings it on the board.
   const locate = slot => { if (slot !== locatePt) { locatePt = slot; renderBoard(); } };
@@ -1257,8 +1287,10 @@ window.gammon = {
       cube: game.cubeOn ? { ...node.pos.cube } : null, mustAnswer: mustAnswer(node),
       aiThinking: page.ai.thinking,
       coachBusy: coach.busy, coachOff, notSaved: page.persist.notSaved,
-      // What the coach is showing on request: the hint, their idea, and the Try preview (kept on by a first tap: armed).
-      hint: page.hintOn, threat: page.threat === node, preview: { on: !!page.peek, armed: !!page.armed },
+      // What the coach is showing on request: the hint, their idea, and the play shown on the board
+      // (a chip's or Try's: null when none; armed: Try's kept by a first tap; pinned: the key of a chip's kept by a tap).
+      hint: page.hintOn, threat: page.threat === node,
+      preview: page.peek ? { text: page.peek.text, color: page.peek.color || null, armed: !!page.armed, pinned: page.pinned } : null,
       over: game.isOver(node), result: game.result(node), score: { ...score },
     };
   },

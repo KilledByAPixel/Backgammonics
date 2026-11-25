@@ -80,6 +80,32 @@ test('31. The coach badge on a desktop, 1280 × 900: the card is beside the boar
   });
 });
 
+// A flagged play on the card at 360 wide (the seed 1 blunder of coach.test.mjs: the last legal
+// play of a roll, at Normal): its chips wrap inside the card, and nothing scrolls sideways.
+test('40. A flagged play\'s chips on a phone, 360 × 740: they wrap inside the card, no sideways scroll', async () => {
+  await browser.withPage({ viewport: { width: 360, height: 740, mobile: true } }, async p => {
+    await p.eval(`(() => { const e = document.querySelector('#optCoach'); e.value = 'normal'; e.dispatchEvent(new Event('change')); })()`);
+    await p.newGame({ human: 1, level: 3, cube: false, seed: 1 });
+    let flagged = false;
+    for (let turns = 0; turns < 5 && !flagged; turns++) {
+      await p.settle();
+      if ((await p.state()).canRoll) { await p.clickDice(); await p.settle(); }
+      const plays = await p.legal();
+      if (plays.length > 1) await p.playTurn({ pick: plays.length - 1 });
+      await p.settle({ coach: true, ms: 60000 });
+      flagged = (await p.count('#feedback [data-chip$=":best"]')) > 0;
+    }
+    assert.ok(flagged, `a better play named on the card: ${await p.text('#feedback')}`);
+    const r = await p.eval(`(() => {
+      const card = document.querySelector('section.card.coach').getBoundingClientRect();
+      return { scrollWidth: document.documentElement.scrollWidth, innerWidth,
+        out: [...document.querySelectorAll('#feedback [data-chip]')].map(e => e.getBoundingClientRect()).filter(b => b.left < card.left || b.right > card.right).length };
+    })()`);
+    assert.ok(r.scrollWidth <= r.innerWidth && r.innerWidth === 360, `no sideways scroll: ${r.scrollWidth} in ${r.innerWidth}`);
+    assert.equal(r.out, 0, 'every chip inside the card');
+  });
+});
+
 // The player pills: on a phone only who and the pip count, each on one line; on a desktop also
 // the checkers borne off and the AI's level (the "·" before "0 off" is drawn by CSS, so not in innerText).
 const PILLS = `[...document.querySelectorAll('.player:not([hidden])')].map(p => ({ text: p.innerText.replace(/\\s+/g, ' ').trim(), h: Math.round(p.getBoundingClientRect().height) }))`;

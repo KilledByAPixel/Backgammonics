@@ -9,7 +9,7 @@ import { makeCoachActions } from '../src/page/coach-actions.js';
 import { Game } from '../src/game.js';
 import { Turn } from '../src/turn.js';
 import { legalPlays, formatPlay } from '../src/board.js';
-import { annotate, gradePlay, hintList } from '../src/coach.js';
+import { annotate, gradePlay, hintList, GRADES } from '../src/coach.js';
 import { resolveLevel } from '../src/wording.js';
 import { diceWords } from '../src/access.js';
 
@@ -133,7 +133,14 @@ test('Their idea: from the player\'s play, the rolls the other side wants most a
   mine.analysisDone = true;
   const html = actions.threatHtml();
   assert.ok(html.includes('the AI would most like to roll <b>6-6, 5-5 or 6-5</b>, and least <b>1-1, 2-1 or 4-1</b>.'), html);
-  assert.ok(html.includes(`after <b>${BEST}</b>`), html);
+  assert.ok(html.includes(`after <button type="button" class="chip" data-chip="${mine.id}:played">${BEST}</button>,`), html);
+  // Below Strong: the play and the rolls in words.
+  page.settings.coachFor = 'club';
+  const words = actions.threatHtml();
+  assert.ok(words.includes('the AI would most like to roll <b>double 6, double 5 or 6 and 5</b>, and least <b>double 1, 2 and 1 or 4 and 1</b>.'), words);
+  assert.ok(words.includes(`after <button type="button" class="chip" data-chip="${mine.id}:played">8 to 5, 6 to 5</button>,`), words);
+  assert.ok(!words.replace(/<[^>]*>/g, '').includes('/'), words);
+  page.settings.coachFor = 'strong';
   assert.equal(actions.toggleThreat(), false, 'pressed again: hidden');
   assert.equal(actions.threat, null);
   // The other side's roll and play: Their idea still looks from the player's latest play.
@@ -145,11 +152,38 @@ test('Their idea: from the player\'s play, the rolls the other side wants most a
   assert.equal(actions.toggleThreat(), false);
 });
 
+test('showPlay: a play shown on the board and put back; best marks the roll helped; clearCoachViews ends a pinned one', () => {
+  const { game, roll, mine } = opening(POOR);
+  const { page, actions } = setup(game);
+  const spec = { node: roll, steps: mine.steps, text: '24 to 23, 24 to 21', color: GRADES.blunder.color };
+  actions.showPlay(spec);
+  assert.equal(actions.peek, spec, 'peek is the spec');
+  assert.deepEqual(page.renders, ['board', 'status']);
+  assert.equal(roll.helped, undefined, 'the play made, shown again: the roll is not helped');
+  actions.showPlay(null);
+  assert.equal(actions.peek, null);
+  assert.deepEqual(page.renders, ['board', 'status', 'board', 'status']);
+  actions.showPlay(null);
+  assert.equal(page.renders.length, 4, 'nothing shown: nothing drawn');
+  actions.showPlay({ node: roll, steps: mine.grade.best.steps, text: '8 to 5, 6 to 5', color: GRADES.best.color, best: true });
+  assert.equal(roll.helped, true, 'the coach\'s play seen: a good play here is no longer found alone');
+  assert.equal(actions.pinned, null);
+  actions.pinned = `${mine.id}:best`;
+  assert.equal(actions.pinned, `${mine.id}:best`);
+  actions.clearCoachViews();
+  assert.deepEqual([actions.peek, actions.pinned], [null, null]);
+});
+
 test('the Try preview: peekAt shows the coach\'s play, disarm ends one kept on, clearCoachViews ends all', () => {
   const { game, roll, mine } = opening(POOR);
   const { page, actions } = setup(game);
   actions.peekAt(mine);
-  assert.deepEqual(actions.peek, { node: roll, steps: mine.grade.best.steps, text: BEST });
+  assert.deepEqual(actions.peek, { node: roll, steps: mine.grade.best.steps, text: BEST, color: GRADES.best.color, best: true });
+  page.settings.coachFor = 'beginner';
+  actions.peekAt(mine);
+  assert.equal(actions.peek.text, '8 to 5, 6 to 5', 'in words below Strong');
+  page.settings.coachFor = 'strong';
+  page.renders.length = 2;
   assert.equal(roll.helped, true, 'a good play here is no longer found alone');
   assert.deepEqual(page.renders, ['board', 'status']);
   actions.peekAt(null);
@@ -165,8 +199,17 @@ test('the Try preview: peekAt shows the coach\'s play, disarm ends one kept on, 
   assert.equal(actions.ending, false);
   actions.armed = mine;
   actions.peekAt(mine);
+  actions.pinned = `${mine.id}:played`;
   actions.clearCoachViews();
-  assert.deepEqual([actions.hintOn, actions.threat, actions.peek, actions.armed], [false, null, null, null]);
+  assert.deepEqual([actions.hintOn, actions.threat, actions.peek, actions.armed, actions.pinned], [false, null, null, null, null]);
+});
+
+test('Try it instead says the coach\'s play in words below Strong', () => {
+  const { game, mine } = opening(POOR);
+  const { page, actions } = setup(game);
+  page.settings.coachFor = 'beginner';
+  assert.equal(actions.tryInstead(mine), true);
+  assert.equal(page.said.at(-1), 'Back to 3 and 1. The coach\'s play: 8 to 5, 6 to 5.');
 });
 
 test('Try it instead: the coach\'s play as a branch from the same roll; Back to my move returns', () => {

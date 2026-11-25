@@ -9,10 +9,10 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 ## Commands
 
     node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
-    npm test                           = node --test test/*.test.js  (417 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
+    npm test                           = node --test test/*.test.js  (443 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
-    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (66 tests, about 3 to 4 minutes; see Browser tests)
+    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (73 tests, about 3 to 4 minutes; see Browser tests)
     npm run test:browser -- --dev test/browser/driver.test.mjs    the source page instead of the build; one file
     npm run test:all                   npm test, then npm run test:browser
     npm run build                      dist/: classic scripts, stamped files, backgammonics.zip
@@ -65,8 +65,8 @@ push to `main`, which this repo does not have, so it never runs.
 | `page/persist.js` | `makePersist(hooks)`: the page's `storage`, `save` / `load` (`STORE`, `pathOf`, `readSettings`), the "not being saved" line (`kept`, `notSaved`), `exportGame` / `importGame` |
 | `page/ai-turn.js` | `makeAITurn(hooks)`: the AI's turn (`aiMove`) and `cancelAI`; its state behind getters (`node`, read as `page.aiNode`; `thinking`; `anim`); every `await` followed by its token check |
 | `page/dice-roll.js` | `makeDiceRoll(hooks)`: the dice in the air (`rollEffect`, `cancelRoll`, `ROLL`); `rolling` behind a getter, read as `page.rolling` |
-| `page/coach-card.js` | `makeCoachCard(hooks)`: the coach's card (`renderCoach`, its height and the resize listener that resets it, `setupCoachCard`), which decisions it is about (`cardEntries`, `feedbackNode`, `cubeFeedbackNode`), the coach badge beside the logo for the one-column layout (`badge`, its tap from `setupCoachCard`) and the coach's words (`reasonsFor`, `gradeSpeech`, `cubeSpeech`, `CUBE_DID`) |
-| `page/coach-actions.js` | `makeCoachActions(hooks)`: the coach on request: Hint, Their idea, the Try preview, Try it instead, Back to my move, Try again / Show answer; its state (`hintOn`, `threat`, `peek`, `armed`, `ending`) read as `page.hintOn` and so on |
+| `page/coach-card.js` | `makeCoachCard(hooks)`: the coach's card (`renderCoach`, its height and the resize listener that resets it, `setupCoachCard`), which decisions it is about (`cardEntries`, `feedbackNode`, `cubeFeedbackNode`), the coach badge beside the logo for the one-column layout (`badge`, its tap from `setupCoachCard`) the coach's words (`reasonsFor`, `praiseFor`: what a Best or Good play did, kept on the grade as `g.did`; `gradeSpeech`, `cubeSpeech`, `CUBE_DID`) and its chips: every play the card names is `<button type="button" class="chip" data-chip="<node id>:<played|best|hintN>">` in `playWords`, and `chipSpec(key)` gives what it shows on the board (`{ node, steps, text, color, best }`, null when the node is gone or Find better moves yourself keeps the play back) |
+| `page/coach-actions.js` | `makeCoachActions(hooks)`: the coach on request: Hint, Their idea (its play a chip, its rolls in words below Strong), a play shown on the board (`showPlay(spec)`: a chip's, from `chipSpec`, or the Try preview's, `peekAt`; null puts the board back), Try it instead, Back to my move, Try again / Show answer; its state (`hintOn`, `threat`, `peek`: the play shown, `pinned`: the key of a chip a tap keeps shown, `armed`, `ending`) read as `page.hintOn` and so on; `clearCoachViews()` ends them all |
 | `page/review.js` | `makeReview(hooks)`: `gameOver` (the score counted once, never on a tried line), the result, the ladder and the score panel; no state of its own |
 | `page/cube-ui.js` | `makeCubeUI(hooks)`: `double`, `answer`, `offer`, `answered`, the take-or-pass dialog (`syncDoubleDlg`), the Double button, `cubeHint`, `tryCube`; the cube's rules stay in `cube-flow.js` |
 | `page/keys.js` | `makeKeys(hooks)`: the keys as data (`keyAction`, `keyKept`: pure, `test/keys.test.js`; Home, End, PgUp and PgDn only `atGame`, the focus on the board, its buttons, the graph or the variations, else they scroll the page; letters only with `settings.shortcuts`, the Settings switch "Single-key shortcuts", WCAG 2.1.4) and their listener (`setupKeys`), `TOGGLES`, the cursor readout (`onCursor`), `labelBoard`, `sayPrompt`, `sayRoll` |
@@ -168,7 +168,7 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
 
 **After a change to `src/app.js` or `src/page/*`, run `npm run test:browser`.**
 The node suite does not load the page; these tests are what hold it. The
-whole suite is 66 tests in about three to four minutes (one Chrome per
+whole suite is 73 tests in about three to four minutes (one Chrome per
 file; 165 s on 2026-10-03 after the final fixes, 189 s and 187 s in a row
 before them; 151 to 272 s over the runs before that). The spread is the machine's load, not any one
 test: the same whole game took 6 s on one run and 29 s on another. Nothing in it sleeps. A few tests were
@@ -254,7 +254,9 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   at once), `context()` (what a time-out carries), real clicks (`click(slot)`, `clickDice()`, `clickSel(selector)`:
   mouse events at the element's centre, refused when something covers it;
   each returns the point, and `clickAt(point, clickCount)` clicks there again
-  whatever is there now: the dice button hides once the dice are in the air),
+  whatever is there now: the dice button hides once the dice are in the air;
+  `tap(selector)`: a finger's tap there, `Input.dispatchTouchEvent`, so the page's
+  pointer events are `pointerType: 'touch'` and Chrome makes the click; `touchTap` is exported),
   `press(key, { hold })`, `burst(...inputs)` (several inputs sent without
   waiting for each answer, e.g. `burst(mouseClick(point), keystroke('Backspace'))`
   for a key that must land in a 350 ms pause; `mouseClick` and `keystroke`
@@ -323,6 +325,14 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   words for the ear, "Coach: Blunder. Played 6 to 5, 6 to 2. Better was …").
   After Show answer the Try button lies under the pointer and previews the
   coach's play (the dice hidden): the test moves the pointer off the card.
+  The chips (36 to 39 at the default "Coach explains for", Auto: Club at
+  level 3): the mouse on the better play's chip shows it (green ghosts and
+  arrows, that roll's dice) and off the card puts the board back as it was,
+  and the same for the AI's last play (no colour, its dice); a chip focused
+  then `newGame`: nothing shown, the start drawn; a tap keeps a play shown
+  (`preview.pinned`) after the pointer leaves, and a tap on a movable
+  checker only puts the board back (nothing picked up); Strong: chips in
+  notation and `#stake` shown, else words and no stake.
 - `saving.test.mjs`: a reload with one checker of a two-checker play moved
   (seed 11: the same dice, step and board; the turn then finishes), saves
   that can't be read (not JSON, the wrong shape, a real save's game cut in
@@ -368,7 +378,8 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   top bar's right, and a tap scrolls the coach's card to the top; at 1280
   it holds a grade but the layout does not show it. The player pills: at
   360 wide "You 167", "AI 167" (no checkers off, no level), each on one line;
-  at 1280 "AI (Sprout) 167 0 off".
+  at 1280 "AI (Sprout) 167 0 off". At 360 wide, the seed 1 blunder on the
+  card (Normal): its chips inside the card, no sideways scroll.
 
 ## What the build may clear
 
@@ -405,7 +416,8 @@ after touching imports.
   threat, preview, over, result, score, notSaved`. `rolling`: dice are in the air (the
   player's or the AI's); the roll is not on the record, and `dice` is null,
   until they settle. `movable`: the slots ringed as able to move. `notSaved`: the "not being saved"
-  line is showing. `lingering`: the previous play's arrows are up for their
+  line is showing. `preview`: the play shown on the board (a chip's or Try's),
+  `{ text, color, armed, pinned }`, or null. `lingering`: the previous play's arrows are up for their
   moment (`PACE.linger`, below).
 - `newGame({ human, level, cube, seed })`: a seed fixes the dice and the AI's choices
 - `setPosition({ pts1, pts2, turn, cube, human, level, seed })`: a game from a

@@ -7,10 +7,10 @@ import assert from 'node:assert/strict';
 import { makeCoachCard } from '../src/page/coach-card.js';
 import { Game } from '../src/game.js';
 import { legalPlays, formatPlay } from '../src/board.js';
-import { annotate, gradePlay, gradeCube, gradesNode } from '../src/coach.js';
+import { annotate, gradePlay, gradeCube, gradesNode, GRADES } from '../src/coach.js';
 import { holds } from '../src/explain.js';
 import { resolveLevel, levelGrade, describe, cubeVerdict } from '../src/wording.js';
-import { diceWords } from '../src/access.js';
+import { diceWords, stepWords } from '../src/access.js';
 
 const SIDE_NAME = { 1: 'Light', 2: 'Dark' };
 const BEST = '8/5 6/5', POOR = '24/23 24/21';
@@ -51,6 +51,11 @@ function element() {
   };
 }
 
+// A chip as the card writes it.
+const chip = (node, which, label) => `<button type="button" class="chip" data-chip="${node.id}:${which}">${label}</button>`;
+// The words of some HTML: its tags taken out.
+const words = html => html.replace(/<[^>]*>/g, '');
+
 // The card with a page of fakes: what it said, what its buttons called, its elements.
 function setup(game, { settings: over = {}, vars: more = {} } = {}) {
   const settings = { human: 1, level: 7, coachFor: 'strong', gradeAI: false, findYourself: false, show: { grades: true, hints: false }, ...over };
@@ -77,7 +82,7 @@ function setup(game, { settings: over = {}, vars: more = {} } = {}) {
     heldBack: () => false,
     setHTML: (el, html) => { el.html = html; },
     announce: text => { page.said.push(text); },
-    hintsWanted: () => false, hintsFor: () => null, cubeHint: () => null, threatHtml: () => '',
+    hintsWanted: () => page.hints != null, hintsFor: () => page.hints ?? null, cubeHint: () => null, threatHtml: () => '',
     peekAt: node => { page.calls.push(['peekAt', node.id]); page.peek = { text: BEST }; },
     tryInstead: call('tryInstead'), tryCube: call('tryCube'), backToMine: call('backToMine'), retry: call('retry'), reveal: call('reveal'),
   });
@@ -172,13 +177,13 @@ test('gradeSpeech: the verdict and reasons; Find better moves yourself keeps the
   assert.ok(!kept.includes(BEST), `the coach's play is not named: ${kept}`);
   mine.revealed = true;
   assert.match(card.gradeSpeech(mine), new RegExp(`^Coach: Blunder\\. Played ${POOR}\\. Better was ${BEST}\\.`), 'Show answer');
-  assert.deepEqual(card.answerTexts(mine), [BEST]);
+  assert.deepEqual(card.answerTexts(mine), [BEST, BEST_W], 'as written and in words');
   // The best play found again on a roll gone back to with Try again, without help.
   const found = opening(BEST);
   found.roll.retry = true;
-  assert.equal(setup(found.game).card.gradeSpeech(found.mine), 'Coach: You found it! Best move.');
+  assert.equal(setup(found.game).card.gradeSpeech(found.mine), 'Coach: You found it! Best move. Makes the 5-point. Leaves no shot.', 'the praise after the verdict');
   found.roll.helped = true;
-  assert.equal(setup(found.game).card.gradeSpeech(found.mine), 'Coach: Best move.');
+  assert.equal(setup(found.game).card.gradeSpeech(found.mine), 'Coach: Best move. Makes the 5-point. Leaves no shot.');
 });
 
 test('a missed double: in the card, said with its grade, and Try doubling instead', () => {
@@ -207,8 +212,8 @@ test('renderCoach: the verdict, Try it instead, a first tap that keeps the previ
   card.renderCoach();
   const fb = page.els.get('#feedback');
   assert.match(fb.html, /class="pill" style="--pill:#d2413a;--pill-ink:#ffffff">Blunder</);
-  assert.ok(fb.html.includes(`Blunder. Played ${POOR}. Better was ${BEST}.`), fb.html);
-  assert.ok(fb.html.includes(`data-act="try" data-id="${mine.id}">Try ${BEST} instead</button>`), fb.html);
+  assert.ok(fb.html.includes(`<p>You played ${chip(mine, 'played', POOR)}</p><p>Better was ${chip(mine, 'best', BEST)} <span class="muted">(−0.150)</span></p>`), fb.html);
+  assert.ok(fb.html.includes(`data-act="try" data-id="${mine.id}">Try the better move</button>`), fb.html);
   assert.equal(page.els.get('#coachNote').hidden, true);
   // The buttons, as a click on each finds them.
   const click = (act, pointerType = 'mouse') => fb.onclick({ pointerType, target: { closest: () => ({ dataset: { act, id: String(mine.id) } }) } });
@@ -222,8 +227,8 @@ test('renderCoach: the verdict, Try it instead, a first tap that keeps the previ
   click('try', 'touch');
   assert.equal(page.armed, mine);
   assert.deepEqual(page.calls, [['peekAt', mine.id]]);
-  assert.equal(page.said.at(-1), `Coach's choice: ${BEST}. Press Play to play it.`);
-  assert.ok(fb.html.includes(`>Play ${BEST}</button>`), 'the button says Play');
+  assert.equal(page.said.at(-1), `Coach's choice: ${BEST}. Tap again to play it.`);
+  assert.ok(fb.html.includes(`data-act="try" data-id="${mine.id}">Play it</button>`), 'the button says Play it');
   click('try', 'touch');
   assert.deepEqual(page.calls, [['peekAt', mine.id], ['tryInstead', mine.id]]);
 });
@@ -349,4 +354,132 @@ test('the card\'s height only grows during a game; a resize starts it afresh, an
   page.els.get('#coachStatus').textContent = 'stale';
   resize();
   assert.equal(page.els.get('#coachStatus').textContent, 'stale', 'reset (a new game): a resize draws nothing');
+});
+
+// A roll read with `first` best by 0.01 and the play `text` made: graded Good (BEST made with POOR best).
+function goodOne(text = BEST, first = POOR) {
+  const game = new Game({ cube: false });
+  const roll = game.roll([3, 1]);
+  const a = playOf(roll, first), b = playOf(roll, text);
+  roll.analysis = annotate({ kind: 'plays', turn: 1, dice: [3, 1], plies: 2, plays: [read(a.pos.key(), a.steps, 0.11, 0.55), read(b.pos.key(), b.steps, 0.10, 0.55)] });
+  roll.analysisDone = true;
+  const mine = game.play(b.steps);
+  mine.grade = gradePlay(roll.analysis, mine.pos.key());
+  return { game, roll, mine };
+}
+const entry = page => page.els.get('#feedback').html;
+
+test('a flagged play: the two plays as chips, in words with games in 100 below Strong, notation and equity at Strong', () => {
+  const { game, mine } = opening();
+  const { card, page } = setup(game, { settings: { coachFor: 'beginner' } });
+  card.renderCoach();
+  const html = entry(page);
+  assert.ok(html.includes('<b>You</b> rolled 3 and 1.</span>'), html);
+  assert.ok(html.includes(`<p>You played ${chip(mine, 'played', POOR_W)}</p>`), html);
+  assert.ok(html.includes(`<p>Better was ${chip(mine, 'best', BEST_W)} <span class="muted">(gave up about 5 games in 100)</span></p>`), html);
+  assert.ok(html.includes('>Try the better move</button>'), html);
+  assert.ok(!words(html).includes('/'), `no notation: ${words(html)}`);
+  page.settings.coachFor = 'strong';
+  card.renderCoach();
+  const strong = entry(page);
+  assert.ok(strong.includes(chip(mine, 'played', POOR)) && strong.includes(chip(mine, 'best', BEST)), strong);
+  assert.ok(strong.includes('(−0.150)'), strong);
+});
+
+test('a Best play: its chip on the head line and the praise; a Good one: A little better was, and the praise', () => {
+  const best = opening(BEST);
+  const one = setup(best.game, { settings: { coachFor: 'beginner' } });
+  one.card.renderCoach();
+  let html = entry(one.page);
+  assert.ok(html.includes(`<b>You</b> rolled 3 and 1. ${chip(best.mine, 'played', BEST_W)}</span>`), html);
+  assert.ok(!html.includes(':best"'), 'no better play to name');
+  assert.match(html, /<ul class="explain"><li>That made your <span class="pt"[^>]*>5-point<\/span>, a strong point in your home board\.<\/li><li>That leaves no checker alone to be hit\.<\/li><\/ul>/);
+  assert.ok(Array.isArray(best.mine.grade.did), 'what the play did is kept with the grade');
+
+  const good = goodOne();
+  assert.equal(good.mine.grade.grade, 'good');
+  const two = setup(good.game, { settings: { coachFor: 'beginner' } });
+  two.card.renderCoach();
+  html = entry(two.page);
+  assert.ok(html.includes(`<b>You</b> rolled 3 and 1. ${chip(good.mine, 'played', BEST_W)}</span>`), html);
+  assert.ok(html.includes(`<p>A little better was ${chip(good.mine, 'best', POOR_W)}</p>`), html);
+  assert.ok(words(html).includes('That made your 5-point, a strong point in your home board.'), words(html));
+  assert.equal(two.card.gradeSpeech(good.mine), 'Coach: Good move. Played 8 to 5, 6 to 5. A little better was 24 to 23, 24 to 21. That made your 5-point, a strong point in your home board. That leaves no checker alone to be hit.');
+  // The roll had no choice: no praise.
+  delete good.mine.grade.did;
+  good.mine.noGrade = true;
+  assert.ok(!two.card.gradeSpeech(good.mine).includes('5-point'));
+});
+
+test('Find better moves yourself: no chip, hover, praise or line names the better play while it is kept back', () => {
+  const { game, mine } = opening();
+  const { card, page } = setup(game, { settings: { coachFor: 'beginner', findYourself: true } });
+  card.renderCoach();
+  const html = entry(page);
+  assert.ok(html.includes(chip(mine, 'played', POOR_W)), html);
+  assert.ok(!html.includes(':best"'), `no chip for the better play: ${html}`);
+  assert.equal(card.chipSpec(`${mine.id}:best`), null);
+  for (const t of [BEST, BEST_W]) {
+    assert.ok(!html.includes(t), `the card does not name ${t}: ${html}`);
+    assert.ok(!card.gradeSpeech(mine).includes(t), card.gradeSpeech(mine));
+  }
+  // A reason that would name it is blanked, in either form.
+  assert.deepEqual(card.answerTexts(mine), [BEST, BEST_W]);
+  mine.revealed = true;
+  assert.ok(card.chipSpec(`${mine.id}:best`), 'Show answer: the chip is there');
+});
+
+test('chipSpec: the play a chip names, from the roll before it, in its colour; null for a node gone', () => {
+  const { game, roll, mine } = opening();
+  const { card, page } = setup(game, { settings: { coachFor: 'beginner' } });
+  const played = card.chipSpec(`${mine.id}:played`);
+  assert.deepEqual(played.steps, mine.steps);
+  assert.deepEqual(played, { node: roll, steps: mine.steps, text: POOR_W, color: GRADES.blunder.color, best: false });
+  assert.deepEqual(card.chipSpec(`${mine.id}:best`), { node: roll, steps: mine.grade.best.steps, text: BEST_W, color: GRADES.best.color, best: true });
+  page.settings.show.grades = false;
+  assert.equal(card.chipSpec(`${mine.id}:played`).color, undefined, 'grades not shown: no colour');
+  assert.equal(card.chipSpec(`${mine.id}:best`), null, 'nor a better play');
+  page.settings.show.grades = true;
+  assert.equal(card.chipSpec('9999:played'), null, 'a node not in the game');
+  assert.equal(card.chipSpec(`${mine.id}:nonsense`), null);
+  // The AI's reply, not graded: no colour.
+  const theirs = reply(game, [5, 2]);
+  assert.equal(card.chipSpec(`${theirs.id}:played`).color, undefined);
+  // The hint list: each hint a chip; pointed at, the hint's play.
+  const hints = [{ steps: mine.grade.best.steps, text: BEST, rank: 0, color: GRADES.best.color, label: 'best', sub: '55%' }];
+  game.roll([4, 2]);
+  const at = game.current;
+  Object.assign(page, { hints, turn: {}, turnNode: at });
+  card.renderCoach();
+  const hb = page.els.get('#hintBox').html;
+  assert.ok(hb.includes(`<li><i class="lg-dot" style="background:${GRADES.best.color}"></i>${chip(at, 'hint0', BEST_W)} <span class="muted">wins 55%</span></li>`), hb);
+  assert.deepEqual(card.chipSpec(`${at.id}:hint0`), { node: at, steps: hints[0].steps, text: BEST_W, color: GRADES.best.color, best: false });
+  assert.equal(card.chipSpec(`${at.id}:hint1`), null);
+  page.settings.coachFor = 'strong';
+  card.renderCoach();
+  assert.ok(page.els.get('#hintBox').html.includes(`${chip(at, 'hint0', BEST)} <span class="muted">best · 55%</span>`));
+});
+
+test('a double played with four steps: its chip says the steps in words', () => {
+  const { game } = opening(BEST);
+  game.roll([6, 6]);
+  const four = legalPlays(game.current.pos, game.current.dice).find(p => p.steps.length === 4);
+  const theirs = game.play(four.steps);
+  const { card, page } = setup(game, { settings: { coachFor: 'beginner' } });
+  card.renderCoach();
+  const html = entry(page);
+  assert.ok(html.includes(`<b>AI</b> rolled double 6. ${chip(theirs, 'played', stepWords(four.steps))}</span>`), html);
+});
+
+test('the stake line shows only for a strong player; Back to my move without the play', () => {
+  const { game, mine } = opening();
+  const { card, page } = setup(game, { settings: { coachFor: 'beginner' } });
+  card.renderCoach();
+  assert.equal(page.els.get('#stake').hidden, true);
+  page.settings.coachFor = 'strong';
+  card.renderCoach();
+  assert.equal(page.els.get('#stake').hidden, false);
+  mine.backTo = { node: mine, text: POOR };
+  card.renderCoach();
+  assert.ok(entry(page).includes(`data-act="back" data-id="${mine.id}">Back to my move</button>`), entry(page));
 });

@@ -10,8 +10,9 @@
 // Owns: which nodes the card is about (recentPlays, cardEntries, cubeShown,
 // feedbackNode, cubeFeedbackNode); the coach badge beside the logo, for
 // narrow screens (badge, renderBadge; its tap from setupCoachCard); the words of a verdict (sideCtx,
-// reasonsFor, findIt, answerTexts, found, gradeSpeech, CUBE_DID, CUBE_TRY,
-// CUBE_BETTER, cubeWords, cubeSpeech); the card's markup (openingTip,
+// reasonsFor, praiseFor, findIt, answerTexts, found, gradeSpeech, CUBE_DID, CUBE_TRY,
+// CUBE_BETTER, cubeWords, cubeSpeech); the plays the card names, as chips
+// (chip, and chipSpec: what a chip's key shows on the board); the card's markup (openingTip,
 // stakeHtml, hintHtml, moveEntry, cubeEntry) and renderCoach(); the card's
 // height, which only grows during a game (coachHeight, holdCoachHeight,
 // resetCoachHeight, and the window's resize listener, registered by
@@ -32,10 +33,10 @@
 //   peekAt(node), tryInstead(node), tryCube(node), backToMine(node), retry(node), reveal(node)
 //                  what the card's buttons do (page.coachActions'; tryCube page.cubeUI's)
 import { formatPlay } from '../board.js';
-import { luckLabel, stakeLine } from '../coach.js';
-import { playFacts, holds } from '../explain.js';
-import { gradeLabel, levelGrade, lossText, verdict, describe, cubeVerdict, describeCube, luckText, hideAnswer } from '../wording.js';
-import { linkPoints } from '../access.js';
+import { luckLabel, stakeLine, GRADES } from '../coach.js';
+import { playFacts, playDid, holds } from '../explain.js';
+import { gradeLabel, levelGrade, lossText, verdict, describe, praise, playWords, cubeVerdict, describeCube, luckText, hideAnswer } from '../wording.js';
+import { linkPoints, stepWords } from '../access.js';
 
 export function makeCoachCard({
   vars, $, coach, SIDE_NAME, who, whoIn, diceText, isGraded, coachLevel, heldBack, setHTML, announce,
@@ -90,25 +91,78 @@ export function makeCoachCard({
     return describe(race ? kept : kept.filter(f => f.kind !== 'race'), sideCtx(node.side));
   }
 
+  // What a play shown as Best or Good did (explain.js playDid, wording.js
+  // praise), in at most two sentences; nothing for a fault, for a roll with no
+  // choice, or without the roll's read. The facts are kept with the grade
+  // (g.did), as g.facts are: the "safe" fact plays out every other play's shots.
+  function praiseFor(node) {
+    const g = node.grade, roll = node.parent, an = roll.analysis;
+    if (!g || node.noGrade || !an || !an.plays) return [];
+    const key = levelGrade(g, coachLevel()).key;
+    if (key !== 'best' && key !== 'good') return [];
+    if (!g.did) {
+      const mine = node.pos.key();
+      g.did = playDid({ before: roll.pos, played: { steps: node.steps, pos: node.pos }, mover: node.side, others: an.plays.filter(p => p.key !== mine) });
+    }
+    return praise(g.did, sideCtx(node.side));
+  }
+
   // Find better moves yourself: the player's flagged play against the AI, with
   // the coach's play kept back until they ask (Show answer).
   const findIt = (node, shown) => vars.settings.findYourself && !!vars.settings.human && node.side === vars.settings.human && !node.revealed && shown.flagged;
-  // The coach's play, and any play just as good, as they are written: what the coach mustn't name.
+  // The coach's play, and any play just as good, as they are written and in
+  // words: what the coach mustn't name.
   function answerTexts(node) {
     const g = node.grade, an = node.parent.analysis;
     const equal = an && an.plays ? an.plays.filter(p => p.equity >= g.best.equity - 1e-9) : [];
-    return [...new Set([g.best, ...equal].flatMap(p => [p.text, formatPlay(p.steps)]))].filter(Boolean);
+    return [...new Set([g.best, ...equal].flatMap(p => [p.text, formatPlay(p.steps), stepWords(p.steps)]))].filter(Boolean);
   }
   // A Good or Best play made from a roll the player went back to with Try again,
   // without being shown the answer (Show answer, Try instead and a hint all mark
   // the roll as helped).
   const found = (node, shown) => !!(node.parent.retry && !node.parent.helped) && (shown.key === 'best' || shown.key === 'good');
 
+  // A play named in the card is a chip: a button whose label is the play as the
+  // coach says it (wording.js playWords), and whose key, "<node id>:<which>",
+  // chipSpec resolves to what it shows on the board. which: 'played' (a play
+  // node's own play), 'best' (the better play of a graded one) or 'hint0'… (a
+  // roll's hints, in the hint box).
+  const chip = (node, which, steps) => `<button type="button" class="chip" data-chip="${node.id}:${which}">${playWords(steps, coachLevel())}</button>`;
+  function nodeOf(id) {
+    for (const stack = [vars.game.root]; stack.length;) {
+      const n = stack.pop();
+      if (n.id === id) return n;
+      stack.push(...n.children);
+    }
+    return null;
+  }
+  // chipSpec(key) -> { node, steps, text, color, best } for coach-actions.js
+  // showPlay: the roll the play is from, the play, its words, its colour (the
+  // played play's shown grade, else none; the coach's plays in the best green);
+  // best marks the coach's better play. null when the node is gone, there is
+  // no such play, or Find better moves yourself keeps it back.
+  function chipSpec(key) {
+    const m = /^(\d+):(played|best|hint(\d+))$/.exec(key || '');
+    const node = m && nodeOf(+m[1]);
+    if (!node) return null;
+    const spec = (roll, steps, color, best = false) => ({ node: roll, steps, text: playWords(steps, coachLevel()), color, best });
+    if (m[3] !== undefined) {
+      const h = (hintsFor(node) || [])[+m[3]];
+      return h ? spec(node, h.steps, GRADES.best.color) : null;
+    }
+    if (node.kind !== 'play' || !node.steps.length) return null;
+    const g = node.grade, graded = !!g && !vars.coachOff && vars.settings.show.grades && isGraded(node);
+    const shown = graded ? levelGrade(g, coachLevel()) : null;
+    if (m[2] === 'played') return spec(node.parent, node.steps, shown ? shown.color : undefined);
+    if (!graded || g.grade === 'best' || findIt(node, shown)) return null;
+    return spec(node.parent, g.best.steps, GRADES.best.color, true);
+  }
+
   // What the coach says about a graded play, as plain text ("Coach: Mistake: … ").
   function gradeSpeech(node) {
     const level = coachLevel(), g = node.grade, shown = levelGrade(g, level), lines = reasonsFor(node);
     if (findIt(node, shown)) return ['Coach:', `${shown.label}.`, 'There was a better play here. Can you find it?', ...hideAnswer(lines, answerTexts(node))].join(' ');
-    return ['Coach:', `${found(node, shown) ? 'You found it! ' : ''}${verdict(g, level, shown)}`, ...lines].join(' ');
+    return ['Coach:', `${found(node, shown) ? 'You found it! ' : ''}${verdict(g, level, shown)}`, ...lines, ...praiseFor(node)].join(' ');
   }
 
   // A cube decision as the card puts it: what was done, and what to press to try the other choice.
@@ -186,9 +240,9 @@ export function makeCoachCard({
   }
 
   function hintHtml(hints, node) {
-    const beginner = coachLevel() === 'beginner';
-    const item = h => `<li><i class="lg-dot" style="background:${h.color}"></i><b>${h.text || formatPlay(h.steps)}</b> ` +
-      `<span class="muted">${beginner ? `wins ${h.sub}` : `${h.label} · ${h.sub}`}</span></li>`;
+    const strong = coachLevel() === 'strong';
+    const item = (h, i) => `<li><i class="lg-dot" style="background:${h.color}"></i>${chip(node, `hint${i}`, h.steps)} ` +
+      `<span class="muted">${strong ? `${h.label} · ${h.sub}` : `wins ${h.sub}`}</span></li>`;
     return `<p><b>The coach's plays</b> for ${diceText(node.dice)}, the best first${hints.length ? ' (shown on the board)' : ''}:</p><ol class="hints">${hints.map(item).join('')}</ol>`;
   }
 
@@ -216,7 +270,7 @@ export function makeCoachCard({
     $('#winLabelR').textContent = read ? `${100 - Math.round(p * 100)}% ${who(3 - left)}` : who(3 - left);
     bar.setAttribute('aria-label', read ? `Chance of winning: ${whoIn(left)} ${Math.round(p * 100)} percent, ${whoIn(3 - left)} ${100 - Math.round(p * 100)} percent.` : node.phase === 'opening' ? 'Chance of winning: even, before the opening roll.' : 'Chance of winning: not read yet.');
     const stake = $('#stake');
-    stake.hidden = vars.coachOff;
+    stake.hidden = vars.coachOff || coachLevel() !== 'strong';   // "Expected result" is for a strong player
     setHTML(stake, stakeHtml(read));
 
     // How lucky the roll on the board was, when it was out of the ordinary.
@@ -245,7 +299,7 @@ export function makeCoachCard({
         vars.armed = target;
         peekAt(target);
         renderCoach();
-        announce(`Coach's choice: ${vars.peek.text}. Press Play to play it.`);
+        announce(`Coach's choice: ${vars.peek.text}. Tap again to play it.`);
       }
       if (btn.dataset.act === 'retry') retry(target);
       if (btn.dataset.act === 'reveal') reveal(target);
@@ -285,19 +339,27 @@ export function makeCoachCard({
     };
   }
 
-  // One play in the coach's card: who played what, its grade, the coach's
-  // reasons, and the buttons to try the coach's play or to find it yourself.
+  // One play in the coach's card: who rolled what, its grade, the plays as
+  // chips, the coach's reasons (against a fault, for a good play), and the
+  // buttons to try the coach's play or to find it yourself.
+  //   [Blunder] You rolled 4 and 3.          [Best move] You rolled 6 and 1. (13 to 7, 8 to 7)
+  //   You played (bar to 22, 22 to 18)        › That made your bar-point, …
+  //   Better was (bar to 22, 6 to 2) (gave up about 12 games in 100)
+  //   [Try the better move]
+  //   › You could have made your 2-point, …
   function moveEntry(node, latest) {
-    const what = node.steps.length ? `played <b>${formatPlay(node.steps)}</b>` : 'could not move';
-    const head = pill => `<div class="fb-head">${pill}<span><b>${who(node.side)}</b> rolled ${diceText(node.dice)} and ${what}</span></div>`;
+    // The play on the head line (beside the grade), or under it for a fault.
+    const head = (pill, withPlay = true) => `<div class="fb-head">${pill}<span><b>${who(node.side)}</b> rolled ${diceText(node.dice)}` +
+      (node.steps.length ? `.${withPlay ? ` ${chip(node, 'played', node.steps)}` : ''}` : ' and could not move.') + '</span></div>';
     const wrap = html => `<div class="fb-entry${latest ? ' latest' : ''}">${linkPoints(html, node.side)}</div>`;
     const list = lines => lines.length ? `<ul class="explain">${lines.map(t => `<li>${t}</li>`).join('')}</ul>` : '';
-    if (vars.coachOff || !vars.settings.show.grades || !isGraded(node)) return wrap(head(''));
+    const back = node.backTo ? `<div class="fb-actions"><button data-act="back" data-id="${node.id}">Back to my move</button></div>` : '';
+    if (vars.coachOff || !vars.settings.show.grades || !isGraded(node)) return wrap(head('') + back);
     const g = node.grade;
     if (!g) {
       // Nothing to grade when there was nothing to choose.
-      if (node.noGrade) return wrap(head('') + (node.steps.length ? '<p class="muted">The only legal play.</p>' : ''));
-      return wrap(head('<span class="pill pending">grading…</span>'));
+      if (node.noGrade) return wrap(head('') + (node.steps.length ? '<p class="muted">The only legal play.</p>' : '') + back);
+      return wrap(head('<span class="pill pending">grading…</span>') + back);
     }
     const level = coachLevel(), shown = levelGrade(g, level), lines = reasonsFor(node);
     const pill = `<span class="pill" style="--pill:${shown.color};--pill-ink:${shown.ink}">${shown.label}</span>`;
@@ -306,14 +368,18 @@ export function makeCoachCard({
         `<div class="fb-actions"><button data-act="retry" data-id="${node.id}">Try again</button><button data-act="reveal" data-id="${node.id}">Show answer</button></div>` +
         list(hideAnswer(lines, answerTexts(node))));
     }
-    let html = head(pill) + `<p>${found(node, shown) ? '<b>You found it!</b> ' : ''}${verdict(g, level, shown)}` +
-      (g.grade === 'best' ? '' : ` <span class="muted">(${lossText(g, level)})</span>`) + '</p>';
-    if (g.grade !== 'best' && g.loss > 0) {
-      const best = g.best.text || formatPlay(g.best.steps);
-      html += `<div class="fb-actions"><button data-act="try" data-id="${node.id}">${vars.armed === node ? `Play ${best}` : `Try ${best} instead`}</button></div>`;
+    const better = g.grade !== 'best' && g.loss > 0;
+    const loss = ` <span class="muted">(${lossText(g, level)})</span>`;
+    let html;
+    if (shown.flagged) {
+      html = head(pill, false) + `<p>${who(node.side)} played ${chip(node, 'played', node.steps)}</p>` +
+        `<p>Better was ${chip(node, 'best', g.best.steps)}${loss}</p>`;
+    } else {
+      html = head(pill) + (found(node, shown) ? '<p><b>You found it!</b></p>' : '') +
+        (better ? `<p>A little better was ${chip(node, 'best', g.best.steps)}${level === 'strong' ? loss : ''}</p>` : '');
     }
-    if (node.backTo) html += `<div class="fb-actions"><button data-act="back" data-id="${node.id}">Back to my move (${node.backTo.text})</button></div>`;
-    return wrap(html + list(lines));
+    if (better) html += `<div class="fb-actions"><button data-act="try" data-id="${node.id}">${vars.armed === node ? 'Play it' : 'Try the better move'}</button></div>`;
+    return wrap(html + back + list(shown.flagged ? lines : praiseFor(node)));
   }
 
   // One cube decision in the coach's card: who did what with the cube, its
@@ -322,7 +388,7 @@ export function makeCoachCard({
   function cubeEntry(node, latest) {
     const did = node.kind === 'roll' ? `rolled ${diceText(node.dice)} without doubling` : CUBE_DID[node.kind];
     const head = pill => `<div class="fb-head">${pill}<span><b>${who(node.side)}</b> ${did}</span></div>`;
-    const back = node.backTo ? `<div class="fb-actions"><button data-act="back" data-id="${node.id}">Back to my move (${node.backTo.text})</button></div>` : '';
+    const back = node.backTo ? `<div class="fb-actions"><button data-act="back" data-id="${node.id}">Back to my move</button></div>` : '';
     const wrap = html => `<div class="fb-entry${latest ? ' latest' : ''}">${linkPoints(html, node.side)}${back}</div>`;
     if (vars.coachOff || !vars.settings.show.grades || !isGraded(node) || heldBack(node)) return wrap(head(''));
     const g = node.cubeGrade;
@@ -339,7 +405,7 @@ export function makeCoachCard({
   }
 
   return {
-    recentPlays, feedbackNode, cardEntries, cubeFeedbackNode, badge, sideCtx, reasonsFor, answerTexts,
+    recentPlays, feedbackNode, cardEntries, cubeFeedbackNode, badge, sideCtx, reasonsFor, praiseFor, answerTexts, chipSpec,
     gradeSpeech, CUBE_DID, cubeSpeech, renderCoach, resetCoachHeight, setupCoachCard,
   };
 }

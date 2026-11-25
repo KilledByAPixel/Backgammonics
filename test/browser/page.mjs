@@ -154,6 +154,14 @@ export async function openBrowser() {
         await p.clickAt(at);
         return at;
       },
+      // A finger's tap at an element's centre (scrolled into view, refused when something
+      // covers it): the page's pointer events have pointerType 'touch', and Chrome makes the click.
+      async tap(selector) {
+        await ev(`(e => e && e.scrollIntoView({ block: 'center' }))(document.querySelector(${JSON.stringify(selector)}))`);
+        const at = await p.point(selector);
+        for (const [m, q] of touchTap(at)) await send(m, q);
+        return at;
+      },
       click: slot => p.clickSel(`rect.hit[data-slot="${slot}"]`),
       clickDice: () => p.clickSel(DICE),
 
@@ -237,6 +245,11 @@ export async function openBrowser() {
 export const mouseClick = ({ x, y }, clickCount = 1) => [
   ['Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }],
   ...['mousePressed', 'mouseReleased'].map(type => ['Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount }]),
+];
+// A tap of one finger at a point: a touch put down and lifted.
+export const touchTap = ({ x, y }) => [
+  ['Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }],
+  ['Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }],
 ];
 export function keystroke(key, { hold = false } = {}) {
   const k = KEYS[key] || { key, code: 'Key' + key.toUpperCase(), windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0), text: key };

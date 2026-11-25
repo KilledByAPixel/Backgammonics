@@ -34,16 +34,20 @@ const PROBE = `(() => {
   return true;
 })()`;
 
-// A page with the coach at Normal, explaining for a strong player, set through the page's own controls.
-async function open() {
-  const p = await browser.open();
+// Sets a select of the page's controls, as a player would: its value, then its change event.
+async function choose(p, sel, value, key) {
+  await p.eval(`(() => { const e = document.querySelector('${sel}'); e.value = '${value}'; e.dispatchEvent(new Event('change')); })()`);
+  assert.equal(await p.eval(`gammon.settings.${key}`), value, `${key} is ${value}`);
+}
+// The probe and the coach at Normal; coachFor: "Coach explains for", left at its default (Auto: Club at level 3) when null.
+async function coached(p, coachFor) {
   assert.equal(await p.eval(PROBE), true);
-  for (const [sel, value, key] of [['#optCoach', 'normal', 'coachDepth'], ['#optCoachFor', 'strong', 'coachFor']]) {
-    await p.eval(`(() => { const e = document.querySelector('${sel}'); e.value = '${value}'; e.dispatchEvent(new Event('change')); })()`);
-    assert.equal(await p.eval(`gammon.settings.${key}`), value, `${key} is ${value}`);
-  }
+  await choose(p, '#optCoach', 'normal', 'coachDepth');
+  if (coachFor) await choose(p, '#optCoachFor', coachFor, 'coachFor');
   return p;
 }
+// A page with the coach at Normal, explaining for a strong player, set through the page's own controls.
+const open = async () => coached(await browser.open(), 'strong');
 
 // The player's latest play on the line to the position on the board: its id, its roll's, and its grade.
 const LAST_MINE = `(() => {
@@ -109,13 +113,14 @@ test('17. A poor play is graded at one depth, and the coach names the better pla
     assert.ok(best && best !== g.played.text, `the better play has its own text (${best})`);
     const card = await p.text('#feedback');
     assert.ok(card.includes(`Better was ${best}`), `the coach's card names the better play ${best}:\n${card}`);
-    assert.ok(card.includes(`Try ${best} instead`), `and offers to try it:\n${card}`);
+    assert.ok(card.includes('Try the better move'), `and offers to try it:\n${card}`);
     // Said once in the live region: the grade and the better play, in words for the ear
     // ("Coach: Blunder. Played 6 to 5, 6 to 2. Better was 24 to 23, 13 to 9.").
     const said = await p.until(`(a => a.length && a)(__said.filter(t => t.includes('Coach:')))`, 'the verdict in the live region');
     const label = g.grade[0].toUpperCase() + g.grade.slice(1);
     assert.equal(said.length, 1, `the verdict is announced once: ${JSON.stringify(said)}`);
     assert.ok(said[0].includes(`Coach: ${label}. Played `) && said[0].includes(". Better was "), `the verdict names the grade and the better play: ${said[0]}`);
+    assert.ok(!said[0].includes('/'), `the plays in words, not notation: ${said[0]}`);
   } finally { p.done(); }
 });
 
@@ -166,7 +171,7 @@ test('18. Try it instead and Back to my move; Find better moves yourself keeps t
     // The Try button that took Show answer's place, under the pointer, previews the coach's
     // play on the board (hiding the dice): the pointer leaves the card, as a player's would.
     await p.burst([['Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }]]);
-    assert.equal((await p.state()).preview.on, false, 'no preview once the pointer has left the card');
+    assert.equal((await p.state()).preview, null, 'no preview once the pointer has left the card');
 
     // A play graded best: the coach's first hint, played by clicks. Try it instead has nothing to try.
     await toMyChoice(p);
@@ -219,4 +224,116 @@ test('19. Take back while the coach is reading: the abandoned play\'s grade is n
     assert.ok(said.some(t => t.includes('Taken back.')), `the take-back is announced: ${JSON.stringify(said)}`);
     assert.deepEqual(said.filter(t => t.includes('Coach:')), [], `no verdict is announced (the abandoned play: ${play.text})`);
   } finally { p.done(); }
+});
+
+// What the board draws besides the checkers: the dice (their faces), the ghosts (where each is,
+// and its ring's colour) and the arrows (their colour), for a shown play.
+const DRAWN = `(() => ({
+  dice: [...document.querySelectorAll('#board .die')].map(e => +e.getAttribute('data-value')),
+  ghosts: [...document.querySelectorAll('#board .ghost')].map(g => (g.querySelector('circle, rect').getAttribute('stroke') || '')),
+  arrows: document.querySelectorAll('#board .l-arrows > *').length,
+  board: ${BOARD}.drawn,
+}))()`;
+// The AI's play just after the player's on the line to the board's position.
+const LAST_AI = `(() => { let n = gammon.game.current; while (n && !(n.kind === 'play' && n.side === 2)) n = n.parent; return n ? { id: n.id, dice: n.dice, steps: n.steps.length } : null; })()`;
+// Moves the mouse to the centre of an element (scrolled into view), or to a corner of the window, away from the card.
+async function pointAt(p, selector) {
+  await p.eval(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'center' })`);
+  const at = await p.point(selector);
+  await p.burst([['Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }]]);
+}
+const pointAway = p => p.burst([['Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }]]);
+const BEST_GREEN = '#2f9e61';
+
+test('36. A chip shows its play on the board, in its colour with its dice, and the board goes back', async () => {
+  await browser.withPage({}, async p => {
+    await coached(p, null);
+    await p.newGame(GAME);
+    const mine = await poorPlay(p);
+    const before = await p.eval(DRAWN);
+    assert.equal(before.ghosts.length, 0, 'nothing shown yet');
+    // The better play's chip: the roll it was from, with its dice, and the coach's play in green.
+    await pointAt(p, `[data-chip="${mine.id}:best"]`);
+    const s = await p.state();
+    assert.ok(s.preview && s.preview.color === BEST_GREEN, `the better play is shown, in green: ${JSON.stringify(s.preview)}`);
+    assert.ok(!s.preview.text.includes('/'), `its words: ${s.preview.text}`);
+    let shown = await p.eval(DRAWN);
+    assert.ok(shown.ghosts.length > 0 && shown.ghosts.every(c => c === BEST_GREEN), `ghosts ringed in green: ${JSON.stringify(shown.ghosts)}`);
+    assert.ok(shown.arrows > 0, 'and arrows along the way');
+    assert.deepEqual(shown.dice, mine.dice, 'the dice drawn are that roll\'s');
+    assert.match(await p.text('#message'), /^Coach's choice: /);
+    await pointAway(p);
+    assert.equal((await p.state()).preview, null, 'the pointer gone: nothing shown');
+    assert.deepEqual(await p.eval(DRAWN), before, 'the board as it was');
+
+    // The AI's last play, seen again: its own dice, no grade's colour.
+    const ai = await p.eval(LAST_AI);
+    assert.ok(ai && ai.steps, `the AI has replied: ${JSON.stringify(ai)}`);
+    await pointAt(p, `[data-chip="${ai.id}:played"]`);
+    const t = await p.state();
+    assert.ok(t.preview && t.preview.color === null, `the AI's play is shown, without a colour: ${JSON.stringify(t.preview)}`);
+    shown = await p.eval(DRAWN);
+    assert.deepEqual(shown.dice, ai.dice[0] === ai.dice[1] ? [ai.dice[0], ai.dice[0], ai.dice[0], ai.dice[0]] : ai.dice, 'the AI\'s dice');
+    assert.ok(shown.ghosts.length > 0 && shown.ghosts.every(c => c === ''), `plain ghosts: ${JSON.stringify(shown.ghosts)}`);
+    assert.match(await p.text('#message'), /^Showing: /);
+    await pointAway(p);
+    assert.equal((await p.state()).preview, null);
+    assert.deepEqual(await p.eval(DRAWN), before, 'the board as it was');
+  });
+});
+
+test('37. A play shown from a focused chip goes when the game moves on', async () => {
+  await browser.withPage({}, async p => {
+    await coached(p, null);
+    await p.newGame(GAME);
+    const mine = await poorPlay(p);
+    await p.eval(`document.querySelector('[data-chip="${mine.id}:played"]').focus()`);
+    const s = await p.state();
+    assert.ok(s.preview, 'the focused chip shows its play');
+    await p.until(`__said.some(t => t.startsWith('Showing: '))`, 'the play shown said in the live region');
+    await p.eval('gammon.newGame({ seed: 1 })');
+    await p.settle();
+    assert.equal((await p.state()).preview, null, 'a new game: nothing shown');
+    const b = await p.eval(BOARD);
+    assert.equal(b.drawn, b.want, 'the start position is drawn');
+  });
+});
+
+test('38. A tap keeps a play shown; the next tap on the board only puts it back', async () => {
+  await browser.withPage({}, async p => {
+    await coached(p, null);
+    await p.newGame(GAME);
+    const mine = await poorPlay(p);
+    const s = await toMyChoice(p);
+    const slot = s.movable[0];
+    await p.tap(`[data-chip="${mine.id}:best"]`);
+    let t = await p.state();
+    assert.ok(t.preview && t.preview.pinned === `${mine.id}:best`, `the tap keeps the play shown: ${JSON.stringify(t.preview)}`);
+    await pointAway(p);
+    assert.ok((await p.state()).preview, 'it stays when the pointer leaves');
+    await p.tap(`rect.hit[data-slot="${slot}"]`);
+    t = await p.state();
+    assert.equal(t.preview, null, 'the tap on the board put it back');
+    assert.equal(t.steps, s.steps, 'nothing moved');
+    assert.equal(await p.count('.l-targets .selected'), 0, 'nothing picked up');
+    assert.deepEqual(t.movable, s.movable, 'the checkers that can move are ringed again');
+  });
+});
+
+test('39. Strong keeps notation and numbers: chips in notation and the expected result; below it, words and no stake', async () => {
+  await browser.withPage({}, async p => {
+    await coached(p, null);
+    await p.newGame(GAME);
+    const mine = await poorPlay(p);
+    const chips = () => p.eval(`[...document.querySelectorAll('#feedback [data-chip^="${mine.id}:"]')].map(e => e.textContent)`);
+    let words = await chips();
+    assert.equal(words.length, 2, `the played and the better play: ${JSON.stringify(words)}`);
+    assert.ok(words.every(w => !w.includes('/')), `in words: ${JSON.stringify(words)}`);
+    assert.equal(await p.visible('#stake'), false, 'no expected result below Strong');
+    await choose(p, '#optCoachFor', 'strong', 'coachFor');
+    words = await chips();
+    assert.ok(words.length === 2 && words.every(w => w.includes('/')), `in notation: ${JSON.stringify(words)}`);
+    assert.equal(await p.visible('#stake'), true, 'the expected result at Strong');
+    assert.match(await p.text('#stake'), /^Expected result: /);
+  });
 });

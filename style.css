@@ -207,6 +207,16 @@ button.pass-btn { display: none; }
 .pill.pending { background: var(--line); color: var(--muted); }
 .fb-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .fb-actions button { font-size: 13px; padding: 5px 10px; }
+/* A play the coach names (coach-card.js chip): pointed at, focused or tapped, it is shown on the board.
+   A pill with an accent edge and a dotted underline that says "point here"; it wraps inside the card on a phone. */
+.chip[data-chip] {
+  display: inline-block; max-width: 100%; padding: 1px 8px; margin: 1px 0; font-size: 14px; font-weight: 600; line-height: 1.5;
+  color: var(--ink); border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 7%, var(--btn));
+  text-decoration: underline dotted color-mix(in srgb, var(--accent) 60%, transparent); text-underline-offset: 3px;
+  white-space: normal; overflow-wrap: anywhere; text-align: left; vertical-align: baseline;
+}
+.chip[data-chip]:hover:not(:disabled), .chip[data-chip]:focus-visible { background: color-mix(in srgb, var(--accent) 16%, var(--btn)); border-color: var(--accent); }
 .explain { list-style: none; margin: 8px 0 0; padding: 0; }
 .explain li { padding: 3px 0 3px 18px; position: relative; font-size: 14px; }
 .explain li::before { content: "›"; position: absolute; left: 4px; color: var(--accent); font-weight: 700; }

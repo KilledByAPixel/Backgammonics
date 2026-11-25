@@ -5,14 +5,16 @@
 // "coach" section of src/app.js; only how it reaches the page changed (the
 // hooks below).
 //
-// Owns: hintOn, threat (the node Their idea was asked at), peek (the coach's
-// play previewed from a Try button), armed (the graded play whose Try was
-// tapped once) and ending (a preview being ended), read by the page as
-// page.hintOn, page.threat, page.peek, page.armed and page.ending (armed is
-// also written by the card: a first tap); clearCoachViews(), which a new
-// position calls; hintsFor(), hintsWanted(), toggleHint(); threatPlay(),
-// toggleThreat(), threatHtml(); disarm(), peekAt(); tryInstead(),
-// backToMine(), retry(), reveal().
+// Owns: hintOn, threat (the node Their idea was asked at), peek (the play
+// shown on the board: a chip pointed at, focused or tapped, or the coach's
+// play previewed from a Try button), pinned (the key of the chip a tap keeps
+// shown), armed (the graded play whose Try was tapped once) and ending (a
+// preview being ended), read by the page as page.hintOn, page.threat,
+// page.peek, page.pinned, page.armed and page.ending (armed is also written by
+// the card: a first tap; pinned by the page: a tap on a chip);
+// clearCoachViews(), which a new position calls; hintsFor(), hintsWanted(),
+// toggleHint(); threatPlay(), toggleThreat(), threatHtml(); showPlay(),
+// disarm(), peekAt(); tryInstead(), backToMine(), retry(), reveal().
 //
 // Needs from the page (makeCoachActions' argument):
 //   vars           the page's variables, as accessors: game, settings,
@@ -26,8 +28,8 @@
 //   render(), renderBoard(), renderStatus(), announce(text), flash(text)
 //   playSound(name)   sound.js's, passed in: importing sound.js needs an AudioContext (node tests have none)
 import { formatPlay } from '../board.js';
-import { hintList } from '../coach.js';
-import { levelGrade, verdict, positionNotes } from '../wording.js';
+import { hintList, GRADES } from '../coach.js';
+import { levelGrade, verdict, positionNotes, playWords } from '../wording.js';
 import { linkPoints } from '../access.js';
 
 export function makeCoachActions({
@@ -36,12 +38,13 @@ export function makeCoachActions({
 }) {
   let hintOn = false;          // the one-off hint is showing
   let threat = null;           // the node Their idea was asked at
-  let peek = null;             // { node, steps, text }: the coach's play previewed from a Try button (hover or focus)
+  let peek = null;             // { node, steps, text, color, best }: the play shown on the board (showPlay)
+  let pinned = null;           // the key of the chip a tap keeps shown ('12:best'), till the next tap
   let armed = null;            // the graded play whose Try was tapped once: its preview stays, the button says Play
   let ending = false;          // ending a preview: the redraw's focus restore mustn't start it again
 
   // What the coach shows on request (a hint, their idea, a previewed play) goes with the position it was for.
-  function clearCoachViews() { hintOn = false; threat = null; peek = null; armed = null; }
+  function clearCoachViews() { hintOn = false; threat = null; peek = null; armed = null; pinned = null; }
 
   // The coach's best plays for the roll the player is playing here (coach.js
   // hintList), or null: not the player's roll to play, nothing to choose, or not read yet.
@@ -101,9 +104,12 @@ export function makeCoachActions({
     const them = n.pos.turn, me = n.side;
     // The rolls by what they are worth to the side about to roll, best first.
     const by = an.rolls.slice().sort((a, b) => b.equity - a.equity);
-    const names = list => orList(list.map(r => `${r.d1}-${r.d2}`));
+    const level = coachLevel();
+    const names = list => orList(list.map(r => level === 'strong' ? `${r.d1}-${r.d2}` : diceText([r.d1, r.d2])));
     const notes = positionNotes(n.pos, me, sideCtx(me));
-    return linkPoints(`<p><b>Their idea:</b> after ${n.steps.length ? `<b>${formatPlay(n.steps)}</b>` : 'the roll that could not be played'}, ` +
+    // The play as a chip (coach-card.js chipSpec resolves its key): pointed at, it is shown on the board.
+    const chip = `<button type="button" class="chip" data-chip="${n.id}:played">${playWords(n.steps, level)}</button>`;
+    return linkPoints(`<p><b>Their idea:</b> after ${n.steps.length ? chip : 'the roll that could not be played'}, ` +
       `${whoIn(them)} would most like to roll <b>${names(by.slice(0, 3))}</b>, and least <b>${names(by.slice(-3).reverse())}</b>.</p>` +
       (notes.length ? `<ul class="explain">${notes.map(t => `<li>${t}</li>`).join('')}</ul>` : '') +
       '<p class="muted small">Press <kbd>O</kbd> again to hide.</p>', me);
@@ -117,17 +123,27 @@ export function makeCoachActions({
     try { render(); } finally { ending = false; }
   }
 
-  // Try's preview: the roll before the graded play, with the coach's play as
-  // translucent checkers. Board and status line only: the game stays put.
-  function peekAt(node) {
-    const g = node && node.grade;
-    if (!g || node.kind !== 'play') {
+  // A play shown on the board: the roll it was played from (spec.node), with
+  // arrows along the way and translucent checkers where they end, in
+  // spec.color. spec: { node, steps, text, color, best } (coach-card.js
+  // chipSpec), or null to put the board back. best: the coach's better play,
+  // so a good play from this roll isn't "found" alone. Board and status line
+  // only: the game stays put.
+  function showPlay(spec) {
+    if (!spec) {
       if (peek) { peek = null; renderBoard(); renderStatus(); }
       return;
     }
-    node.parent.helped = true; // seeing the coach's play: a good play here isn't "found" alone
-    peek = { node: node.parent, steps: g.best.steps, text: g.best.text || formatPlay(g.best.steps) };
+    if (spec.best) spec.node.helped = true;
+    peek = spec;
     renderBoard(); renderStatus();
+  }
+
+  // Try's preview: the coach's play in place of the graded one.
+  function peekAt(node) {
+    const g = node && node.grade;
+    if (!g || node.kind !== 'play') { showPlay(null); return; }
+    showPlay({ node: node.parent, steps: g.best.steps, text: playWords(g.best.steps, coachLevel()), color: GRADES.best.color, best: true });
   }
 
   // Plays the coach's play in place of a graded one, as a new branch from the
@@ -151,7 +167,7 @@ export function makeCoachActions({
     vars.live = true; vars.overShown = null;
     startLinger(tried);
     playSound('undo');
-    announce(`Back to ${diceText(roll.dice)}. The coach's play: ${formatPlay(tried.steps)}.`);
+    announce(`Back to ${diceText(roll.dice)}. The coach's play: ${playWords(tried.steps, coachLevel())}.`);
     afterChange();
     if (vars.game.isOver()) gameOver();
     return true;
@@ -195,10 +211,11 @@ export function makeCoachActions({
 
   return {
     clearCoachViews, hintsFor, hintsWanted, toggleHint, threatPlay, toggleThreat, threatHtml,
-    disarm, peekAt, tryInstead, backToMine, retry, reveal,
+    showPlay, disarm, peekAt, tryInstead, backToMine, retry, reveal,
     get hintOn() { return hintOn; },
     get threat() { return threat; },
     get peek() { return peek; },
+    get pinned() { return pinned; }, set pinned(key) { pinned = key; },
     get armed() { return armed; }, set armed(n) { armed = n; },
     get ending() { return ending; },
   };
