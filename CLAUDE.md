@@ -50,8 +50,8 @@ push to `main`, which this repo does not have, so it never runs.
 | `coach.js` | grades in equity lost (`classify`, `gradePlay`, `gradeCube`), luck, hints, stake line, key moments, totals |
 | `coach-queue.js` | which positions the coach engines read and in what order; `jobOf(node)` |
 | `concepts.js` | blots, shots, made points, primes, contact, race |
-| `explain.js` | facts about why one play beats another, and the gate `holds`; thresholds as constants at the top |
-| `wording.js` | the coach's sentences for beginner, club and strong players |
+| `explain.js` | facts about why one play beats another (`playFacts`), the gate `holds`, and what a good play did (`playDid`); thresholds as constants at the top |
+| `wording.js` | the coach's sentences for beginner, club and strong players: faults (`describe`), praise for good plays (`praise`), cube |
 | `access.js` | words for keyboard and screen-reader play |
 | `announce.js` | live region and speech |
 | `slots.js` | board slots (side 1's numbering), `slotOf` / `pointOf` |

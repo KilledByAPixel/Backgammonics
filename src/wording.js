@@ -98,6 +98,13 @@ const pips = n => `${n} ${n === 1 ? 'pip' : 'pips'}`;
 // nothing is added.
 const withFigures = (sentence, figures) => `${sentence.slice(0, -1)} (${figures}).`;
 
+// Where a point lies, as a clause to follow it (", a strong point in your home
+// board"), or nothing for an outer point. Only the 4-, 5- and 6-points are called strong.
+function pointWhere(f, w) {
+  return f.name === 'home' ? (f.point >= 3 ? `, a strong point in ${w.whose} home board` : `, in ${w.whose} home board`)
+    : f.name === 'bar' ? `, next to ${w.whose} home board` : f.name === 'anchor' ? `, a safe point in ${w.their} home board` : '';
+}
+
 // One fact about a checker play as a sentence, or null when it is not a
 // reason against the played play (a hit or point it made, fewer shots left).
 function playSentence(f, level, w) {
@@ -121,9 +128,7 @@ function playSentence(f, level, w) {
       const pt = pointText(f.point), anchor = f.name === 'anchor';
       if (f.which === 'made') return null;
       if (!B) return `${f.which === 'missed' ? 'Misses' : 'Breaks'} the ${pt}${anchor ? ' anchor' : ''}.`;
-      // Only the 4-, 5- and 6-points are called strong.
-      const where = f.name === 'home' ? (f.point >= 3 ? `, a strong point in ${w.whose} home board` : `, in ${w.whose} home board`)
-        : f.name === 'bar' ? `, next to ${w.whose} home board` : anchor ? `, a safe point in ${w.their} home board` : '';
+      const where = pointWhere(f, w);
       if (f.which === 'missed') return `${w.Who} could have made ${w.whose} ${pt}${where}.`;
       return `That gives up ${w.whose} ${pt}${anchor ? where : ''}; the better play keeps it.`;
     }
@@ -169,6 +174,42 @@ export function describe(facts, ctx = {}) {
   const said = facts.map(f => ({ f, s: playSentence(f, level, w) })).filter(x => x.s);
   const plays = said.filter(x => x.f.kind !== 'race');
   return (plays.length === 1 ? said : plays).slice(0, 2).map(x => x.s);
+}
+
+// One fact about what a good play did, as a sentence for ctx.level (playDid's
+// facts, explain.js), or null for a fact there is no praise for. It says what
+// the play did on the board and nothing the engine did not measure.
+function praiseSentence(f, level, w) {
+  const B = level !== 'strong';
+  switch (f.kind) {
+    case 'hit': {
+      const far = f.pips >= HIT_PIPS, many = f.count > 1;
+      if (!B) return `Hits${many ? ` ${f.count} checkers` : ''}${far ? ` (${pips(f.pips)})` : ''}.`;
+      if (!far) return many ? `That hit ${f.count} checkers.` : 'That hit a checker.';
+      return many ? `That hit ${f.count} checkers and sent them back ${pips(f.pips)} in all.` : `That hit a checker and sent it back ${pips(f.pips)}.`;
+    }
+    case 'point': {
+      const pt = pointText(f.point);
+      return B ? `That made ${w.whose} ${pt}${pointWhere(f, w)}.` : `Makes the ${pt}${f.name === 'anchor' ? ' anchor' : ''}.`;
+    }
+    case 'prime': return B ? `That builds a wall of ${f.length} points in a row, which is hard to get past.` : `Makes a ${f.length}-prime.`;
+    case 'safe': return B ? 'That leaves no checker alone to be hit.' : 'Leaves no shot.';
+    case 'race': {
+      const n = Math.abs(f.lead), side = f.lead > 0 ? 'ahead' : 'behind';
+      if (!B) return n ? `Race: ${pips(n)} ${side}.` : 'Race: level.';
+      return `That gets past the last of ${w.their} checkers: now it is a race, and ${n ? `${w.who} ${w.verb('are', 'is')} ${pips(n)} ${side}` : 'the pip counts are level'}.`;
+    }
+    case 'off': return B ? `That took ${f.count === 1 ? 'a checker' : `${f.count} checkers`} off.` : `Bears off ${f.count}.`;
+  }
+  return null;
+}
+
+// The coach's praise for a play graded Best or Good: at most two sentences,
+// in the order of the facts (playDid's), worded for ctx.level. Club has the
+// beginner's sentences. ctx: { level, who, whose } as for describe.
+export function praise(facts, ctx = {}) {
+  const level = ctx.level || 'beginner', w = words(ctx);
+  return facts.map(f => praiseSentence(f, level, w)).filter(Boolean).slice(0, 2);
 }
 
 // The sentence for a graded cube decision. g is what gradeCube gives:

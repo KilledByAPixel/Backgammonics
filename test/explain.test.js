@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Position, parsePlay } from '../src/board.js';
-import { playFacts, cubeFacts, holds } from '../src/explain.js';
+import { playFacts, playDid, cubeFacts, holds } from '../src/explain.js';
 import { levelGrade } from '../src/wording.js';
 import { setup } from './helpers.js';
 
@@ -365,4 +365,124 @@ test('cube facts', () => {
   assert.ok(Math.abs(take[0].value - 0.25) < 1e-12);
   assert.deepEqual(take[1], { kind: 'gammons', value: 0.4, side: 'lose' });
   assert.equal(cubeFacts(cube('pass', 0.9, 1.3), [0.82, 0.1, 0, 0, 0], 0.1, 'pass').length, 1);
+});
+
+// ------------------------------------------------------------------ playDid: what a good play did
+
+// The facts for one play of a roll, given as text; `others` are the roll's
+// other legal plays, as text too.
+function did(before, dice, playedText, otherTexts = []) {
+  const play = t => { const p = parsePlay(t, before, dice); assert.ok(p, `${t} is a legal play`); return p; };
+  return playDid({ before, played: play(playedText), mover: before.turn, others: otherTexts.map(play) });
+}
+const START = () => setup({ 24: 2, 13: 5, 8: 3, 6: 5 }, { 24: 2, 13: 5, 8: 3, 6: 5 });
+
+test('did: a hit, how many checkers and how far they go back', () => {
+  // hitPos: side 2's blot is on side 1's 7-point, sent back 7 pips (the 6-point's index is 6).
+  assert.deepEqual(did(hitPos(), [6, 1], '13/7*/6'), [{ kind: 'hit', count: 1, point: 6, pips: 7 }]);
+  // Two blots, on side 1's 3- and 5-points: both hit, the highest named, the pips added up (3 + 5).
+  const two = setup({ 8: 2, 6: 13 }, { 22: 1, 20: 1, 1: 13 });
+  assert.deepEqual(did(two, [5, 3], '8/3* 8/5*'), [
+    { kind: 'hit', count: 2, point: 4, pips: 8 },
+  ]);
+});
+
+test('did: a point made with a checker still behind it', () => {
+  // 3-1 from the start: the 5-point (index 4), a home point.
+  assert.deepEqual(did(START(), [3, 1], '8/5 6/5'), [{ kind: 'point', point: 4, name: 'home' }]);
+  // The bar-point, an outer point and an anchor are named as such.
+  const bar = setup({ 8: 2, 7: 1, 13: 2 }, { 20: 1, 1: 14 });
+  assert.deepEqual(did(bar, [1, 5], '8/7 13/8'), [{ kind: 'point', point: 6, name: 'bar' }]);
+  const outer = setup({ 13: 2, 10: 1, 11: 1 }, { 18: 2, 1: 13 });
+  assert.deepEqual(did(outer, [1, 2], '11/10 13/11').filter(f => f.kind === 'point'), [{ kind: 'point', point: 9, name: 'outer' }]);
+  const anchor = setup({ 24: 1, 21: 1, 6: 13 }, { 24: 1, 1: 14 });
+  assert.deepEqual(did(anchor, [3, 1], '24/21 6/5').filter(f => f.kind === 'point'), [{ kind: 'point', point: 20, name: 'anchor' }]);
+});
+
+test('did: of several new points, the one worth most is named', () => {
+  // 4-4 made twice over: side 1 makes its 4-point from the 8-point (two checkers, 8/4(2)) and
+  // its 9-point from the 13-point (13/9(2)). The 4-point is worth more than the 9-point.
+  const before = setup({ 13: 4, 8: 3, 6: 5 }, { 24: 2, 13: 5, 8: 3, 6: 5 });
+  assert.deepEqual(did(before, [4, 4], '8/4(2) 13/9(2)').filter(f => f.kind === 'point'), [{ kind: 'point', point: 3, name: 'home' }]);
+});
+
+test('did: a point with nothing behind it is not said', () => {
+  // Side 2's checkers are all on its 1-point, past the points side 1 makes.
+  const before = setup({ 8: 2, 6: 13 }, { 1: 15 });
+  assert.deepEqual(did(before, [3, 1], '8/5 6/5'), []);
+});
+
+test('did: a hit that also makes a point gives both, the hit first', () => {
+  const before = setup({ 13: 5, 8: 3, 6: 5 }, { 20: 1, 1: 14 });
+  assert.deepEqual(did(before, [3, 1], '8/5* 6/5'), [
+    { kind: 'hit', count: 1, point: 4, pips: 5 },
+    { kind: 'point', point: 4, name: 'home' },
+  ]);
+});
+
+test('did: a wall of four points in a row, built or lengthened', () => {
+  // Made points 4, 5 and 6 (indexes 3 to 5), then the bar-point is made: 4 in a row (before: 3).
+  const before = setup({ 13: 4, 8: 2, 7: 1, 6: 2, 5: 2, 4: 2 }, { 23: 2, 1: 13 });
+  assert.deepEqual(did(before, [1, 4], '8/7 13/9'), [
+    { kind: 'point', point: 6, name: 'bar' },
+    { kind: 'prime', length: 4, before: 3 },
+  ]);
+  // The same wall with nothing of side 2 behind it is not a reason.
+  const past = setup({ 13: 4, 8: 2, 7: 1, 6: 2, 5: 2, 4: 2 }, { 1: 15 });
+  assert.deepEqual(did(past, [1, 4], '8/7 13/9'), []);
+  // A wall of three is no prime: the 3-point made beside 4, 5 (two points) gives 3.
+  const three = setup({ 13: 4, 8: 2, 3: 1, 6: 1, 5: 2, 4: 2 }, { 23: 2, 1: 13 });
+  assert.equal(did(three, [3, 1], '6/3 4/3').some(f => f.kind === 'prime'), false);
+});
+
+test('did: no checker left alone, said only when it was a choice', () => {
+  // 1-1: 6/5(4) and 8/7(2) 6/5(2) leave every checker in a pair; 8/7 6/5(3) leaves blots on the 8- and 7-points
+  // for side 2's checkers on its 24-point (side 1's 1-point).
+  const before = setup({ 8: 2, 6: 11, 5: 2 }, { 24: 2, 1: 13 });
+  const safeWay = '6/5(4)', otherSafe = '8/7(2) 6/5(2)', risky = '8/7 6/5(3)';
+  assert.deepEqual(did(before, [1, 1], safeWay, [otherSafe, risky]), [{ kind: 'safe' }]);
+  // Every other play is as safe: nothing was chosen.
+  assert.deepEqual(did(before, [1, 1], safeWay, [otherSafe]), []);
+  // No other plays given: nothing to compare with.
+  assert.deepEqual(did(before, [1, 1], safeWay, []), []);
+  // A play that leaves a shot is not safe whatever the others are.
+  assert.deepEqual(did(before, [1, 1], risky, [safeWay]), []);
+});
+
+test('did: no safe fact in a race', () => {
+  // Contact is already over before the play: "safe" is not a choice there.
+  const before = setup({ 8: 2, 6: 13 }, { 1: 15 });
+  assert.equal(did(before, [1, 1], '6/5(4)', ['8/7 6/5(3)']).some(f => f.kind === 'safe'), false);
+});
+
+test('did: the last contact ends, and who leads the race', () => {
+  // Side 2's rearmost checker is on its 20-point (side 1's 5-point); side 1's last
+  // checker on its 8-point gets past it with 5-1. Pips: side 1 14 x 3 + 2 = 44, side 2 20 + 14 = 34.
+  const before = setup({ 8: 1, 3: 14 }, { 20: 1, 1: 14 });
+  assert.deepEqual(did(before, [5, 1], '8/3 3/2'), [{ kind: 'race', lead: -10 }]);
+  // The same, with side 2 with another checker back (pips 48 against 44): side 1 leads.
+  const ahead = setup({ 8: 1, 3: 14 }, { 20: 1, 15: 1, 1: 13 });
+  assert.deepEqual(did(ahead, [5, 1], '8/3 3/2'), [{ kind: 'race', lead: 4 }]);
+  // Contact left: no race fact.
+  assert.equal(did(START(), [3, 1], '8/5 6/5').some(f => f.kind === 'race'), false);
+});
+
+test('did: checkers borne off', () => {
+  const before = setup({ 6: 3, 4: 2 }, { 1: 15 });
+  assert.deepEqual(did(before, [6, 4], '6/off 4/off'), [{ kind: 'off', count: 2 }]);
+  assert.deepEqual(did(before, [6, 1], '6/off 4/3'), [{ kind: 'off', count: 1 }]);
+  // Nothing off: no fact.
+  assert.deepEqual(did(before, [2, 1], '6/4 4/3'), []);
+});
+
+test('did: a quiet play says nothing, and plays may come as steps alone', () => {
+  assert.deepEqual(did(START(), [2, 1], '13/11 6/5'), []);
+  const before = START(), p = parsePlay('8/5 6/5', before, [3, 1]);
+  assert.deepEqual(playDid({ before, played: { steps: p.steps }, mover: 1, others: [{ steps: p.steps }] }), [{ kind: 'point', point: 4, name: 'home' }]);
+});
+
+test('did: the position before is not changed', () => {
+  const before = START(), key = before.key();
+  did(before, [3, 1], '8/5 6/5', ['24/21 6/5']);
+  assert.equal(before.key(), key);
 });

@@ -103,6 +103,39 @@ export function playFacts({ before, played, best, mover, reads }) {
   return facts;
 }
 
+// What a play did that is worth saying when it was a good one, from the
+// position before and the position after it alone (nothing about the best
+// play: this is for plays graded Best or Good). before: the position with
+// `mover` to move; played: { steps, pos? }; others: [{ steps, pos? }], the
+// roll's other legal plays (may be empty). In this order, each at most once:
+//   hit   { count, point, pips }  blots it hit: how many, the highest point, the pips they are sent back in all
+//   point { point, name }  a point made that was not made before, with a checker of the other side still behind it
+//   prime { length, before }  a run of made points, PRIME_MIN or longer, longer than before and with a checker behind it
+//   safe  {}  no checker left to be hit, where contact was on and some other play would have left one
+//   race  { lead }  the last contact is over after the play; the mover's lead in pips
+//   off   { count }  checkers borne off
+export function playDid({ before, played, mover, others = [] }) {
+  const after = p => p.pos || applySteps(before, p.steps), a = after(played), facts = [];
+
+  const hits = played.steps.filter(s => s.hit).map(s => s.to);
+  if (hits.length) facts.push({ kind: 'hit', count: hits.length, point: Math.max(...hits), pips: hits.reduce((n, i) => n + i + 1, 0) });
+
+  const was = new Set(madePoints(before, mover));
+  const made = madePoints(a, mover).filter(i => !was.has(i) && behind(a, mover, i));
+  if (made.length) { const i = first(made); facts.push({ kind: 'point', point: i, name: pointName(i) }); }
+
+  const la = longestPrime(a, mover), lw = longestPrime(before, mover);
+  if (la.length >= PRIME_MIN && la.length > lw.length && behind(a, mover, la.from)) facts.push({ kind: 'prime', length: la.length, before: lw.length });
+
+  const touching = contact(before);
+  if (touching && shots(a, mover).rolls === 0 && others.some(o => shots(after(o), mover).rolls > 0)) facts.push({ kind: 'safe' });
+  if (touching && !contact(a)) facts.push({ kind: 'race', lead: pipLead(a, mover) });
+
+  const off = a.off(mover) - before.off(mover);
+  if (off > 0) facts.push({ kind: 'off', count: off });
+  return facts;
+}
+
 const FLAGGED = ['inaccuracy', 'mistake', 'blunder'];
 
 // holds(facts, shown) -> the facts that may be said about a graded play.

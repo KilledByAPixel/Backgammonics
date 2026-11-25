@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COACH_FOR, resolveLevel, playWords, gradeLabel, levelGrade, lossText, verdict, describe, cubeVerdict, describeCube, luckText, hideAnswer, positionNotes } from '../src/wording.js';
+import { COACH_FOR, resolveLevel, playWords, gradeLabel, levelGrade, lossText, verdict, describe, praise, cubeVerdict, describeCube, luckText, hideAnswer, positionNotes } from '../src/wording.js';
 import { formatPlay } from '../src/board.js';
 import { stepWords } from '../src/access.js';
 import { setup } from './helpers.js';
@@ -515,4 +515,66 @@ test('notes on a position', () => {
   // The start: nothing to say. A game that is over: nothing.
   assert.deepEqual(positionNotes(setup({ 24: 2, 13: 5, 8: 3, 6: 5 }, { 24: 2, 13: 5, 8: 3, 6: 5 }), 1), []);
   assert.deepEqual(positionNotes(setup({}, { 6: 15 }), 1), []);
+});
+
+// ------------------------------------------------------------------ praise: what a good play did
+
+const AI = { level: 'beginner', who: 'The AI', whose: 'its' };
+const AIS = { level: 'strong', who: 'The AI', whose: 'its' };
+const say = (fact, ctx) => { const out = praise([fact], ctx); assert.equal(out.length, 1, JSON.stringify(fact)); return out[0]; };
+// [beginner, club, strong] for one fact
+const praised = (fact, sentences) => assert.deepEqual([B, C, S].map(ctx => say(fact, ctx)), sentences);
+
+test('praise: a hit', () => {
+  praised({ kind: 'hit', count: 1, point: 6, pips: 18 }, ['That hit a checker and sent it back 18 pips.', 'That hit a checker and sent it back 18 pips.', 'Hits (18 pips).']);
+  praised({ kind: 'hit', count: 1, point: 1, pips: 3 }, ['That hit a checker.', 'That hit a checker.', 'Hits.']);
+  praised({ kind: 'hit', count: 1, point: 3, pips: 4 }, ['That hit a checker and sent it back 4 pips.', 'That hit a checker and sent it back 4 pips.', 'Hits (4 pips).']);
+  praised({ kind: 'hit', count: 2, point: 14, pips: 30 }, ['That hit 2 checkers and sent them back 30 pips in all.', 'That hit 2 checkers and sent them back 30 pips in all.', 'Hits 2 checkers (30 pips).']);
+  praised({ kind: 'hit', count: 2, point: 1, pips: 3 }, ['That hit 2 checkers.', 'That hit 2 checkers.', 'Hits 2 checkers.']);
+  // The same words for the AI's play: nothing in them is about "you".
+  assert.equal(say({ kind: 'hit', count: 1, point: 6, pips: 18 }, AI), 'That hit a checker and sent it back 18 pips.');
+});
+
+test('praise: a point made, placed as the fault sentences place it', () => {
+  praised({ kind: 'point', point: 4, name: 'home' }, ['That made your 5-point, a strong point in your home board.', 'That made your 5-point, a strong point in your home board.', 'Makes the 5-point.']);
+  assert.equal(say({ kind: 'point', point: 2, name: 'home' }, B), 'That made your 3-point, in your home board.');
+  assert.equal(say({ kind: 'point', point: 6, name: 'bar' }, B), 'That made your bar-point, next to your home board.');
+  assert.equal(say({ kind: 'point', point: 9, name: 'outer' }, B), 'That made your 10-point.');
+  assert.equal(say({ kind: 'point', point: 20, name: 'anchor' }, B), 'That made your 21-point, a safe point in their home board.');
+  assert.equal(say({ kind: 'point', point: 20, name: 'anchor' }, S), 'Makes the 21-point anchor.');
+  assert.equal(say({ kind: 'point', point: 6, name: 'bar' }, S), 'Makes the bar-point.');
+  // The AI's play: its own board, the other side's home board.
+  assert.equal(say({ kind: 'point', point: 4, name: 'home' }, AI), 'That made its 5-point, a strong point in its home board.');
+  assert.equal(say({ kind: 'point', point: 20, name: 'anchor' }, AI), 'That made its 21-point, a safe point in the other side\'s home board.');
+  assert.equal(say({ kind: 'point', point: 4, name: 'home' }, AIS), 'Makes the 5-point.');
+  assert.equal(say({ kind: 'point', point: 4, name: 'home' }, { level: 'beginner', who: 'Light', whose: 'Light\'s' }), 'That made Light\'s 5-point, a strong point in Light\'s home board.');
+});
+
+test('praise: a wall, no checker alone, checkers off', () => {
+  praised({ kind: 'prime', length: 4, before: 3 }, ['That builds a wall of 4 points in a row, which is hard to get past.', 'That builds a wall of 4 points in a row, which is hard to get past.', 'Makes a 4-prime.']);
+  assert.equal(say({ kind: 'prime', length: 6, before: 5 }, B), 'That builds a wall of 6 points in a row, which is hard to get past.');
+  praised({ kind: 'safe' }, ['That leaves no checker alone to be hit.', 'That leaves no checker alone to be hit.', 'Leaves no shot.']);
+  praised({ kind: 'off', count: 1 }, ['That took a checker off.', 'That took a checker off.', 'Bears off 1.']);
+  praised({ kind: 'off', count: 2 }, ['That took 2 checkers off.', 'That took 2 checkers off.', 'Bears off 2.']);
+});
+
+test('praise: the race, said for you and for the AI', () => {
+  praised({ kind: 'race', lead: 12 }, ['That gets past the last of their checkers: now it is a race, and you are 12 pips ahead.', 'That gets past the last of their checkers: now it is a race, and you are 12 pips ahead.', 'Race: 12 pips ahead.']);
+  praised({ kind: 'race', lead: -7 }, ['That gets past the last of their checkers: now it is a race, and you are 7 pips behind.', 'That gets past the last of their checkers: now it is a race, and you are 7 pips behind.', 'Race: 7 pips behind.']);
+  praised({ kind: 'race', lead: 0 }, ['That gets past the last of their checkers: now it is a race, and the pip counts are level.', 'That gets past the last of their checkers: now it is a race, and the pip counts are level.', 'Race: level.']);
+  assert.equal(say({ kind: 'race', lead: 1 }, B), 'That gets past the last of their checkers: now it is a race, and you are 1 pip ahead.');
+  assert.equal(say({ kind: 'race', lead: 12 }, AI), 'That gets past the last of the other side\'s checkers: now it is a race, and the AI is 12 pips ahead.');
+  assert.equal(say({ kind: 'race', lead: -7 }, AI), 'That gets past the last of the other side\'s checkers: now it is a race, and the AI is 7 pips behind.');
+  assert.equal(say({ kind: 'race', lead: 0 }, AI), 'That gets past the last of the other side\'s checkers: now it is a race, and the pip counts are level.');
+  assert.equal(say({ kind: 'race', lead: 12 }, AIS), 'Race: 12 pips ahead.');
+});
+
+test('praise: at most two sentences, in the facts\' order', () => {
+  const facts = [{ kind: 'hit', count: 1, point: 6, pips: 18 }, { kind: 'point', point: 4, name: 'home' }, { kind: 'prime', length: 4, before: 3 }];
+  assert.deepEqual(praise(facts, B), ['That hit a checker and sent it back 18 pips.', 'That made your 5-point, a strong point in your home board.']);
+  assert.deepEqual(praise(facts, S), ['Hits (18 pips).', 'Makes the 5-point.']);
+  assert.deepEqual(praise(facts.slice(1), B), ['That made your 5-point, a strong point in your home board.', 'That builds a wall of 4 points in a row, which is hard to get past.']);
+  assert.deepEqual(praise([], B), []);
+  assert.deepEqual(praise([{ kind: 'safe' }]), ['That leaves no checker alone to be hit.'], 'the default is the beginner\'s');
+  assert.deepEqual(praise([{ kind: 'gammon', played: 0.1, best: 0.3, side: 'win' }], B), [], 'a fact it has no praise for is skipped');
 });
