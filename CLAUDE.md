@@ -12,7 +12,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
     npm test                           = node --test test/*.test.js  (443 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
-    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (74 tests, about 4 to 5 minutes; see Browser tests)
+    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (81 tests, about 4 to 5 minutes; see Browser tests)
     npm run test:browser -- --dev test/browser/driver.test.mjs    the source page instead of the build; one file
     npm run test:all                   npm test, then npm run test:browser
     npm run build                      dist/: classic scripts, stamped files, backgammonics.zip
@@ -60,7 +60,7 @@ push to `main`, which this repo does not have, so it never runs.
 | `sound.js`, `zzfx.js` | sound effects, synthesised |
 | `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); the data download has a deadline (`DOWNLOAD_MS`, 30 s), a worker that broke is replaced by the next `search()`; a browser that won't start workers at all gets the pip-count stand-in on the page (`searchHere`), said once by `Engine.onWarning(name, msg, { noWorker: true })`; a progress callback that throws still lets its search resolve; `?noweights` simulates missing data |
 | `engine-worker.js` | the worker: one job at a time, progress streamed, pip-count fallback when the data fails |
-| `app.js` | the page controller (about 1,360 lines; its areas are in `src/page/`): the state, the game flow, navigation, the top-level render and the board's, the controls, the boot and the `window.gammon` hooks; `page`, the object its modules are made on (see below the table) |
+| `app.js` | the page controller (about 1,300 lines; its areas are in `src/page/`): the state, the game flow, navigation, the top-level render and the board's, the controls, the boot and the `window.gammon` hooks; `page`, the object its modules are made on (see below the table) |
 | `page/timers.js` | `makeTimers(hooks)`: the tracked timers (`later`, `drop`, `runTimers`), `settle` and `idleCheck` |
 | `page/persist.js` | `makePersist(hooks)`: the page's `storage`, `save` / `load` (`STORE`, `pathOf`, `readSettings`), the "not being saved" line (`kept`, `notSaved`), `exportGame` / `importGame` |
 | `page/ai-turn.js` | `makeAITurn(hooks)`: the AI's turn (`aiMove`) and `cancelAI`; its state behind getters (`node`, read as `page.aiNode`; `thinking`; `anim`); every `await` followed by its token check |
@@ -168,7 +168,7 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
 
 **After a change to `src/app.js` or `src/page/*`, run `npm run test:browser`.**
 The node suite does not load the page; these tests are what hold it. The
-whole suite is 74 tests in about four to five minutes (one Chrome per
+whole suite is 81 tests in about four to five minutes (one Chrome per
 file; 285 s on 2026-11-25, 165 s on 2026-10-03 after the final fixes, 189 s and 187 s in a row
 before them; 151 to 272 s over the runs before that). The spread is the machine's load, not any one
 test: the same whole game took 6 s on one run and 29 s on another. Nothing in it sleeps. A few tests were

@@ -849,3 +849,22 @@ Written 2026-11-25 on branch `clear-board` (cut from `master`; spec `docs/superp
 Also decided on the way: the dice read in words at every level, Strong included ("AI 5 and 1: 13/8 6/5"), except the phone badge beside the logo, which keeps "Blunder · 3-1" because words overflow the top bar at 390 wide.
 
 **Next round: orientation** (not done): direction of travel and home shown on the board; point numbers that do not flip with the turn; a calmer button row.
+
+## Roll button
+
+Written 2026-11-25 (spec `docs/superpowers/specs/2026-11-25-roll-button-design.md`, with its addendum; merged to `master` and pushed by the owner). Detail in `docs/progress.md`, "Roll button".
+
+**What changes for the player.** The faded dice where you clicked to roll are gone: an ivory pill reads "Click to roll" ("Tap to roll" on a touch screen), and lights blue under the mouse or the keyboard's focus. The AI's arrows now stay on the board until you roll (this replaces call 2 of "Clear board, plain coach": no more 1.2 s linger, `PACE.linger` is gone); its dice still do not. The status line says when a checker of yours is on the bar ("One of your checkers was hit. Bring it back in first: …") and when bearing off opens. "Roll for me" now rolls even when you could double, after a countdown ("Rolling in 3", 2, 1; the status line "Rolling for you in 3, or double first."), in which you may double or click to roll at once.
+
+## Next: 3D dice (decided, not built)
+
+The owner's choices, 2026-11-25, held for a later round:
+
+- When either side rolls, two 3D dice roll onto the board: the player's in from the right, the AI's from the left (mirrored). Slightly rounded (chamfered) cubes, starting in a random orientation.
+- A roll takes **about 1 second**.
+- A **simple physics feel**, not a real simulation: some randomness so no two rolls look alike; the dice may bounce off the board's edge, and may bump into each other (a simple sphere collision check, bouncing off each other is fine).
+- They land on the numbers already decided: the page decides the dice before the effect (`rollEffect` in `src/page/dice-roll.js`), so the tumble is worked to end on those faces.
+- At the end the dice do **not** snap to the flat dice: they ease (lerp position, rotate) into line where the flat dice sit, so the hand-over does not jump.
+- Rendering: no library needed (the board is SVG; a small hand-made cube renderer, canvas or SVG, is the first choice; LittleJS, the owner's offer, only if the hand-made one looks weak). The owner offered to find a 3D API if wanted.
+- Constraints that stand: the animation may draw every frame, but the roll ends on the tracked timer (`later`), never on an animation frame, so `settle()`, `?fast` and reduced motion (which skip it) keep working; the passing randomness never uses the game's seeded generator.
+- Still to decide when it is picked up: whether the dice rattle (a sound), and how they look on the AI's turn while the player watches.

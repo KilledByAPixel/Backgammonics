@@ -290,7 +290,8 @@ test('37. A play shown from a focused chip goes when the game moves on', async (
     await p.eval(`document.querySelector('[data-chip="${mine.id}:played"]').focus()`);
     const s = await p.state();
     assert.ok(s.preview, 'the focused chip shows its play');
-    await p.until(`__said.some(t => t.startsWith('Showing: '))`, 'the play shown said in the live region');
+    // Anywhere in what was said: words said within 30 ms of each other are read as one (announce.js batch).
+    await p.until(`__said.some(t => t.includes('Showing: '))`, 'the play shown said in the live region');
     await p.eval('gammon.newGame({ seed: 1 })');
     await p.settle();
     assert.equal((await p.state()).preview, null, 'a new game: nothing shown');
