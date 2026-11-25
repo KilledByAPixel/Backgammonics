@@ -18,7 +18,7 @@
 // and controls' set-up; the boot; and window.gammon, the hooks for tests and
 // the console.
 import { APP_NAME } from './name.js';
-import { Position, legalPlays, applySteps, formatPlay, parsePlay } from './board.js';
+import { Position, BAR, legalPlays, applySteps, formatPlay, parsePlay } from './board.js';
 import { Game } from './game.js';
 import { Turn } from './turn.js';
 import { loadScore, resetScore, SETTINGS_VERSION } from './session.js';
@@ -1012,6 +1012,16 @@ function renderNav() {
 // "Your turn." for the player, "AI's turn." for the AI, "Light's turn." in study mode.
 const turnLead = c => !settings.human ? `${SIDE_NAME[c]}'s turn.` : c === settings.human ? 'Your turn.' : "AI's turn.";
 
+// What a side playing by hand is asked to do with its roll, in the position as
+// it stands (the steps made so far included): a hit checker comes in first;
+// with every checker home and none off yet, bearing off is open.
+function moveLine(pos, c, dice) {
+  const move = `move ${diceText(dice)}.`, own = pos.pts[c];
+  if (own[BAR]) return `One of your checkers was hit. Bring it back in first: ${move}`;
+  if (pos.off(c) === 0 && own.every((n, i) => i < 6 || !n)) return `All your checkers are home. You can bear them off now: ${move}`;
+  return capital(move);
+}
+
 function renderStatus() {
   const el = $('#message');
   let lead = '', text = '', kind = '', before = '';
@@ -1036,11 +1046,11 @@ function renderStatus() {
       const acts = humanActs(c);
       if (node.phase === 'roll') text = acts ? `Click to roll${first}.` : 'Rolling…';
       else if (!acts) text = 'Moving…';
-      else if (!mine) text = `Move ${diceText(node.dice)}.`;
+      else if (!mine) text = moveLine(node.pos, c, node.dice);
       else if (turn.forced && !turn.steps.length) text = `${capital(diceText(node.dice))}: no move is possible.`;
       else if (turn.forced) text = 'Only one move is possible; it is made for you.';
       else if (turn.complete) text = 'Done.';
-      else text = `Move ${diceText(node.dice)}.`;
+      else text = moveLine(applySteps(node.pos, turn.steps), c, node.dice);
     }
   }
   const plain = before + lead + (lead && text ? ' ' : '') + text;

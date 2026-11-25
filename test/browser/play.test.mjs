@@ -295,6 +295,57 @@ test('no legal play passes by itself, twice running', async () => {
   } finally { p.done(); }
 });
 
+test('the status line says a checker must come in, then that bearing off is open', async () => {
+  // Side 1 has a checker on the bar; side 2 leaves side 1's 21- and 20-points (its own 2- and 3-points) open.
+  const hit = pts({ 24: 1, 23: 1, 12: 5, 7: 3, 5: 5 });
+  const open = pts({ 5: 5, 7: 3, 12: 5, 23: 2 });
+  const closed = pts({ 0: 2, 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 12: 3 });     // side 1's 18- to 23-points held
+  const home = pts({ 0: 3, 1: 3, 2: 3, 3: 2, 4: 2, 5: 2 });             // all 15 home, none off
+  const away = pts({ 17: 2, 12: 5, 7: 3, 5: 5 });                         // none on side 1's home points
+  const at = (pts1, pts2, turn = 1) => `gammon.setPosition(${JSON.stringify({ pts1, pts2, turn, cube: false, human: 1, level: 2, seed: 7 })})`;
+  await browser.withPage({}, async p => {
+    // On the bar: the line says so; once the checker is in, it no longer does.
+    await p.eval(at(hit, open));
+    await p.settle();
+    assert.equal(await p.eval('gammon.roll(4, 3)'), true);
+    await p.settle();
+    assert.equal(await p.text('#message'), 'Your turn. One of your checkers was hit. Bring it back in first: move 4 and 3.');
+    const first = (await p.legal())[0], [from, to] = first.slots[0];
+    assert.equal(from, 'bar1', 'the first step comes in from the bar');
+    await p.eval(`gammon.step(${JSON.stringify(from)})`);
+    await p.eval(`gammon.step(${JSON.stringify(to)})`);
+    assert.deepEqual((await p.state()).steps, first.after[0], 'one step made, one to go');
+    assert.equal(await p.text('#message'), 'Your turn. Move 4 and 3.', 'the checker is in');
+
+    // On the bar against a closed board: the no-move line wins (read in the same script: with ?fast the pass follows).
+    await p.eval(at(hit, closed));
+    await p.settle();
+    const said = await p.eval(`(() => { const ok = gammon.roll(4, 3); return { ok, text: document.querySelector('#message').textContent }; })()`);
+    assert.equal(said.ok, true);
+    assert.equal(said.text, 'Your turn. 4 and 3: no move is possible.');
+
+    // All home, none off: bearing off is open. One off already: the plain line.
+    await p.eval(at(home, away));
+    await p.settle();
+    assert.equal(await p.eval('gammon.roll(4, 3)'), true);
+    await p.settle();
+    assert.equal(await p.text('#message'), 'Your turn. All your checkers are home. You can bear them off now: move 4 and 3.');
+    await p.eval(at(pts({ 0: 2, 1: 3, 2: 3, 3: 2, 4: 2, 5: 2 }), away));
+    await p.settle();
+    assert.equal(await p.eval('gammon.roll(4, 3)'), true);
+    await p.settle();
+    assert.equal(await p.text('#message'), 'Your turn. Move 4 and 3.', 'one checker already off');
+
+    // The AI on the bar on its turn: no line about hit checkers, whatever it shows while it plays.
+    await p.eval(`(() => { const seen = window.__lines = []; const el = document.querySelector('#message');
+      new MutationObserver(() => seen.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+      ${at(open, hit, 2)}; seen.push(el.textContent); })()`);
+    await p.settle();
+    const lines = await p.eval('window.__lines');
+    assert.ok(lines.length > 0 && lines.every(t => !/hit|bear them off/.test(t)), `nothing about the AI's checkers: ${JSON.stringify(lines)}`);
+  });
+});
+
 test('a whole seeded game by clicks, cube off: 30 checkers after every turn, and a winner at the end', async () => {
   const p = await browser.open();
   try {

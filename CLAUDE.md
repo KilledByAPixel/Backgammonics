@@ -291,7 +291,11 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   line at earlier positions (still forms, "Earlier position · AI to move 3
   and 2.", no bold lead) and while the AI weighs the player's double ("You
   doubled. AI to take or pass."), only the dice to click after the AI's move,
-  and storage that does not carry over.
+  the player's unusual turns (a checker on the bar: "One of your checkers was
+  hit. Bring it back in first: move 4 and 3.", gone once it is in; all home and
+  none off: "All your checkers are home. You can bear them off now: …"; never
+  for the AI's checkers; `moveLine` in `src/app.js`), and storage that does not
+  carry over.
 - `mind.test.mjs` (pacing on, no `?fast`, except Take back after the turn):
   Backspace in the pause before the turn ends, Take back (also while the
   AI's dice are in the air and while it plays), a new game in the middle of
