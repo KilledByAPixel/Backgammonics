@@ -78,7 +78,8 @@ const DEFAULTS = {
 
 // How long things take, in ms; all 0 with ?fast in the address (for tests).
 // done: between the player's last checker and the play being made by itself; only: the same for a roll with one legal play.
-const PACE = { roll: 400, pass: 1200, aiRoll: 450, aiStep: 420, done: 350, only: 900 };
+// count: "Roll for me"'s countdown before it rolls, in seconds (one tracked timer a second).
+const PACE = { pass: 1200, aiRoll: 450, aiStep: 420, done: 350, only: 900, count: 3 };
 let fast = new URLSearchParams(location.search).has('fast');
 
 let settings = structuredClone(DEFAULTS);
@@ -237,6 +238,7 @@ function newGame(g = new Game({ cube: settings.cube })) {
 
 function afterChange() {
   locatePt = null;
+  counting = 0;   // a countdown is its node's (proceed starts the next)
   if (page.aiNode && game.current !== page.aiNode) cancelAI();
   syncTurn();
   save();
@@ -268,11 +270,17 @@ function proceed() {
   if (page.aiNode || game.isOver(node)) return;
   if (isAITurn(node)) { aiMove(); return; }
   if (!live && node.children.length) return;   // looking at an earlier position
-  // Study mode never rolls by itself: the dice may be set by hand. "Roll for me"
-  // rolls with the cube in play too: it is for a player who leaves doubling
-  // aside (the Double button still works in the PACE.roll moment before).
-  if (canRoll(node) && settings.human && settings.autoRoll) {
-    flowTimer = later(() => { flowTimer = null; if (game.current === node) roll(undefined, undefined, true); }, PACE.roll);
+  if (autoRolls(node)) {
+    // "Rolling in 3", 2, 1, then the roll: time to double, or to click the button and roll now.
+    counting = PACE.count;
+    const tick = () => {
+      flowTimer = later(() => {
+        flowTimer = null;
+        if (game.current !== node) return;
+        if (--counting > 0) { render(); tick(); } else { counting = 0; roll(undefined, undefined, true); }
+      }, 1000);
+    };
+    tick();
   } else if (turn && turnNode === node && turn.forced && !turn.steps.length) {
     flowTimer = later(() => { flowTimer = null; if (game.current === node && turnNode === node) commitPlay([]); }, PACE.pass);
   } else if (turn && turnNode === node && turn.complete) endTurnSoon(node);
@@ -414,7 +422,7 @@ function onPoint(slot) {
   if (page.aiNode || page.rolling) return;   // the AI's turn, from its roll to its last checker, or dice in the air: clicks do nothing
   const node = game.current;
   if (!turn || turnNode !== node) {
-    if (canRoll(node)) flash(`${rollWords()} first.`);
+    if (canRoll(node)) flash(autoRolls(node) ? `${countLine()}…` : `${rollWords(node)} first.`);
     else if (node.phase === 'play') flash('It\'s the AI\'s turn in this position. Press "AI move" to let it play, or step forward.');
     return;
   }
@@ -870,7 +878,7 @@ function renderBoard() {
   if (game.cubeOn) s.cube = cubeShownAt(node, node.phase === 'answer');
   // Dice in the air: passing faces on the roller's half, in place of the last roll. Else, dice waiting to be clicked.
   if (page.rolling) { s.dice = page.rolling.faces; s.used = []; s.diceSide = page.rolling.side; s.rolling = true; delete s.diceNote; }
-  else if (canRoll(node)) { s.rollable = true; s.rollSide = rollSide(node); s.rollLabel = rollWords(); }
+  else if (canRoll(node)) { s.rollable = true; s.rollSide = rollSide(node); s.rollLabel = rollWords(node); }
   if (page.ai.anim && page.ai.anim.node === node) s.animate = page.ai.anim.animate;
   else if (turn && turnNode === node && !page.aiNode) {
     if (turn.selected !== null) s.selected = slotOf(side, turn.selected);
@@ -990,10 +998,20 @@ function renderNav() {
 // "Your turn." for the player, "AI's turn." for the AI, "Light's turn." in study mode.
 const turnLead = c => !settings.human ? `${SIDE_NAME[c]}'s turn.` : c === settings.human ? 'Your turn.' : "AI's turn.";
 
+// "Roll for me" is about to roll here (proceed): study mode never rolls by
+// itself (the dice may be set by hand), nor does an earlier position. It rolls
+// with the cube in play too, after a countdown (PACE.count, `counting` the
+// seconds left) in which the player may still double, or click to roll now.
+const autoRolls = node => canRoll(node) && !!settings.human && settings.autoRoll && (live || !node.children.length);
+let counting = 0;
+
+// The button's words: "Rolling in 3" while "Roll for me" counts down; else
 // "Tap to roll" where the screen is worked by a finger (a touch screen first,
 // or the last pointer down a finger: setupControls), else "Click to roll".
+// countLine: the status line's longer form, "Rolling for you in 3".
 let touching = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const rollWords = () => `${touching ? 'Tap' : 'Click'} to roll`;
+const rollWords = (node = game.current) => autoRolls(node) ? `Rolling in ${counting || PACE.count}` : `${touching ? 'Tap' : 'Click'} to roll`;
+const countLine = () => `Rolling for you in ${counting || PACE.count}`;
 
 // What a side playing by hand is asked to do with its roll, in the position as
 // it stands (the steps made so far included): a hit checker comes in first;
@@ -1019,7 +1037,7 @@ function renderStatus() {
     // Short, so the line never wraps further and moves the controls below it.
     if (node.children.length) before = 'Earlier position · ';
     const first = canDouble(node) ? ', or double first' : '';
-    if (node.phase === 'opening') text = before ? 'The start of the game.' : `${rollWords()} and see who starts.`;
+    if (node.phase === 'opening') text = before ? 'The start of the game.' : autoRolls(node) ? `${countLine()}…` : `${rollWords(node)} and see who starts.`;
     else if (before && node.phase === 'answer') text = `${who(c)} doubled. ${who(3 - c)} to take or pass.`;
     else if (before && node.phase === 'roll') text = `${who(c)} to roll.`;
     else if (before && node.phase === 'play') text = `${who(c)} to move ${diceText(node.dice)}.`;
@@ -1027,7 +1045,7 @@ function renderStatus() {
     else {
       lead = turnLead(c);
       const acts = humanActs(c);
-      if (node.phase === 'roll') text = acts ? `${rollWords()}${first}.` : 'Rolling…';
+      if (node.phase === 'roll') text = !acts ? 'Rolling…' : autoRolls(node) ? (first ? `${countLine()}${first}.` : `${countLine()}…`) : `${rollWords(node)}${first}.`;
       else if (!acts) text = 'Moving…';
       else if (!mine) text = moveLine(node.pos, c, node.dice);
       else if (turn.forced && !turn.steps.length) text = `${capital(diceText(node.dice))}: no move is possible.`;

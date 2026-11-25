@@ -489,9 +489,11 @@ The preview pane pauses animation and times out screenshots while hidden. So:
   calls `gammon.roll()`. Saved settings carry a version (`v: 2`); a save
   without it is from before and is read with "Roll for me" off, once
   (`migrateSettings` in `session.js`). A tick made since is kept. On, the
-  dice roll by themselves after `PACE.roll` whether or not the player may
-  double (since 2026-11-25: it is for players who leave the cube aside; the
-  Double button still works in that moment).
+  dice roll by themselves whether or not the player may double (since
+  2026-11-25), after a countdown: the button reads "Rolling in 3", 2, 1 and
+  the status line "Rolling for you in 3, or double first." (`PACE.count`
+  seconds, one tracked timer a second, `counting`; with `?fast` each is a
+  microtask). In it the player may double, or click the button to roll now.
 - The button to roll says "Tap to roll" where the screen is worked by a
   finger (`(pointer: coarse)` at load, or the last `pointerdown` a touch;
   a mouse's turns it back), else "Click to roll": `rollWords()` in `app.js`,

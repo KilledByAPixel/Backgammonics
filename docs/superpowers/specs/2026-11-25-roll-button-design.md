@@ -61,3 +61,7 @@ forced and no-move lines keep priority over the unusual ones.
 6. "Tap to roll" where the screen is worked by a finger.
 7. "Roll for me" rolls whether or not the player may double (option A: it is
    for players who leave the cube aside).
+8. "Roll for me" counts down before it rolls: the button "Rolling in 3", 2,
+   1 (the full "Rolling for you in 3" does not fit the pill), the status line
+   "Rolling for you in 3, or double first."; the player may double in it, or
+   click the button to roll at once.

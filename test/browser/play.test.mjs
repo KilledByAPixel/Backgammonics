@@ -411,6 +411,28 @@ test('"Roll for me" rolls with the cube in play; the AI\'s arrows then stay unti
   });
 });
 
+test('with "Roll for me" on, a countdown: "Rolling in 3", 2, 1, and a click on it rolls at once', async () => {
+  // With the page's own pauses: the countdown is a second a number.
+  await browser.withPage({ query: '' }, async p => {
+    await p.eval(`(() => { const e = document.querySelector('#optAutoRoll'); e.checked = true; e.dispatchEvent(new Event('change')); })()`);
+    const READ = `(() => { const t = document.querySelector('g.roll-dice .roll-label');
+      return { label: t.textContent, line: document.querySelector('#message').textContent, phase: gammon.state().phase,
+        room: +document.querySelector('g.roll-dice .roll-pill').getAttribute('width') - t.getComputedTextLength() }; })()`;
+    await p.eval(`gammon.newGame({ human: 1, level: 3, cube: true, seed: 11 })`);
+    const three = await p.eval(READ);
+    assert.deepEqual({ label: three.label, line: three.line }, { label: 'Rolling in 3', line: 'Rolling for you in 3…' });
+    assert.ok(three.room >= 40, `the words fit inside the pill with room to spare: ${three.room}`);
+    const two = await p.until(`(s => s.label === 'Rolling in 2' && s)(${READ})`, 'the count to reach 2');
+    assert.equal(two.line, 'Rolling for you in 2…');
+    assert.equal(two.phase, 'opening', 'not rolled yet');
+    // A click on the button rolls now, without waiting for the count.
+    await p.clickDice();
+    const s = await p.state();
+    assert.ok(s.rolling || s.phase !== 'opening', `the click rolled at once: ${JSON.stringify(s)}`);
+    await p.settle();
+  });
+});
+
 test('the roll button lights blue under the mouse, and says "Tap to roll" once the screen is touched', async () => {
   await browser.withPage({}, async p => {
     const label = () => p.eval(`document.querySelector('g.roll-dice .roll-label').textContent`);
