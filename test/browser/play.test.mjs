@@ -366,19 +366,65 @@ test('a whole seeded game by clicks, cube off: 30 checkers after every turn, and
   } finally { p.done(); }
 });
 
-test('after the AI\'s move the board holds only my dice: no arrows, no AI dice, the dice to click', async () => {
+// Turns until the AI has just moved checkers (a pass leaves no arrows), the player to roll.
+const AI_MOVED = `(n => n.kind === 'play' && n.side === 2 && n.steps.length > 0)(gammon.game.current)`;
+async function untilAIMoved(p) {
+  for (let k = 0; !(await p.eval(AI_MOVED)); k++) {
+    assert.ok(k < 6, 'the AI has moved within six turns');
+    await p.playTurn();
+  }
+}
+
+test('after the AI\'s move its arrows stay until I roll; its dice do not, and the button is up', async () => {
   await browser.withPage({}, async p => {
     await p.newGame({ human: 1, level: 3, cube: false, seed: 11 });
-    // Turns until the AI has just moved checkers (a pass would leave no arrows to clear).
-    for (let k = 0; !(await p.eval(`(n => n.kind === 'play' && n.side === 2 && n.steps.length > 0)(gammon.game.current)`)); k++) {
-      assert.ok(k < 6, 'the AI has moved within six turns');
-      await p.playTurn();
-    }
+    await untilAIMoved(p);
     const s = await p.state();
     assert.ok(s.canRoll && s.turn === 1 && !s.over, 'the player is to roll');
-    assert.equal(s.lingering, false, 'with ?fast the moment never starts');
+    assert.equal(s.lingering, true, 'the AI\'s arrows are up');
     assert.equal(s.shownDice, null, 'no roll is shown as played');
-    assert.deepEqual(await p.eval(LEFTOVERS), { arrows: 0, dice: 0, rollable: true }, 'one pair of dice on the board: the dice to click');
+    const left = await p.eval(LEFTOVERS);
+    assert.ok(left.arrows > 0 && left.dice === 0 && left.rollable, `the AI's arrows, no dice of its, the button: ${JSON.stringify(left)}`);
+    // The roll clears them.
+    await p.clickDice();
+    await p.settle();
+    assert.equal((await p.state()).lingering, false);
+    assert.equal((await p.eval(LEFTOVERS)).arrows, 0, 'my roll cleared the AI\'s arrows');
+  });
+});
+
+test('"Roll for me" rolls with the cube in play; the AI\'s arrows then stay until my first checker moves', async () => {
+  await browser.withPage({}, async p => {
+    await p.newGame({ human: 1, level: 3, cube: true, seed: 11 });
+    await untilAIMoved(p);
+    assert.equal((await p.state()).canDouble, true, 'the player may double here');
+    await p.eval(`(() => { const e = document.querySelector('#optAutoRoll'); e.checked = true; e.dispatchEvent(new Event('change')); })()`);
+    await p.settle();
+    const s = await p.state();
+    assert.ok(s.phase === 'play' && s.turn === 1 && s.dice, `the dice rolled by themselves: ${JSON.stringify(s)}`);
+    assert.equal(s.lingering, true, 'the AI\'s arrows stay through the roll');
+    assert.ok((await p.eval(LEFTOVERS)).arrows > 0);
+    const [from, to] = (await p.legal())[0].slots[0];
+    await p.click(from);
+    await p.click(to);
+    assert.equal((await p.state()).lingering, false, 'my first checker moved: the AI\'s arrows are gone');
+  });
+});
+
+test('the roll button lights blue under the mouse, and says "Tap to roll" once the screen is touched', async () => {
+  await browser.withPage({}, async p => {
+    const label = () => p.eval(`document.querySelector('g.roll-dice .roll-label').textContent`);
+    const ring = () => p.eval(`getComputedStyle(document.querySelector('g.roll-dice .roll-hit')).stroke`);
+    assert.equal(await label(), 'Click to roll');
+    const before = await ring();
+    assert.notEqual(before, 'rgb(116, 192, 252)', 'no blue ring before the mouse comes');
+    const at = await p.point('g.roll-dice .roll-hit');
+    await p.burst([['Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }]]);
+    assert.equal(await ring(), 'rgb(116, 192, 252)', `the blue ring under the mouse (was ${before})`);
+    // A finger on the page (on the status line, which does nothing): from now on, "Tap".
+    await p.tap('#message');
+    assert.equal(await label(), 'Tap to roll');
+    assert.equal(await p.text('#message'), 'Tap to roll and see who starts.');
   });
 });
 

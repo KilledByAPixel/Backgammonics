@@ -334,7 +334,7 @@ test('11. The dice in the air show changing faces, then settle on the roll; a se
   } finally { p.done(); }
 });
 
-test('35. The AI\'s arrows linger, then clear by themselves; a roll ends them at once; never two pairs of dice', async t => {
+test('35. The AI\'s arrows stay while I am to roll; a roll ends them at once; never two pairs of dice', async t => {
   const p = await open(PACED);
   try {
     // Armed before the AI's play lands: at every change to the board and between every two of
@@ -366,12 +366,13 @@ test('35. The AI\'s arrows linger, then clear by themselves; a roll ends them at
       await toMyChoice(p);
       assert.equal(await p.eval(PAIRS), true);
 
-      // The first reply: left alone, its arrows clear by themselves and nothing else changes.
+      // The first reply: left alone, its arrows stay, and nothing else changes.
       const landed = await toLinger();
-      assert.ok(landed.canRoll && !landed.rolling, 'the dice to click are up at once, during the moment');
-      const cleared = await p.until(`(s => !s.lingering && s.arrows === 0 && s)(__snap())`, 'the arrows to clear by themselves');
-      assert.deepEqual({ nodes: cleared.nodes, at: cleared.at, canRoll: cleared.canRoll }, { nodes: landed.nodes, at: landed.at, canRoll: true },
-        'the arrows cleared on the same position, the player still to roll');
+      assert.ok(landed.canRoll && !landed.rolling, 'the dice to click are up at once, beside the arrows');
+      await pass(1500);
+      const later = await snap(p);
+      assert.deepEqual({ nodes: later.nodes, at: later.at, canRoll: later.canRoll, lingering: later.lingering, arrows: later.arrows },
+        { nodes: landed.nodes, at: landed.at, canRoll: true, lingering: true, arrows: landed.arrows }, '1.5 s later: the same position, the arrows still up');
 
       // The player's roll and play; the second reply: a click on the dice ends the moment at once.
       await p.clickDice();
@@ -381,7 +382,7 @@ test('35. The AI\'s arrows linger, then clear by themselves; a roll ends them at
       const inAir = armed(p.when(`(s => s.rolling ? s : null)(__snap())`, 'the dice in the air'));
       await p.clickDice();
       const click = await p.eval('__clicks.at(-1)');
-      inWindow(click.lingering, 'the click on the dice came after the arrows had cleared by themselves', click);
+      assert.equal(click.lingering, true, 'the arrows were up when the dice were clicked');
       const rolling = await inAir;
       assert.deepEqual({ lingering: rolling.lingering, arrows: rolling.arrows }, { lingering: false, arrows: 0 }, 'the roll ended the moment at once, before the dice settled');
 

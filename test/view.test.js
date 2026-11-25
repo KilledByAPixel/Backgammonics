@@ -477,6 +477,11 @@ test('rollable: a "Click to roll" button on the roller\'s half, with no dice in 
   assert.equal(rollBtn(root).attrs.transform, 'translate(920 500)');
   view.render({ ...base(Position.start()), bottom: 2, rollable: true });
   assert.equal(rollBtn(root).attrs.transform, 'translate(280 500)', 'side 1 is the top side here');
+  // rollLabel: the words on it ("Tap to roll" on a touch screen); without it, "Click to roll".
+  view.render({ ...base(Position.start()), rollable: true, rollLabel: 'Tap to roll' });
+  assert.equal(btn.all(e => e.cls.includes('roll-label'))[0].text, 'Tap to roll');
+  view.render({ ...base(Position.start()), rollable: true });
+  assert.equal(btn.all(e => e.cls.includes('roll-label'))[0].text, 'Click to roll');
   // The same element throughout, so a focus on it survives a redraw; gone when the roll is made.
   assert.equal(rollBtn(root), btn);
   view.render({ ...base(Position.start()), dice: [3, 1] });

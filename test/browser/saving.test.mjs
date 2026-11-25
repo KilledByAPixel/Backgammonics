@@ -82,10 +82,11 @@ test('20. A reload in the middle of a turn: the same roll, the checker moved so 
 const LEFTOVERS = `(() => ({ arrows: document.querySelectorAll('.l-arrows .arrow').length,
   dice: document.querySelectorAll('.l-dice .die').length,
   rollable: document.querySelector('g.roll-dice').getAttribute('display') !== 'none' }))()`;
-const ONLY_MY_DICE = { arrows: 0, dice: 0, rollable: true };
+// At my roll after the AI's move: its arrows (shown while I am to roll), no dice but the button.
+const AI_ARROWS = l => l.arrows > 0 && l.dice === 0 && l.rollable;
 
-test('34. A reload on my roll brings no arrows back, nor the AI\'s dice; nor does a step back and forward to the end', async () => {
-  // With the page's own pauses: the moment is real here, and must not be started again by the reload.
+test('34. A reload on my roll keeps the AI\'s arrows and brings no dice back; so does a step back and forward to the end', async () => {
+  // With the page's own pauses.
   await browser.withPage({ query: '' }, async p => {
     await p.newGame(GAME);
     // Turns until the AI has just moved checkers, and the player is to roll.
@@ -96,13 +97,17 @@ test('34. A reload on my roll brings no arrows back, nor the AI\'s dice; nor doe
     // Where the game stands (node ids are made afresh by a reload): the position, how deep, what led there.
     const WHERE = `(n => ({ key: n.pos.key(), depth: n.depth, kind: n.kind, side: n.side }))(gammon.game.current)`;
     const at = await p.eval(WHERE);
-    assert.deepEqual(await p.eval(LEFTOVERS), ONLY_MY_DICE, 'before the reload: only the dice to click');
+    const check = async when => {
+      const l = await p.eval(LEFTOVERS);
+      assert.ok(AI_ARROWS(l), `${when}: the AI's arrows, no dice, the button: ${JSON.stringify(l)}`);
+      assert.equal((await p.state()).lingering, true, `${when}: the arrows are the AI's play's, up while I am to roll`);
+    };
+    await check('before the reload');
 
     await p.reload();
     await p.settle();
     assert.deepEqual(await p.eval(WHERE), at, 'the same position after the reload');
-    assert.equal((await p.state()).lingering, false, 'the moment is not started again');
-    assert.deepEqual(await p.eval(LEFTOVERS), ONLY_MY_DICE, 'after the reload: only the dice to click');
+    await check('after the reload');
 
     await p.eval(`gammon.nav('prev')`);
     await p.settle();
@@ -110,8 +115,7 @@ test('34. A reload on my roll brings no arrows back, nor the AI\'s dice; nor doe
     await p.eval(`gammon.nav('last')`);
     await p.settle();
     assert.deepEqual(await p.eval(WHERE), at, 'and forward to the end');
-    assert.equal((await p.state()).lingering, false, 'the moment is not started again');
-    assert.deepEqual(await p.eval(LEFTOVERS), ONLY_MY_DICE, 'back at the end: only the dice to click');
+    await check('back at the end');
   });
 });
 

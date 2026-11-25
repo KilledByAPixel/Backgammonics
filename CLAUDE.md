@@ -290,7 +290,10 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   words at every level; the play, in notation, only at Strong), the status
   line at earlier positions (still forms, "Earlier position · AI to move 3
   and 2.", no bold lead) and while the AI weighs the player's double ("You
-  doubled. AI to take or pass."), only the dice to click after the AI's move,
+  doubled. AI to take or pass."), after the AI's move its arrows and the
+  button to roll but no dice (the roll clears the arrows; after "Roll for
+  me", with the cube in play, the first checker moved does), the button
+  ringed blue under the mouse and "Tap to roll" after a touch,
   the player's unusual turns (a checker on the bar: "One of your checkers was
   hit. Bring it back in first: move 4 and 3.", gone once it is in; all home and
   none off: "All your checkers are home. You can bear them off now: …"; never
@@ -300,9 +303,9 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   Backspace in the pause before the turn ends, Take back (also while the
   AI's dice are in the air and while it plays), a new game in the middle of
   things, the dice in the air (faces from each die's `data-value`),
-  inputs that arrive twice, and 35: the AI's arrows linger, clear by
-  themselves, end at once on a click on the dice, and never two pairs of
-  dice (sampled in the page). A probe on the window (capture phase) records the
+  inputs that arrive twice, and 35: the AI's arrows stay while the player
+  is to roll (still up 1.5 s later), end at once on a click on the button to
+  roll (before the dice settle), and never two pairs of dice (sampled in the page). A probe on the window (capture phase) records the
   state at the moment each key and click arrived, so a test knows its key
   came while the dice were in the air. It also records every sound effect
   played (`gammon.sounds` wrapped): a cancelled AI step still on its way is
@@ -358,7 +361,8 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   the node its two good steps reach), a study game not yet rolled, writes
   refused (`gammon.storage.setItem` replaced, then put back), storage
   blocked (`open({ blockStorage: true })`), and 34 (pacing on): a reload, or
-  a step back and to the end, at the player's roll brings no arrows back.
+  a step back and to the end, at the player's roll keeps the AI's arrows and
+  brings no dice back.
 - `failure.test.mjs`: the page without its data (`?fast&noweights`): the
   coach card says it is off, a seeded game against level 2 plays to the end
   by pip count, nothing is ever graded, and the only errors are the two 404s
@@ -432,8 +436,8 @@ after touching imports.
   player's or the AI's); the roll is not on the record, and `dice` is null,
   until they settle. `movable`: the slots ringed as able to move. `notSaved`: the "not being saved"
   line is showing. `preview`: the play shown on the board (a chip's or Try's),
-  `{ text, color, armed, pinned }`, or null. `lingering`: the previous play's arrows are up for their
-  moment (`PACE.linger`, below).
+  `{ text, color, armed, pinned }`, or null. `lingering`: the previous play's arrows are up at the end
+  of the line (`keepsArrows`, below).
 - `newGame({ human, level, cube, seed })`: a seed fixes the dice and the AI's choices
 - `setPosition({ pts1, pts2, turn, cube, human, level, seed })`: a game from a
   set position (not saved)
@@ -484,7 +488,14 @@ The preview pane pauses animation and times out screenshots while hidden. So:
   the player clicks the dice on the board (or Roll, or Space), and a script
   calls `gammon.roll()`. Saved settings carry a version (`v: 2`); a save
   without it is from before and is read with "Roll for me" off, once
-  (`migrateSettings` in `session.js`). A tick made since is kept.
+  (`migrateSettings` in `session.js`). A tick made since is kept. On, the
+  dice roll by themselves after `PACE.roll` whether or not the player may
+  double (since 2026-11-25: it is for players who leave the cube aside; the
+  Double button still works in that moment).
+- The button to roll says "Tap to roll" where the screen is worked by a
+  finger (`(pointer: coarse)` at load, or the last `pointerdown` a touch;
+  a mouse's turns it back), else "Click to roll": `rollWords()` in `app.js`,
+  in the button (`rollLabel`), the status line and "… first.".
 - `?noweights` gives the page without its data (coach off, pip-count AI).
 - Finish with `read_console_messages`: it should be empty.
 - Storage keys: `backgammon.v1` (game, path, settings), `backgammon.score.v1`.
@@ -517,7 +528,7 @@ listed in the comment above `render` in `src/view.js`. Added in feel pass 1:
   bar) that can move with the dice left (`Turn.movablePoints()`). Always on;
   left out while a checker is picked up, on the AI's turn, while the dice are
   in the air, and at earlier positions.
-- Only "now" (`isNow` in `app.js`: the end of the line, a side to roll, not over): no previous dice, and the previous play's arrows only while `lingerNode` is that node (`PACE.linger`, 1.2 s, tracked; none with `?fast` or reduced motion; a roll, a double, `cancelAI` end it at once, a reload never restarts it).
+- Only "now" (`isNow` in `app.js`: the end of the line, a side to roll, not over): no previous dice, but the previous play's arrows stay (`keepsArrows`), so the player sees where the other side moved, until the next roll starts (the dice in the air end them) or the game moves on (a double); a reload or a step back to the end shows them again. After a roll "Roll for me" made (`autoRolled`) they stay until the first checker moves. (Until 2026-11-25 they lingered only 1.2 s; the owner asked for them to stay.)
   Earlier positions and a finished game keep their play's arrows and dice; at the end of the line the arrows do not come back once the next roll is made.
 
 ## Fixtures from GNU Backgammon

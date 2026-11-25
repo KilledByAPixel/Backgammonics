@@ -346,12 +346,12 @@ menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 1
 .board-svg .die rect { fill: #fffaf0; stroke: #c9bfa6; stroke-width: 3; filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, .45)); }
 .board-svg .die .pip { fill: #1c1a17; }
 .board-svg .die.used { opacity: .3; }
-/* The button to roll: an ivory pill reading "Click to roll" (src/view.js rollBtn). Pointing at it or focusing it lights it. */
+/* The button to roll: an ivory pill reading "Click to roll" ("Tap to roll" on touch; src/view.js rollBtn). Pointing at it or focusing it whitens it and rings it blue. */
 .board-svg .roll-dice { cursor: pointer; outline: none; }
 .board-svg .roll-pill { fill: #fffaf0; stroke: #c9bfa6; stroke-width: 3; filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, .45)); }
-.board-svg .roll-dice:hover .roll-pill { fill: #ffffff; stroke: #e0b84a; }
-.board-svg .roll-hit { fill: transparent; stroke: transparent; stroke-width: 6; }
-.board-svg .roll-dice:focus-visible .roll-hit { stroke: #74c0fc; }
+.board-svg .roll-dice:hover .roll-pill, .board-svg .roll-dice:focus-visible .roll-pill { fill: #ffffff; }
+.board-svg .roll-hit { fill: transparent; stroke: transparent; stroke-width: 8; }
+.board-svg .roll-dice:hover .roll-hit, .board-svg .roll-dice:focus-visible .roll-hit { stroke: #74c0fc; }
 .board-svg .roll-label { fill: #1c1a17; font-size: 44px; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 /* A checker that can move with the dice left: a bright warm ring on a dark edge, so it shows on a light checker
    and on a dark one, with a glow and a slow pulse (decoration: nothing waits on it). Destinations are the blue rings below. */

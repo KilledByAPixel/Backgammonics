@@ -162,9 +162,10 @@ export class BoardView {
     // dice in it (faded dice read as the last turn's). Above the click areas,
     // built once and shown or hidden, so a focus on it survives a redraw.
     const pw = 340, ph = 104;
+    this.rollText = mk('text', { class: 'roll-label', x: 0, y: 0 }, 'Click to roll');
     this.rollBtn = mk('g', { class: 'roll-dice', role: 'button', tabindex: 0, 'aria-label': 'Roll the dice', 'data-roll': 1, display: 'none' },
       mk('rect', { class: 'roll-pill', x: -pw / 2, y: -ph / 2, width: pw, height: ph, rx: ph / 2 }),
-      mk('text', { class: 'roll-label', x: 0, y: 0 }, 'Click to roll'),
+      this.rollText,
       mk('rect', { class: 'roll-hit', 'data-roll': 1, x: -pw / 2, y: -ph / 2, width: pw, height: ph, rx: ph / 2 }));
     this.layers.roll.appendChild(this.rollBtn);
 
@@ -282,6 +283,7 @@ export class BoardView {
   //   rollable,                  true when the dice wait to be rolled: a pill reading "Click to roll" (no dice in it),
   //                              a button (focusable, named "Roll the dice") that calls onDice; not while rolling
   //   rollSide,                  optional 1 or 2: the half those dice are on instead of pos.turn's (the opening roll)
+  //   rollLabel,                 optional: the words on that button ("Tap to roll" on a touch screen); "Click to roll" without
   //   movable,                   [slot], optional: a soft yellow ring on the top checker of each of the mover's points (or the
   //                              bar) that can move with the dice left; the page leaves it out while a checker is picked up
   //   used,                      array of booleans, one per die shown (2, or 4 for doubles); true = played, dimmed
@@ -507,6 +509,8 @@ export class BoardView {
     this.rollable = !!s.rollable && !s.rolling;
     const g = this.rollBtn;
     if (!this.rollable) { if (g.getAttribute('display') !== 'none') g.setAttribute('display', 'none'); return; }
+    const words = s.rollLabel || 'Click to roll';
+    if (this.rollText.textContent !== words) this.rollText.textContent = words;
     const at = `translate(${HALF_X[(s.rollSide || s.pos.turn) === bottom ? 1 : 0]} ${MID})`;
     if (g.getAttribute('transform') !== at) g.setAttribute('transform', at);
     if (g.getAttribute('display') !== 'inline') g.setAttribute('display', 'inline');

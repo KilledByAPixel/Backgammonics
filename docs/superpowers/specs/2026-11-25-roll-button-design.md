@@ -50,3 +50,14 @@ still forms).
 Exact pill size and colours (it must read as a button and fit the half
 board at 360 px wide); exact status strings within the voice above; the
 forced and no-move lines keep priority over the unusual ones.
+
+## Addendum, same day (the owner, after trying it)
+
+4. The AI's arrows stay at the player's roll until the roll starts (no more
+   1.2 s linger); its dice stay hidden. After a roll "Roll for me" made, they
+   stay until the first checker moves.
+5. The roll button lights under the mouse as it does under focus: a blue
+   ring and a whiter fill.
+6. "Tap to roll" where the screen is worked by a finger.
+7. "Roll for me" rolls whether or not the player may double (option A: it is
+   for players who leave the cube aside).
