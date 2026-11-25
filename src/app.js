@@ -1004,7 +1004,7 @@ function renderStatus() {
   const node = game.current, c = node.pos.turn, mine = !!turn && turnNode === node;
   if (page.peek) text = `Coach's choice: ${page.peek.text}.`;
   else if (flashMsg) { text = flashMsg.text; kind = flashMsg.kind; }
-  else if (page.aiNode) { lead = turnLead(aiSide()); text = page.aiNode.phase === 'roll' ? 'Rolling…' : 'Moving…'; }
+  else if (page.aiNode) { lead = turnLead(settings.human ? aiSide() : actor(page.aiNode)); text = page.aiNode.phase === 'roll' ? 'Rolling…' : 'Moving…'; }
   else if (game.isOver(node)) text = `Game over. ${resultText(game.result(node))}`;
   else if (page.rolling) { lead = node.phase === 'opening' ? '' : turnLead(c); text = 'Rolling…'; }
   else {

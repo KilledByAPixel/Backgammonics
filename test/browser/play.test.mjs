@@ -121,6 +121,28 @@ test('the status line leads with whose turn, then what to do, and never shows no
   } finally { p.done(); }
 });
 
+test('study mode: while "AI move" plays a side, the line names that side, never undefined', async () => {
+  const p = await browser.open();
+  try {
+    await p.newGame({ human: 0, level: 3, cube: false, seed: 11 });
+    await p.clickDice();   // the opening roll
+    await p.settle();
+    const s = await p.state();
+    assert.ok(s.canRoll || s.phase === 'play', `a side has something to do: ${JSON.stringify(s)}`);
+    const side = s.turn === 1 ? 'Light' : 'Dark';
+    // Read in the page: every text of the line from the press until the AI has finished.
+    await p.eval(`(() => { const seen = window.__study = []; const el = document.querySelector('#message');
+      new MutationObserver(() => seen.push({ text: el.textContent, who: (el.querySelector('.who') || {}).textContent })).observe(el, { childList: true, characterData: true, subtree: true });
+      window.__pressed = gammon.aiMove(true); })()`);
+    await p.settle();
+    const seen = await p.eval('window.__study');
+    const led = seen.filter(x => /^(Rolling|Moving)…/.test((x.text || '').replace(/^.*?turn. /, '')) || /turn. (Rolling|Moving)…$/.test(x.text));
+    assert.ok(led.length > 0, `the line showed the AI at work: ${JSON.stringify(seen)}`);
+    assert.ok(led.every(x => x.who === `${side}'s turn.`), `the bold part names ${side}: ${JSON.stringify(led)}`);
+    assert.ok(seen.every(x => !/undefined/.test(x.text)), 'nothing reads undefined');
+  } finally { p.done(); }
+});
+
 test('one destination waits for the click: the checker moves only when its ring is clicked', async () => {
   const p = await browser.open();
   try {
