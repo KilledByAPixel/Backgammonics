@@ -503,8 +503,8 @@ The preview pane pauses animation and times out screenshots while hidden. So:
 `BoardView.render(state)` redraws from a plain description; every field is
 listed in the comment above `render` in `src/view.js`. Added in feel pass 1:
 
-- `rollable` (with optional `rollSide`): two faded dice with "Click the dice
-  to roll", a real button (`role="button"`, "Roll the dice", focusable after
+- `rollable` (with optional `rollSide`): an ivory pill reading "Click to
+  roll", with no dice in it (2026-11-25: faded dice read as the last turn's), a real button (`role="button"`, "Roll the dice", focusable after
   the board, Enter and Space) that calls the `onDice` callback. The page sets
   it whenever `canRoll()` holds.
 - `rolling`: `dice` are passing faces, drawn as two dice whatever they show.

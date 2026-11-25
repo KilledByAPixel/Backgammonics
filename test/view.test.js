@@ -452,7 +452,7 @@ test('the cube says what it means: a name for screen readers, and a tooltip wher
 const rollBtn = root => find(root, 'roll-dice')[0];
 const shownBtn = root => rollBtn(root).attrs.display !== 'none';
 
-test('rollable: two faded dice on the roller\'s half, a button by name, with a line saying what to do', () => {
+test('rollable: a "Click to roll" button on the roller\'s half, with no dice in it', () => {
   const { root, view } = mount();
   view.render(base(Position.start()));
   assert.equal(shownBtn(root), false, 'not without the flag');
@@ -462,8 +462,9 @@ test('rollable: two faded dice on the roller\'s half, a button by name, with a l
   assert.equal(btn.attrs.role, 'button');
   assert.equal(btn.attrs['aria-label'], 'Roll the dice');
   assert.equal(btn.attrs.tabindex, '0');
-  assert.equal(btn.all(e => e.cls.includes('roll-die')).length, 2, 'two dice');
-  assert.equal(btn.all(e => e.cls.includes('roll-label'))[0].text, 'Click the dice to roll');
+  assert.equal(btn.all(e => e.cls.includes('roll-die') || e.cls.includes('pip')).length, 0, 'no dice in it');
+  assert.equal(btn.all(e => e.tag === 'rect' && e.cls.includes('roll-pill')).length, 1, 'a pill to read as a button');
+  assert.equal(btn.all(e => e.cls.includes('roll-label'))[0].text, 'Click to roll');
   assert.equal(btn.attrs.transform, 'translate(920 500)', 'side 1 to roll, at the bottom: the right half');
   assert.equal(layer(root, 'dice').kids.length, 0, 'no rolled dice');
   assert.ok(root.kids[0].kids.indexOf(layer(root, 'roll')) > root.kids[0].kids.indexOf(layer(root, 'hits')), 'above the click areas');

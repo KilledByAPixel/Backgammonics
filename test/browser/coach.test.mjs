@@ -374,7 +374,7 @@ test('40. A mouse resting on a chip shows nothing by itself once the game moves 
       if (t.over) break;
       under.push(await p.eval(UNDER(at)));
       assert.equal(t.preview, null, `round ${round} (turn ${s.turn}): nothing shown by itself; under the mouse: ${under.at(-1)}`);
-      assert.equal(await p.text('#message'), 'Your turn. Click the dice to roll.', `round ${round}: the player's own line`);
+      assert.equal(await p.text('#message'), 'Your turn. Click to roll.', `round ${round}: the player's own line`);
       await pointAway(p);
     }
     assert.ok(under.some(Boolean), `a chip or Try lay under the resting mouse in some round (else this proved nothing): ${JSON.stringify(under)}`);

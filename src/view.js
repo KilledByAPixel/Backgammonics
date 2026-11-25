@@ -80,7 +80,6 @@ function cellOf(slot, bottom) {
 }
 
 const ALL_SLOTS = [...Array(24).keys(), 'bar1', 'bar2', 'off1', 'off2'];
-const ROLL_FACES = [5, 3];                    // what the dice waiting to be rolled show
 const DIE_GAP = 86;
 const PIPS = [[], [[0, 0]], [[-1, -1], [1, 1]], [[-1, -1], [0, 0], [1, 1]], [[-1, -1], [1, -1], [-1, 1], [1, 1]],
   [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]]];
@@ -159,13 +158,14 @@ export class BoardView {
     for (const n of ['numbers', 'pips', 'locate', 'cursor']) this.layers[n].setAttribute('pointer-events', 'none');
     for (const n of ['ghosts', 'arrows', 'targets', 'marks', 'dice', 'cube']) this.layers[n].setAttribute('pointer-events', 'none');
     this.layers.hits.setAttribute('class', 'l-hits');
-    // The dice to click for a roll: a button of its own above the click areas,
+    // The button to click for a roll: a pill reading "Click to roll", with no
+    // dice in it (faded dice read as the last turn's). Above the click areas,
     // built once and shown or hidden, so a focus on it survives a redraw.
-    const span = 360;                 // wide enough for the line under the dice
+    const pw = 340, ph = 104;
     this.rollBtn = mk('g', { class: 'roll-dice', role: 'button', tabindex: 0, 'aria-label': 'Roll the dice', 'data-roll': 1, display: 'none' },
-      ...ROLL_FACES.map((v, i) => this.die(v, (i - 0.5) * DIE_GAP, 0, 'roll-die')),
-      mk('text', { class: 'roll-label', x: 0, y: 66 }, 'Click the dice to roll'),
-      mk('rect', { class: 'roll-hit', 'data-roll': 1, x: -span / 2, y: -50, width: span, height: 136, rx: 14 }));
+      mk('rect', { class: 'roll-pill', x: -pw / 2, y: -ph / 2, width: pw, height: ph, rx: ph / 2 }),
+      mk('text', { class: 'roll-label', x: 0, y: 0 }, 'Click to roll'),
+      mk('rect', { class: 'roll-hit', 'data-roll': 1, x: -pw / 2, y: -ph / 2, width: pw, height: ph, rx: ph / 2 }));
     this.layers.roll.appendChild(this.rollBtn);
 
     this.svg = mk('svg', {
@@ -279,8 +279,8 @@ export class BoardView {
   //   dice,                      [a, b] or null; doubles show four dice; shown on the mover's half
   //   rolling,                   true while the dice are in the air: `dice` are passing faces, drawn as two dice (a double
   //                              too), none dimmed, without the note
-  //   rollable,                  true when the dice wait to be rolled: two faded dice with "Click the dice to roll" under
-  //                              them, a button (focusable, named "Roll the dice") that calls onDice; not while rolling
+  //   rollable,                  true when the dice wait to be rolled: a pill reading "Click to roll" (no dice in it),
+  //                              a button (focusable, named "Roll the dice") that calls onDice; not while rolling
   //   rollSide,                  optional 1 or 2: the half those dice are on instead of pos.turn's (the opening roll)
   //   movable,                   [slot], optional: a soft yellow ring on the top checker of each of the mover's points (or the
   //                              bar) that can move with the dice left; the page leaves it out while a checker is picked up

@@ -87,6 +87,9 @@ test('the status line leads with whose turn, then what to do, and never shows no
   const p = await browser.open();
   try {
     await p.newGame({ human: 1, level: 3, cube: false, seed: 11 });
+    assert.equal((await p.state()).phase, 'opening');
+    assert.equal(await p.text('#message'), 'Click to roll and see who starts.', 'the opening roll');
+    assert.equal(await p.eval(`document.querySelector('g.roll-dice .roll-label').textContent`), 'Click to roll', 'the button on the board');
     // Every text the status line takes, in the page: none may hold a slash (a play written 24/18).
     await p.eval(`(() => { const seen = window.__status = []; const el = document.querySelector('#message');
       new MutationObserver(() => seen.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
@@ -98,7 +101,7 @@ test('the status line leads with whose turn, then what to do, and never shows no
       if (s.over) throw new Error('the game ended before three turns of the player');
       if (k >= 12) throw new Error(`three turns of the player took more than ${k} tries; state: ${JSON.stringify(s)}`);
       if (s.canRoll && s.turn === 1 && s.phase === 'roll') {
-        assert.equal(await p.text('#message'), 'Your turn. Click the dice to roll.', 'at the roll, the cube off');
+        assert.equal(await p.text('#message'), 'Your turn. Click to roll.', 'at the roll, the cube off');
         assert.equal(await p.text('#message .who'), 'Your turn.', 'the who is the bold part');
         // A redraw of the same text leaves the live region alone (it would be announced again if it were rebuilt).
         assert.equal(await p.eval(`(() => { const b = document.querySelector('#message .who'); gammon.render(); return b === document.querySelector('#message .who'); })()`), true, 'a redraw keeps the same text');
@@ -143,7 +146,7 @@ test('the status line at earlier positions says what stood there, nothing happen
     ], 'still forms, no bold lead');
     await p.eval(`gammon.nav('last')`);
     await p.settle();
-    assert.equal(await p.text('#message'), 'Your turn. Click the dice to roll.', 'back at the end: the live line');
+    assert.equal(await p.text('#message'), 'Your turn. Click to roll.', 'back at the end: the live line');
     assert.equal(await p.text('#message .who'), 'Your turn.');
   });
 });

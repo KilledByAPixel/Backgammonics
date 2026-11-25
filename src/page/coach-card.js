@@ -228,7 +228,7 @@ export function makeCoachCard({
 
   function openingTip() {
     if (!vars.settings.human) return 'Study mode: you play both sides, and you can set the dice by hand. Step through the game with ◀ ▶.';
-    return `You play the ${SIDE_NAME[vars.settings.human].toLowerCase()} checkers, towards the bottom right. Click the dice to roll. The checkers that can move are ringed: click one to pick it up, then a ringed point to put it down. Your turn ends by itself when the dice are played. <kbd>Backspace</kbd> puts a checker back, and <b>Take back</b> (<kbd>U</kbd>) returns to your roll if you want to play it differently.`;
+    return `You play the ${SIDE_NAME[vars.settings.human].toLowerCase()} checkers, towards the bottom right. Click to roll. The checkers that can move are ringed: click one to pick it up, then a ringed point to put it down. Your turn ends by itself when the dice are played. <kbd>Backspace</kbd> puts a checker back, and <b>Take back</b> (<kbd>U</kbd>) returns to your roll if you want to play it differently.`;
   }
 
   // "Expected result: You +0.42 of 1": the average result from here, in points.

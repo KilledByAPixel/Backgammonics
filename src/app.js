@@ -1026,7 +1026,7 @@ function renderStatus() {
     // Short, so the line never wraps further and moves the controls below it.
     if (node.children.length) before = 'Earlier position · ';
     const first = canDouble(node) ? ', or double first' : '';
-    if (node.phase === 'opening') text = before ? 'The start of the game.' : 'Click the dice to see who starts.';
+    if (node.phase === 'opening') text = before ? 'The start of the game.' : 'Click to roll and see who starts.';
     else if (before && node.phase === 'answer') text = `${who(c)} doubled. ${who(3 - c)} to take or pass.`;
     else if (before && node.phase === 'roll') text = `${who(c)} to roll.`;
     else if (before && node.phase === 'play') text = `${who(c)} to move ${diceText(node.dice)}.`;
@@ -1034,7 +1034,7 @@ function renderStatus() {
     else {
       lead = turnLead(c);
       const acts = humanActs(c);
-      if (node.phase === 'roll') text = acts ? `Click the dice to roll${first}.` : 'Rolling…';
+      if (node.phase === 'roll') text = acts ? `Click to roll${first}.` : 'Rolling…';
       else if (!acts) text = 'Moving…';
       else if (!mine) text = `Move ${diceText(node.dice)}.`;
       else if (turn.forced && !turn.steps.length) text = `${capital(diceText(node.dice))}: no move is possible.`;
