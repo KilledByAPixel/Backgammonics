@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Position, parsePlay } from '../src/board.js';
 import { playFacts, playDid, cubeFacts, holds } from '../src/explain.js';
 import { levelGrade } from '../src/wording.js';
+import { shots } from '../src/concepts.js';
 import { setup } from './helpers.js';
 
 // The facts for two plays of one roll, given as text. Both must be legal.
@@ -375,6 +376,7 @@ function did(before, dice, playedText, otherTexts = []) {
   const play = t => { const p = parsePlay(t, before, dice); assert.ok(p, `${t} is a legal play`); return p; };
   return playDid({ before, played: play(playedText), mover: before.turn, others: otherTexts.map(play) });
 }
+const shotsAfter = (before, dice, text) => shots(parsePlay(text, before, dice).pos, before.turn).rolls;
 const START = () => setup({ 24: 2, 13: 5, 8: 3, 6: 5 }, { 24: 2, 13: 5, 8: 3, 6: 5 });
 
 test('did: a hit, how many checkers and how far they go back', () => {
@@ -465,6 +467,14 @@ test('did: the last contact ends, and who leads the race', () => {
   assert.deepEqual(did(ahead, [5, 1], '8/3 3/2'), [{ kind: 'race', lead: 4 }]);
   // Contact left: no race fact.
   assert.equal(did(START(), [3, 1], '8/5 6/5').some(f => f.kind === 'race'), false);
+});
+
+test('did: a play that ends the contact says the race, not "safe"', () => {
+  // Side 2's rearmost checker is on its 20-point (side 1's 5-point). 3-2: 7/4 6/4 leaves no blot and
+  // side 1 is past it (no contact). 7/4 3/1 leaves the checker on the 6-point alone, in front of it: a shot.
+  const before = setup({ 7: 1, 6: 1, 3: 13 }, { 20: 1, 1: 14 });
+  assert.equal(shotsAfter(before, [3, 2], '7/4 3/1') > 0, true, 'the other play leaves a shot');
+  assert.deepEqual(did(before, [3, 2], '7/4 6/4', ['7/4 3/1']), [{ kind: 'race', lead: -13 }]);
 });
 
 test('did: checkers borne off', () => {

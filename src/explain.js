@@ -111,7 +111,8 @@ export function playFacts({ before, played, best, mover, reads }) {
 //   hit   { count, point, pips }  blots it hit: how many, the highest point, the pips they are sent back in all
 //   point { point, name }  a point made that was not made before, with a checker of the other side still behind it
 //   prime { length, before }  a run of made points, PRIME_MIN or longer, longer than before and with a checker behind it
-//   safe  {}  no checker left to be hit, where contact was on and some other play would have left one
+//   safe  {}  no checker left to be hit, where contact stays on and some other play would have left one (when the
+//         contact ends it is the race that is said, not this)
 //   race  { lead }  the last contact is over after the play; the mover's lead in pips
 //   off   { count }  checkers borne off
 export function playDid({ before, played, mover, others = [] }) {
@@ -127,9 +128,11 @@ export function playDid({ before, played, mover, others = [] }) {
   const la = longestPrime(a, mover), lw = longestPrime(before, mover);
   if (la.length >= PRIME_MIN && la.length > lw.length && behind(a, mover, la.from)) facts.push({ kind: 'prime', length: la.length, before: lw.length });
 
-  const touching = contact(before);
-  if (touching && shots(a, mover).rolls === 0 && others.some(o => shots(after(o), mover).rolls > 0)) facts.push({ kind: 'safe' });
-  if (touching && !contact(a)) facts.push({ kind: 'race', lead: pipLead(a, mover) });
+  // Once the contact is over no checker can be hit, so "safe" would only repeat the race.
+  if (contact(before)) {
+    if (!contact(a)) facts.push({ kind: 'race', lead: pipLead(a, mover) });
+    else if (shots(a, mover).rolls === 0 && others.some(o => shots(after(o), mover).rolls > 0)) facts.push({ kind: 'safe' });
+  }
 
   const off = a.off(mover) - before.off(mover);
   if (off > 0) facts.push({ kind: 'off', count: off });
