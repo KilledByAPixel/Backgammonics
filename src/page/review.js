@@ -24,12 +24,11 @@
 //   playSound(name)   sound.js's, passed in: importing sound.js needs an AudioContext (node tests have none)
 //   save(), kept(written)   page.persist's: the game saved, and whether the score's write will last
 //   render(), goTo(node), openNewGame(), exportGame()   the page redrawn; the score panel's links and buttons
-import { formatPlay } from '../board.js';
 import { saveScore } from '../session.js';
 import { isTried, scoreGame } from '../cube-flow.js';
 import { LEVELS, nextLevel } from '../levels.js';
 import { gradeOf, keyMoments, totals } from '../coach.js';
-import { levelGrade, lossText, describeCube, hideAnswer } from '../wording.js';
+import { levelGrade, lossText, describeCube, hideAnswer, playWords } from '../wording.js';
 import { resultPhrase, linkPoints } from '../access.js';
 
 export function makeReview({
@@ -95,16 +94,20 @@ export function makeReview({
     if (vars.coachOff) return '';
     const line = vars.game.line(), level = coachLevel(), waiting = coach.queue().length;
     const signed = x => `${x < 0 ? '−' : '+'}${Math.abs(x).toFixed(2)}`;
+    const one = x => Math.abs(x).toFixed(1);
     const total = c => {
       const t = totals(line, c), mine = !!vars.settings.human && c === vars.settings.human;
-      const whose = !vars.settings.human ? `${SIDE_NAME[c]}'s` : mine ? 'Your' : 'The AI\'s';
-      return `<li>${whose} mistakes cost ${t.errors.toFixed(2)}; the dice gave ${!vars.settings.human ? SIDE_NAME[c] : mine ? 'you' : 'it'} ${signed(t.luck)}.</li>`;
+      const whose = !vars.settings.human ? `${SIDE_NAME[c]}'s` : mine ? 'Your' : "The AI's";
+      const self = !vars.settings.human ? SIDE_NAME[c] : mine ? 'you' : 'it';
+      // Below strong: whole sentences, one decimal, and the dice "gave" or "cost" by their sign.
+      if (level !== 'strong') return `<li>${whose} mistakes cost ${self} about ${one(t.errors)} points; the dice ${t.luck < 0 ? 'cost' : 'gave'} ${self} about ${one(t.luck)}.</li>`;
+      return `<li>${whose} mistakes cost ${t.errors.toFixed(2)}; the dice gave ${self} ${signed(t.luck)}.</li>`;
     };
     const sides = vars.settings.human ? [vars.settings.human, 3 - vars.settings.human] : [1, 2];
     const item = n => {
       const play = n.kind === 'play', g = gradeOf(n), shown = levelGrade(g, level);
       const why = play ? hideAnswer(reasonsFor(n, { race: false }), answerTexts(n))[0] : describeCube(g.facts, { ...sideCtx(n.side), level })[0];
-      const what = play ? `${diceText(n.dice)}: ${formatPlay(n.steps)}` : CUBE_DID[n.kind];
+      const what = play ? `${diceText(n.dice)}: ${playWords(n.steps, level)}` : CUBE_DID[n.kind];
       return `<li><button class="chip" data-id="${n.id}" title="Jump to this ${play ? 'play' : 'decision'}">Turn ${turnOf(n)} · ${vars.settings.human ? '' : `${SIDE_NAME[n.side]} `}${what}</button> ` +
         `${level === 'beginner' ? shown.label : `${shown.label} ${lossText(g, level)}`}.${why ? ` <span class="muted">${linkPoints(why, n.side)}</span>` : ''}</li>`;
     };

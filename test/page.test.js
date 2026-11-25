@@ -45,14 +45,14 @@ test('page: the share tags are there, with the published address and the share i
   assert.ok(html.includes(`og:image:width" content="${png.readUInt32BE(16)}"`) && html.includes(`og:image:height" content="${png.readUInt32BE(20)}"`), 'og:image size');
 });
 
-test('page: the Learn section has its eight parts, each with some text', () => {
+test('page: the Learn section has its nine parts, each with some text', () => {
   const parts = learn.match(/<details[\s\S]*?<\/details>/g) || [];
-  assert.equal(parts.length, 8);
+  assert.equal(parts.length, 9);
   assert.equal((learn.match(/<details open>/g) || []).length, 1, 'only the first is open');
   const names = parts.map(d => /<summary>([^<]*)<\/summary>/.exec(d)[1]);
   assert.deepEqual(names, [
     'The rules in one minute', 'Hitting and coming in from the bar', 'Making points and walls',
-    'The race and the pip count', 'Bearing off', 'Gammons and backgammons', 'The doubling cube', 'Keyboard',
+    'The race and the pip count', 'Bearing off', 'Gammons and backgammons', 'The doubling cube', 'Reading notation', 'Keyboard',
   ]);
   for (const d of parts) assert.ok(text(d).split(/\s+/).length > 40, 'a part is nearly empty');
 });

@@ -76,7 +76,7 @@ test('grades as each level sees them', () => {
   }
 });
 
-test('the loss, in games for beginners and in equity for the rest', () => {
+test('the loss, in games for beginners and improving players and in equity for strong ones', () => {
   assert.equal(lossText({ grade: 'mistake', loss: 0.081, wrLoss: 0.057 }, 'beginner'), 'gave up about 6 games in 100');
   assert.equal(lossText({ grade: 'mistake', loss: 0.081, wrLoss: 0.057 }, 'club'), 'gave up about 6 games in 100');
   assert.equal(lossText({ loss: 0.081, wrLoss: 0.057 }, 'strong'), '−0.081');

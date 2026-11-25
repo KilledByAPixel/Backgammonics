@@ -7,9 +7,9 @@ Written 2026-10-02 at the end of the unattended build. Everything is on branch
 
     cd C:\dev\claude\backgammon
     node serve.js 8135        (launch name "gammon"), then http://localhost:8135/
-    npm test                  408 tests, about 2 minutes (329 tests and 114 s on the last run
+    npm test                  443 tests, about 2 minutes (329 tests and 114 s on a run
                               before the browser-tests branch; the time varies with machine load)
-    npm run test:browser      the page in a headless Chrome: 63 tests, 3 to 4 minutes
+    npm run test:browser      the page in a headless Chrome: 74 tests, 4 to 5 minutes
     npm run build             writes dist/ (classic scripts, stamped files, a zip)
 
 A five-minute tour:
@@ -241,11 +241,12 @@ area, with what it costs if it was wrong.
 30. *The README says of the ladder only what its table shows*: the weaker
     level still wins a fair share of single games. The comparison with Go and
     Reversi went. Cost if wrong: none.
-31. *A cube in the middle keeps showing 64*, as real cubes do; the Learn text,
-    the cube's accessible name and its tooltip say the game is worth 1 until
-    someone doubles. Cost if wrong: a beginner misreads the stake; one line in
-    `src/view.js` (`drawCube`) prints 1 instead. *Changed 2026-11-25: a cube
-    in the middle reads 1.*
+31. *A cube in the middle reads 1*: the game is worth 1 until someone
+    doubles, and the Learn text, the cube's accessible name and its tooltip
+    say so too. (Until 2026-11-25 it kept showing 64, as real cubes do; it
+    changed with "Clear board, plain coach" below.) Cost if wrong: a player
+    who knows real cubes finds a 1 where a 64 is printed; a small change in
+    `src/view.js` (`drawCube`) prints 64 again.
 32. *Tests of the page itself (`src/app.js`) are not in the suite yet.* They
     are the first thing to do before splitting `app.js` (gap 13). Cost if
     wrong: a regression in the page's flow, such as cancelling the AI on a
@@ -829,7 +830,22 @@ heard the tests' sound effects.
     `settings`, …) and its callbacks (`render`, …) are read by nothing now
     that each module gets its own hooks; five modules are given the whole
     coach queue though each calls only one of its methods (so the moved
-    lines stayed identical); `app.js` is about 1,280 lines against the 500 aimed at.
+    lines stayed identical); `app.js` is about 1,360 lines against the 500 aimed at.
 
 The siblings: `docs/for-the-sibling-apps.md` (item 8 now describes the
 split as it was done, for copying there).
+
+## Clear board, plain coach
+
+Written 2026-11-25 on branch `clear-board` (cut from `master`; spec `docs/superpowers/specs/2026-11-25-clear-board-plain-coach-design.md`). Nothing was merged, pushed or published. Detail in `docs/progress.md`, "Clear board, task 1" to "task 7".
+
+**What changes for the player.** The board shows only the present: when the AI has played, its arrows stay a moment (1.2 s) and clear, and the dice of its roll are gone, so the one pair on the board is the pair to click. A cube in the middle reads 1. The line above the board says whose turn it is, in bold, then what to do. Below "Strong player" nothing on the page is in notation: the coach's card, the hints, Their idea, Try it instead, the turn line under the controls, the Key moments and the after-game totals say plays in words ("24 to 18, 13 to 10") and numbers in plain units. Every play the coach names is a chip: pointing at it (or tapping it) shows that play on the board, the coach's own in green. Good and Best plays now say why ("Makes the 5-point."). The Learn section has a short "Reading notation" part for the curious.
+
+**Three calls made in the spec** (the author's, not the owner's words):
+1. *Who is Strong.* Only a player who chose "Strong player" under "Coach explains for". Auto follows the AI level but stops at Club, so nobody gets notation and decimals without asking. Cost if wrong: Auto against the top levels gets Club's labels and fault sentences, where it once got Strong's; one line in `resolveLevel` (`src/wording.js`) undoes it.
+2. *What "now" means.* The end of the live line with a side to roll and the game not over. There the board draws no dice of the last roll, and the last play's arrows only for `PACE.linger` after it landed (never with `?fast` or reduced motion, never again after a reload or a step back; a pass leaves none). A finished game, and any earlier position, draw the play as before. Cost if wrong: a player who wants the AI's arrows to stay turns up `PACE.linger`, or has the "Last play" toggle.
+3. *The after-game totals.* They stay in points, since that is what a game is scored in, but below Strong they are rounded to one decimal and say the unit ("Your mistakes cost you about 0.4 points; the dice gave you about 0.3."); Strong keeps two decimals and signs. Cost if wrong: someone who read "0.42" as the exact sum finds a rounded one.
+
+Also decided on the way: the dice read in words at every level, Strong included ("AI 5 and 1: 13/8 6/5"), except the phone badge beside the logo, which keeps "Blunder · 3-1" because words overflow the top bar at 390 wide.
+
+**Next round: orientation** (not done): direction of travel and home shown on the board; point numbers that do not flip with the turn; a calmer button row.

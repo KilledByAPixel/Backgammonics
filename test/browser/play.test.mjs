@@ -121,6 +121,29 @@ test('the status line leads with whose turn, then what to do, and never shows no
   } finally { p.done(); }
 });
 
+test('the turn line under the controls: dice in words, the play in words below Strong and in notation at Strong', async () => {
+  const p = await browser.open();
+  try {
+    await p.newGame({ human: 1, level: 3, cube: false, seed: 11 });
+    for (let k = 0; k < 2; k++) { await p.settle(); await p.playTurn(); }
+    await p.settle();
+    const line = await p.text('#moveLabel');
+    assert.match(line, /^Turn \d+ · (You|AI) rolled /, 'after the first turns: who rolled what');
+    assert.ok(!line.includes('/'), `no notation in the turn line: ${line}`);
+    // Every play on the record with a checker moved, read at each level.
+    const read = level => p.eval(`(() => {
+      gammon.settings.coachFor = '${level}';
+      const out = gammon.game.line().filter(n => n.kind === 'play' && n.steps.length).map(n => { gammon.goTo(n); return document.querySelector('#moveLabel').textContent; });
+      return out;
+    })()`);
+    const club = await read('club');
+    assert.ok(club.length >= 2, 'plays to read');
+    assert.ok(club.every(t => /^Turn \d+ · (You|AI) rolled (\d and \d|double \d)$/.test(t)), `words below Strong: ${JSON.stringify(club)}`);
+    const strong = await read('strong');
+    assert.ok(strong.every(t => /^Turn \d+ · (You|AI) (\d and \d|double \d): .*\d\/(\d+|off)/.test(t)), `notation at Strong, the dice still in words: ${JSON.stringify(strong)}`);
+  } finally { p.done(); }
+});
+
 test('study mode: while "AI move" plays a side, the line names that side, never undefined', async () => {
   const p = await browser.open();
   try {
@@ -248,7 +271,7 @@ test('after the AI\'s move the board holds only my dice: no arrows, no AI dice, 
     }
     const s = await p.state();
     assert.ok(s.canRoll && s.turn === 1 && !s.over, 'the player is to roll');
-    assert.equal(s.lingering, false, 'with ?fast the moment is over by the time the page settles');
+    assert.equal(s.lingering, false, 'with ?fast the moment never starts');
     assert.equal(s.shownDice, null, 'no roll is shown as played');
     assert.deepEqual(await p.eval(LEFTOVERS), { arrows: 0, dice: 0, rollable: true }, 'one pair of dice on the board: the dice to click');
   });

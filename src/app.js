@@ -28,7 +28,7 @@ import { LEVELS } from './levels.js';
 import { GRADES, gradesNode, gradeOf, luckLabel } from './coach.js';
 import { CoachQueue } from './coach-queue.js';
 import { shots, makeable } from './concepts.js';
-import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, verdict, luckText } from './wording.js';
+import { COACH_FOR, resolveLevel, gradeLabel, levelGrade, verdict, luckText, playWords } from './wording.js';
 import { rng, rollDice, openingRoll } from './dice.js';
 import { BoardView, slotOf, pointOf } from './view.js';
 import { initAnnouncer, announce as say, hush, setSpeech, speechAvailable } from './announce.js';
@@ -214,7 +214,11 @@ function flash(text, kind = '', quiet = false) {
 function nodeText(n, short = false) {
   const name = short ? '' : `${who(n.side)} `;
   if (n.kind === 'roll') return short ? diceText(n.dice) : `${name}rolled ${diceText(n.dice)}`;
-  if (n.kind === 'play') return `${name}${short ? '' : diceText(n.dice) + ': '}${formatPlay(n.steps)}`;
+  if (n.kind === 'play') {
+    // Below Strong a play on the turn line is "rolled 5 and 1": the play itself is on the board (and in a chip, in words).
+    if (coachLevel() !== 'strong') return short ? playWords(n.steps, coachLevel()) : `${name}rolled ${diceText(n.dice)}`;
+    return `${name}${short ? '' : diceText(n.dice) + ': '}${formatPlay(n.steps)}`;
+  }
   return name + { double: 'doubled', take: 'took', pass: 'passed', resign: 'resigned' }[n.kind];
 }
 
@@ -298,7 +302,7 @@ const isNow = node => node === game.current && !node.children.length && node.pha
 // Never started again by a reload or a step back to the end of the line.
 function startLinger(node) {
   endLinger();
-  if (fast || reducedMotion() || !isNow(node)) return;
+  if (fast || reducedMotion() || !isNow(node) || !node.steps.length) return;   // a pass has no arrows to leave up
   lingerNode = node;
   lingerTimer = later(() => {
     lingerTimer = null;

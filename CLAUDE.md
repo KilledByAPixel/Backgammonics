@@ -12,7 +12,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
     npm test                           = node --test test/*.test.js  (443 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
-    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (73 tests, about 3 to 4 minutes; see Browser tests)
+    npm run test:browser               the browser tests in a headless Chrome, against a fresh build (74 tests, about 4 to 5 minutes; see Browser tests)
     npm run test:browser -- --dev test/browser/driver.test.mjs    the source page instead of the build; one file
     npm run test:all                   npm test, then npm run test:browser
     npm run build                      dist/: classic scripts, stamped files, backgammonics.zip
@@ -60,12 +60,12 @@ push to `main`, which this repo does not have, so it never runs.
 | `sound.js`, `zzfx.js` | sound effects, synthesised |
 | `engine-client.js` | main-thread handle to a worker (`Engine`, `EnginePool`); the data download has a deadline (`DOWNLOAD_MS`, 30 s), a worker that broke is replaced by the next `search()`; a browser that won't start workers at all gets the pip-count stand-in on the page (`searchHere`), said once by `Engine.onWarning(name, msg, { noWorker: true })`; a progress callback that throws still lets its search resolve; `?noweights` simulates missing data |
 | `engine-worker.js` | the worker: one job at a time, progress streamed, pip-count fallback when the data fails |
-| `app.js` | the page controller (about 1,280 lines; its areas are in `src/page/`): the state, the game flow, navigation, the top-level render and the board's, the controls, the boot and the `window.gammon` hooks; `page`, the object its modules are made on (see below the table) |
+| `app.js` | the page controller (about 1,360 lines; its areas are in `src/page/`): the state, the game flow, navigation, the top-level render and the board's, the controls, the boot and the `window.gammon` hooks; `page`, the object its modules are made on (see below the table) |
 | `page/timers.js` | `makeTimers(hooks)`: the tracked timers (`later`, `drop`, `runTimers`), `settle` and `idleCheck` |
 | `page/persist.js` | `makePersist(hooks)`: the page's `storage`, `save` / `load` (`STORE`, `pathOf`, `readSettings`), the "not being saved" line (`kept`, `notSaved`), `exportGame` / `importGame` |
 | `page/ai-turn.js` | `makeAITurn(hooks)`: the AI's turn (`aiMove`) and `cancelAI`; its state behind getters (`node`, read as `page.aiNode`; `thinking`; `anim`); every `await` followed by its token check |
 | `page/dice-roll.js` | `makeDiceRoll(hooks)`: the dice in the air (`rollEffect`, `cancelRoll`, `ROLL`); `rolling` behind a getter, read as `page.rolling` |
-| `page/coach-card.js` | `makeCoachCard(hooks)`: the coach's card (`renderCoach`, its height and the resize listener that resets it, `setupCoachCard`), which decisions it is about (`cardEntries`, `feedbackNode`, `cubeFeedbackNode`), the coach badge beside the logo for the one-column layout (`badge`, its tap from `setupCoachCard`) the coach's words (`reasonsFor`, `praiseFor`: what a Best or Good play did, kept on the grade as `g.did`; `gradeSpeech`, `cubeSpeech`, `CUBE_DID`) and its chips: every play the card names is `<button type="button" class="chip" data-chip="<node id>:<played|best|hintN>">` in `playWords`, and `chipSpec(key)` gives what it shows on the board (`{ node, steps, text, color, best }`, null when the node is gone or Find better moves yourself keeps the play back) |
+| `page/coach-card.js` | `makeCoachCard(hooks)`: the coach's card (`renderCoach`, its height and the resize listener that resets it, `setupCoachCard`), which decisions it is about (`cardEntries`, `feedbackNode`, `cubeFeedbackNode`), the coach badge beside the logo for the one-column layout (`badge`, its tap from `setupCoachCard`) and the coach's words (`reasonsFor`, `praiseFor`: what a Best or Good play did, kept on the grade as `g.did`; `gradeSpeech`, `cubeSpeech`, `CUBE_DID`) and its chips: every play the card names is `<button type="button" class="chip" data-chip="<node id>:<played|best|hintN>">` in `playWords`, and `chipSpec(key)` gives what it shows on the board (`{ node, steps, text, color, best }`, null when the node is gone or Find better moves yourself keeps the play back) |
 | `page/coach-actions.js` | `makeCoachActions(hooks)`: the coach on request: Hint, Their idea (its play a chip, its rolls in words below Strong), a play shown on the board (`showPlay(spec)`: a chip's, from `chipSpec`, or the Try preview's, `peekAt`; null puts the board back), Try it instead, Back to my move, Try again / Show answer; its state (`hintOn`, `threat`, `peek`: the play shown, `pinned`: the key of a chip a tap keeps shown, `armed`, `ending`) read as `page.hintOn` and so on; `clearCoachViews()` ends them all |
 | `page/review.js` | `makeReview(hooks)`: `gameOver` (the score counted once, never on a tried line), the result, the ladder and the score panel; no state of its own |
 | `page/cube-ui.js` | `makeCubeUI(hooks)`: `double`, `answer`, `offer`, `answered`, the take-or-pass dialog (`syncDoubleDlg`), the Double button, `cubeHint`, `tryCube`; the cube's rules stay in `cube-flow.js` |
@@ -168,8 +168,8 @@ The files are `*.test.mjs`, so `npm test` (`test/*.test.js`) never runs them.
 
 **After a change to `src/app.js` or `src/page/*`, run `npm run test:browser`.**
 The node suite does not load the page; these tests are what hold it. The
-whole suite is 73 tests in about three to four minutes (one Chrome per
-file; 165 s on 2026-10-03 after the final fixes, 189 s and 187 s in a row
+whole suite is 74 tests in about four to five minutes (one Chrome per
+file; 285 s on 2026-11-25, 165 s on 2026-10-03 after the final fixes, 189 s and 187 s in a row
 before them; 151 to 272 s over the runs before that). The spread is the machine's load, not any one
 test: the same whole game took 6 s on one run and 29 s on another. Nothing in it sleeps. A few tests were
 hardened against machine load (2026-10-03, "Hardening" in
@@ -285,8 +285,10 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   (exit 1, "found at close()").
 - `play.test.mjs`: turns by clicks, one destination, one legal play (real
   pauses), no legal play, whole games with the cube off (seed 11) and on
-  (seed 48: the AI doubles once; at the end the last play's arrows and dice
-  stay), only the dice to click after the AI's move, and storage that does not carry over.
+  (seed 48: the AI doubles once; on the cube-off game, at the end, the last play's
+  arrows and dice stay), the turn line under the controls (`#moveLabel`: dice in
+  words, the play in words below Strong and in notation at Strong), only the dice
+  to click after the AI's move, and storage that does not carry over.
 - `mind.test.mjs` (pacing on, no `?fast`, except Take back after the turn):
   Backspace in the pause before the turn ends, Take back (also while the
   AI's dice are in the air and while it plays), a new game in the middle of

@@ -146,6 +146,18 @@ test('the totals line: each side\'s mistakes and luck in points, the player firs
   assert.equal(totalsOf(html({ human: 0 })),
     '<li>Light\'s mistakes cost 0.04; the dice gave Light +0.25.</li><li>Dark\'s mistakes cost 0.01; the dice gave Dark −0.10.</li>');
 
+  // Below strong, in whole sentences with one decimal; luck against a side says the dice cost it.
+  const words = (settings, more) => totalsOf(html({ coachFor: 'club', ...settings }, more));
+  g.r1.luck = 0.31; g.r2.luck = 0; g.p1.grade = { loss: 0.42, grade: 'mistake' }; g.p2.grade = { loss: 0.12, grade: 'inaccuracy' };
+  assert.equal(words({ human: 1 }),
+    '<li>Your mistakes cost you about 0.4 points; the dice gave you about 0.3.</li><li>The AI\'s mistakes cost it about 0.1 points; the dice gave it about 0.0.</li>');
+  g.r1.luck = -0.31;
+  assert.equal(words({ human: 1 }),
+    '<li>Your mistakes cost you about 0.4 points; the dice cost you about 0.3.</li><li>The AI\'s mistakes cost it about 0.1 points; the dice gave it about 0.0.</li>');
+  assert.match(words({ human: 0 }), /^<li>Light's mistakes cost Light about 0\.4 points; the dice cost Light about 0\.3\.<\/li>/);
+  assert.equal(totalsOf(html({ human: 1, coachFor: 'beginner' })), totalsOf(html({ human: 1, coachFor: 'club' })));
+  g.r1.luck = 0.25; g.p1.grade = { loss: 0.04, grade: 'inaccuracy' }; g.p2.grade = { loss: 0.012, grade: 'good' };
+
   const done = html({ human: 1 });
   assert.match(done, /<p>No big mistakes this game\. Nicely played\.<\/p>/, 'no mistake or blunder: said so');
   assert.doesNotMatch(done, /still reading/);
@@ -174,7 +186,7 @@ test('key moments: a blunder as a link to its play, with its size and why, and t
   assert.doesNotMatch(strong, /Nicely played/);
 
   const beginner = setup(game, { settings: { coachFor: 'beginner' } }).review.afterGameHtml();
-  assert.match(beginner, new RegExp(`24/23 24/21</button> ${levelGrade(mine.grade, 'beginner').label}\\. <span`), 'a beginner is not given the equity');
+  assert.match(beginner, new RegExp(`3 and 1: 24 to 23, 24 to 21</button> ${levelGrade(mine.grade, 'beginner').label}\\. <span`), 'a beginner is not given the equity');
 
   const theirs = setup(game, { settings: { human: 2 } }).review.afterGameHtml();
   assert.doesNotMatch(theirs, /data-id/, 'only the player\'s own decisions are key moments');
