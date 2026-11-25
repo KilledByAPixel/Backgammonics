@@ -105,7 +105,8 @@ export function makeCoachActions({
     // The rolls by what they are worth to the side about to roll, best first.
     const by = an.rolls.slice().sort((a, b) => b.equity - a.equity);
     const level = coachLevel();
-    const names = list => orList(list.map(r => level === 'strong' ? `${r.d1}-${r.d2}` : diceText([r.d1, r.d2])));
+    // The rolls in words at every level ("6 and 5", "double 6"); only the play is in notation at Strong.
+    const names = list => orList(list.map(r => diceText([r.d1, r.d2])));
     const notes = positionNotes(n.pos, me, sideCtx(me));
     // The play as a chip (coach-card.js chipSpec resolves its key): pointed at, it is shown on the board.
     const chip = `<button type="button" class="chip" data-chip="${n.id}:played">${playWords(n.steps, level)}</button>`;

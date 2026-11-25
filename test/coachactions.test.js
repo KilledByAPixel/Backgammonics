@@ -132,9 +132,9 @@ test('Their idea: from the player\'s play, the rolls the other side wants most a
   mine.analysis = { kind: 'preroll', rolls };
   mine.analysisDone = true;
   const html = actions.threatHtml();
-  assert.ok(html.includes('the AI would most like to roll <b>6-6, 5-5 or 6-5</b>, and least <b>1-1, 2-1 or 4-1</b>.'), html);
+  assert.ok(html.includes('the AI would most like to roll <b>double 6, double 5 or 6 and 5</b>, and least <b>double 1, 2 and 1 or 4 and 1</b>.'), html);
   assert.ok(html.includes(`after <button type="button" class="chip" data-chip="${mine.id}:played">${BEST}</button>,`), html);
-  // Below Strong: the play and the rolls in words.
+  // Below Strong: the play in words too (the rolls are in words at every level).
   page.settings.coachFor = 'club';
   const words = actions.threatHtml();
   assert.ok(words.includes('the AI would most like to roll <b>double 6, double 5 or 6 and 5</b>, and least <b>double 1, 2 and 1 or 4 and 1</b>.'), words);

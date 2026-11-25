@@ -311,6 +311,12 @@ test('38. A tap keeps a play shown; the next tap on the board only puts it back'
     assert.ok(t.preview && t.preview.pinned === `${mine.id}:best`, `the tap keeps the play shown: ${JSON.stringify(t.preview)}`);
     await pointAway(p);
     assert.ok((await p.state()).preview, 'it stays when the pointer leaves');
+    // Focusing another chip meanwhile neither shows its play nor says anything
+    // (announce() empties the live region at once, so an unchanged region is nothing said).
+    await p.until(`document.querySelector('#announcer').textContent !== ''`, 'the live region holding a text');
+    assert.equal(await p.eval(`(() => { const r = document.querySelector('#announcer'), t = r.textContent;
+      document.querySelector('[data-chip="${mine.id}:played"]').focus(); return r.textContent === t; })()`), true, 'nothing said on focusing another chip');
+    assert.equal((await p.state()).preview.pinned, `${mine.id}:best`, 'the kept play is still the one shown');
     await p.tap(`rect.hit[data-slot="${slot}"]`);
     t = await p.state();
     assert.equal(t.preview, null, 'the tap on the board put it back');
@@ -335,5 +341,47 @@ test('39. Strong keeps notation and numbers: chips in notation and the expected 
     assert.ok(words.length === 2 && words.every(w => w.includes('/')), `in notation: ${JSON.stringify(words)}`);
     assert.equal(await p.visible('#stake'), true, 'the expected result at Strong');
     assert.match(await p.text('#stake'), /^Expected result: /);
+  });
+});
+
+// What lies under a point, as the hover listeners see it: a chip or a Try button, or nothing of the kind.
+const UNDER = at => `(() => { const e = document.elementFromPoint(${at.x}, ${at.y}); const c = e && e.closest('[data-chip], [data-act=try]'); return c ? c.outerHTML.slice(0, 80) : null; })()`;
+
+test('40. A mouse resting on a chip shows nothing by itself once the game moves on; a real move does', async () => {
+  await browser.withPage({}, async p => {
+    await coached(p, null);
+    await p.newGame(GAME);
+    await poorPlay(p);
+    // Counts the pointerover events (Chrome sends one to whatever lies under a resting mouse when the card is drawn again).
+    await p.eval(`(() => { window.__overs = 0; addEventListener('pointerover', () => { __overs++; }, true); return 1; })()`);
+    const under = [];
+    for (let round = 0; round < 3; round++) {
+      const s = await toMyChoice(p);
+      await p.settle({ coach: true, ms: COACH_MS });
+      const sel = '#feedback [data-chip]';
+      await p.eval(`document.querySelector('${sel}').scrollIntoView({ block: 'center' })`);
+      const at = await p.point(sel);
+      await p.burst([['Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }]]);
+      assert.ok((await p.state()).preview, `round ${round}: the chip pointed at shows its play`);
+      // The game moves on without the mouse: the play made through the hook, then the AI's whole turn.
+      const text = (await p.legal()).at(-1).text;
+      await p.eval(`(() => { window.__overs0 = __overs; window.__t0 = performance.now(); return gammon.play(${JSON.stringify(text)}); })()`);
+      await p.settle({ coach: true, ms: COACH_MS });
+      // Chrome's pointerover for the resting mouse comes a moment after the redraw: wait for one, or 1.5 s.
+      await p.until(`__overs > __overs0 || performance.now() - __t0 > 1500`, 'a pointerover for the resting mouse, or 1.5 s');
+      await p.settle();
+      const t = await p.state();
+      if (t.over) break;
+      under.push(await p.eval(UNDER(at)));
+      assert.equal(t.preview, null, `round ${round} (turn ${s.turn}): nothing shown by itself; under the mouse: ${under.at(-1)}`);
+      assert.equal(await p.text('#message'), 'Your turn. Click the dice to roll.', `round ${round}: the player's own line`);
+      await pointAway(p);
+    }
+    assert.ok(under.some(Boolean), `a chip or Try lay under the resting mouse in some round (else this proved nothing): ${JSON.stringify(under)}`);
+    // A real move onto a chip still shows its play.
+    await pointAt(p, '#feedback [data-chip]');
+    const r = await p.state();
+    assert.ok(r.preview, 'a real move onto a chip shows its play');
+    assert.match(await p.text('#message'), /^(Showing|Coach's choice): /);
   });
 });

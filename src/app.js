@@ -1005,7 +1005,10 @@ function renderNav() {
 }
 
 // The status line: whose turn it is (bold), then what to do, in a few words and
-// no notation. A message that is not about a turn has no bold part.
+// no notation. A message that is not about a turn has no bold part. An earlier
+// position (stepping back through the game) says only what stood there, with no
+// bold part and nothing that reads as happening now: "AI to move 5 and 1.",
+// "You to roll." While the AI weighs the player's double, the line says the double.
 // "Your turn." for the player, "AI's turn." for the AI, "Light's turn." in study mode.
 const turnLead = c => !settings.human ? `${SIDE_NAME[c]}'s turn.` : c === settings.human ? 'Your turn.' : "AI's turn.";
 
@@ -1015,6 +1018,7 @@ function renderStatus() {
   const node = game.current, c = node.pos.turn, mine = !!turn && turnNode === node;
   if (page.peek) text = page.peek.best ? `Coach's choice: ${page.peek.text}.` : `Showing: ${page.peek.text}.`;
   else if (flashMsg) { text = flashMsg.text; kind = flashMsg.kind; }
+  else if (page.aiNode && page.aiNode.phase === 'answer') { const d = page.aiNode.pos.turn; lead = `${who(d)} doubled.`; text = `${who(3 - d)} to take or pass.`; }
   else if (page.aiNode) { lead = turnLead(settings.human ? aiSide() : actor(page.aiNode)); text = page.aiNode.phase === 'roll' ? 'Rolling…' : 'Moving…'; }
   else if (game.isOver(node)) text = `Game over. ${resultText(game.result(node))}`;
   else if (page.rolling) { lead = node.phase === 'opening' ? '' : turnLead(c); text = 'Rolling…'; }
@@ -1022,7 +1026,10 @@ function renderStatus() {
     // Short, so the line never wraps further and moves the controls below it.
     if (node.children.length) before = 'Earlier position · ';
     const first = canDouble(node) ? ', or double first' : '';
-    if (node.phase === 'opening') text = 'Click the dice to see who starts.';
+    if (node.phase === 'opening') text = before ? 'The start of the game.' : 'Click the dice to see who starts.';
+    else if (before && node.phase === 'answer') text = `${who(c)} doubled. ${who(3 - c)} to take or pass.`;
+    else if (before && node.phase === 'roll') text = `${who(c)} to roll.`;
+    else if (before && node.phase === 'play') text = `${who(c)} to move ${diceText(node.dice)}.`;
     else if (node.phase === 'answer') { lead = `${who(c)} doubled.`; text = `${who(3 - c)} to take or pass.`; }
     else {
       lead = turnLead(c);
@@ -1160,6 +1167,15 @@ function setupControls() {
   const tryOf = el => el && el.closest ? el.closest('[data-act=try]') : null;
   const chipOf = el => el && el.closest ? el.closest('[data-chip]') : null;
   const shownBy = el => tryOf(el) || chipOf(el);
+  // Where the mouse last really moved. Chrome sends pointerover (and no pointermove)
+  // to whatever lies under a resting mouse once the card is drawn again, and when the
+  // game moves on another chip may lie there: that is not a point at it, so a
+  // pointerover from a mouse that has not moved since its last pointermove shows
+  // nothing. A real move sends pointerover before its pointermove, so it is not
+  // mistaken for one. The Try button's preview is held the same way.
+  let movedTo = null;
+  document.addEventListener('pointermove', e => { movedTo = { x: e.clientX, y: e.clientY }; }, true);
+  const resting = e => e.pointerType === 'mouse' && !!movedTo && e.clientX === movedTo.x && e.clientY === movedTo.y;
   const showFrom = el => {
     if (page.ending || restoring || page.armed || page.pinned) return;
     if (!el) showPlay(null);
@@ -1168,13 +1184,14 @@ function setupControls() {
   };
   for (const id of ['#feedback', '#hintBox', '#threatBox']) {
     const box = $(id);
-    box.addEventListener('pointerover', e => showFrom(shownBy(e.target)));
+    box.addEventListener('pointerover', e => { if (!resting(e)) showFrom(shownBy(e.target)); });
     box.addEventListener('pointerout', e => { if (!shownBy(e.relatedTarget)) showFrom(null); });
     box.addEventListener('focusin', e => {
       if (restoring) return;
-      const el = shownBy(e.target);
+      const el = shownBy(e.target), was = page.peek;
       showFrom(el);
-      if (el && page.peek) announce(el.dataset.chip ? `Showing: ${page.peek.text}.` : `Coach's choice: ${page.peek.text}.`);
+      // Said only when this chip's (or Try's) play is now shown: not when a kept one stays.
+      if (el && page.peek && page.peek !== was) announce(el.dataset.chip ? `Showing: ${page.peek.text}.` : `Coach's choice: ${page.peek.text}.`);
     });
     box.addEventListener('focusout', e => { if (!shownBy(e.relatedTarget)) showFrom(null); });
     // A tap on a chip keeps its play shown, and a second tap on it puts the board back.

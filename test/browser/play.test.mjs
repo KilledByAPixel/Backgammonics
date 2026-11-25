@@ -121,6 +121,54 @@ test('the status line leads with whose turn, then what to do, and never shows no
   } finally { p.done(); }
 });
 
+test('the status line at earlier positions says what stood there, nothing happening now', async () => {
+  await browser.withPage({}, async p => {
+    await p.newGame({ human: 1, level: 3, cube: false, seed: 11 });
+    for (let k = 0; k < 2; k++) { await p.settle(); await p.playTurn(); }
+    await p.settle();
+    // Stepping back from the player's roll (seed 11: the AI opened, the player replied, the AI played again).
+    const lines = [];
+    for (let k = 0; k < 6; k++) {
+      await p.eval(`gammon.nav('prev')`);
+      await p.settle();
+      lines.push([await p.text('#message'), await p.count('#message .who')]);
+    }
+    assert.deepEqual(lines, [
+      ['Earlier position · AI to move 3 and 2.', 0],
+      ['Earlier position · AI to roll.', 0],
+      ['Earlier position · You to move 1 and 6.', 0],
+      ['Earlier position · You to roll.', 0],
+      ['Earlier position · AI to move 1 and 2.', 0],
+      ['Earlier position · The start of the game.', 0],
+    ], 'still forms, no bold lead');
+    await p.eval(`gammon.nav('last')`);
+    await p.settle();
+    assert.equal(await p.text('#message'), 'Your turn. Click the dice to roll.', 'back at the end: the live line');
+    assert.equal(await p.text('#message .who'), 'Your turn.');
+  });
+});
+
+test('while the AI weighs the player\'s double, the line says the double, not the AI moving', async () => {
+  await browser.withPage({}, async p => {
+    // A race with every checker home, the player far ahead and to roll (cube.test.mjs test 13's position).
+    const pts = o => { const a = Array(25).fill(0); for (const [i, n] of Object.entries(o)) a[+i] = n; return a; };
+    const position = { pts1: pts({ 0: 2, 1: 2, 2: 3, 3: 3, 4: 3, 5: 2 }), pts2: pts({ 1: 1, 2: 2, 3: 3, 4: 3, 5: 6 }), turn: 1, cube: { value: 1, owner: 0 }, human: 1, level: 7, seed: 13 };
+    await p.eval(`gammon.setPosition(${JSON.stringify(position)})`);
+    await p.settle();
+    // Every text of the line from the double until the AI has answered, with its bold part, read in the page.
+    await p.eval(`(() => { const seen = window.__answer = []; const el = document.querySelector('#message');
+      new MutationObserver(() => seen.push({ text: el.textContent, who: (el.querySelector('.who') || {}).textContent || null, thinking: gammon.state().aiThinking }))
+        .observe(el, { childList: true, characterData: true, subtree: true });
+      return gammon.double(); })()`);
+    await p.settle();
+    const seen = await p.eval('window.__answer');
+    const weighing = seen.filter(x => x.thinking);
+    assert.ok(weighing.length > 0, `the line was drawn while the AI weighed the double: ${JSON.stringify(seen)}`);
+    assert.ok(weighing.every(x => x.text === 'You doubled. AI to take or pass.' && x.who === 'You doubled.'), `the double, while the AI weighs it: ${JSON.stringify(weighing)}`);
+    assert.ok(seen.every(x => !x.text.startsWith("AI's turn.")), `never the AI moving: ${JSON.stringify(seen)}`);
+  });
+});
+
 test('the turn line under the controls: who rolled what below Strong, with the play in notation only at Strong', async () => {
   const p = await browser.open();
   try {

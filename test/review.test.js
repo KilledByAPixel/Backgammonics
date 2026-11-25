@@ -150,12 +150,17 @@ test('the totals line: each side\'s mistakes and luck in points, the player firs
   const words = (settings, more) => totalsOf(html({ coachFor: 'club', ...settings }, more));
   g.r1.luck = 0.31; g.r2.luck = 0; g.p1.grade = { loss: 0.42, grade: 'mistake' }; g.p2.grade = { loss: 0.12, grade: 'inaccuracy' };
   assert.equal(words({ human: 1 }),
-    '<li>Your mistakes cost you about 0.4 points; the dice gave you about 0.3.</li><li>The AI\'s mistakes cost it about 0.1 points; the dice gave it about 0.0.</li>');
+    '<li>Your mistakes cost you about 0.4 points; the dice gave you about 0.3.</li><li>The AI\'s mistakes cost it about 0.1 points; the dice gave it almost nothing.</li>');
   g.r1.luck = -0.31;
   assert.equal(words({ human: 1 }),
-    '<li>Your mistakes cost you about 0.4 points; the dice cost you about 0.3.</li><li>The AI\'s mistakes cost it about 0.1 points; the dice gave it about 0.0.</li>');
+    '<li>Your mistakes cost you about 0.4 points; the dice cost you about 0.3.</li><li>The AI\'s mistakes cost it about 0.1 points; the dice gave it almost nothing.</li>');
   assert.match(words({ human: 0 }), /^<li>Light's mistakes cost Light about 0\.4 points; the dice cost Light about 0\.3\.<\/li>/);
   assert.equal(totalsOf(html({ human: 1, coachFor: 'beginner' })), totalsOf(html({ human: 1, coachFor: 'club' })));
+  // What rounds to 0.0 is "almost nothing", never "about 0.0 points"; luck a little against a side is not "cost" either.
+  g.r1.luck = -0.03; g.r2.luck = 0.04; g.p1.grade = { loss: 0.03, grade: 'inaccuracy' }; g.p2.grade = { loss: 0.012, grade: 'good' };
+  assert.equal(words({ human: 1 }),
+    '<li>Your mistakes cost you almost nothing; the dice gave you almost nothing.</li><li>The AI\'s mistakes cost it almost nothing; the dice gave it almost nothing.</li>');
+  g.r2.luck = 0;
   g.r1.luck = 0.25; g.p1.grade = { loss: 0.04, grade: 'inaccuracy' }; g.p2.grade = { loss: 0.012, grade: 'good' };
 
   const done = html({ human: 1 });
@@ -184,6 +189,9 @@ test('key moments: a blunder as a link to its play, with its size and why, and t
     `<li><button class="chip" data-id="${mine.id}" title="Jump to this play">Turn 1 · 3 and 1: 24/23 24/21</button> ${label} −0.150. ` +
     '<span class="muted">It leaves a shot on the <span class="pt" data-side="1" data-pt="4">5-point</span>.</span></li>'), strong);
   assert.doesNotMatch(strong, /Nicely played/);
+
+  const club = setup(game, { settings: { coachFor: 'club' } }).review.afterGameHtml();
+  assert.ok(club.includes(`3 and 1: 24 to 23, 24 to 21</button> ${levelGrade(mine.grade, 'club').label}: gave up about 5 games in 100. <span`), club);
 
   const beginner = setup(game, { settings: { coachFor: 'beginner' } }).review.afterGameHtml();
   assert.match(beginner, new RegExp(`3 and 1: 24 to 23, 24 to 21</button> ${levelGrade(mine.grade, 'beginner').label}\\. <span`), 'a beginner is not given the equity');

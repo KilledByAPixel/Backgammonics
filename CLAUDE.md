@@ -92,8 +92,8 @@ call sites did not change. The rules:
 - A module's own state is shown through getters (`page.ai.node`,
   `page.diceRoll.rolling`, `page.coachActions.peek`). `page` holds only the
   modules and getters of the old names over the module state that is read
-  across modules (`aiNode`, `rolling`, `hintOn`, `threat`, `peek`, `armed`,
-  `ending`), which throw if read before that module is made; everything else
+  across modules (`aiNode`, `rolling`, `hintOn`, `threat`, `peek`, `pinned`,
+  `armed`, `ending`), which throw if read before that module is made; everything else
   a module needs comes in its own hooks. Two hooks reach the same thing by
   another road and are equivalent: the timers' `isFast()` and the dice's
   `vars.fast` both read `fast`, and persist's `stopCoach()` is the
@@ -286,9 +286,12 @@ three CPU burners (2026-10-03, `docs/progress.md`).
 - `play.test.mjs`: turns by clicks, one destination, one legal play (real
   pauses), no legal play, whole games with the cube off (seed 11: at the end the
   last play's arrows and dice stay) and on (seed 48: the AI doubles once), the
-  turn line under the controls (`#moveLabel`: who rolled what, dice in words,
-  below Strong; the play, in notation, only at Strong), only the dice to click
-  after the AI's move, and storage that does not carry over.
+  turn line under the controls (`#moveLabel`: who rolled what, the dice in
+  words at every level; the play, in notation, only at Strong), the status
+  line at earlier positions (still forms, "Earlier position · AI to move 3
+  and 2.", no bold lead) and while the AI weighs the player's double ("You
+  doubled. AI to take or pass."), only the dice to click after the AI's move,
+  and storage that does not carry over.
 - `mind.test.mjs` (pacing on, no `?fast`, except Take back after the turn):
   Backspace in the pause before the turn ends, Take back (also while the
   AI's dice are in the air and while it plays), a new game in the middle of
@@ -325,16 +328,22 @@ three CPU burners (2026-10-03, `docs/progress.md`).
   while the coach reads, whose play is graded but never announced. A probe
   records every text of the live region (`#announcer`: verdicts are said in
   words for the ear, "Coach: Blunder. Played 6 to 5, 6 to 2. Better was …").
-  After Show answer the Try button lies under the pointer and previews the
-  coach's play (the dice hidden): the test moves the pointer off the card.
-  The chips (36 to 39 at the default "Coach explains for", Auto: Club at
+  After Show answer the Try button lies under the pointer; a mouse that has
+  not moved since does not preview by itself (see 40), and the test moves the
+  pointer off the card anyway.
+  The chips (36 to 40 at the default "Coach explains for", Auto: Club at
   level 3): the mouse on the better play's chip shows it (green ghosts and
   arrows, that roll's dice) and off the card puts the board back as it was,
   and the same for the AI's last play (no colour, its dice); a chip focused
   then `newGame`: nothing shown, the start drawn; a tap keeps a play shown
-  (`preview.pinned`) after the pointer leaves, and a tap on a movable
-  checker only puts the board back (nothing picked up); Strong: chips in
-  notation and `#stake` shown, else words and no stake.
+  (`preview.pinned`) after the pointer leaves, focusing another chip then
+  shows and says nothing, and a tap on a movable checker only puts the board
+  back (nothing picked up); Strong: chips in notation and `#stake` shown,
+  else words and no stake. 40: a mouse resting on a chip while the play is
+  made (`gammon.play`) and the AI replies shows nothing by itself (Chrome
+  sends `pointerover`, with no `pointermove`, to whatever the redrawn card
+  puts under a resting mouse; the page ignores a mouse `pointerover` at the
+  point of the last `pointermove`), and a real move onto a chip still does.
 - `saving.test.mjs`: a reload with one checker of a two-checker play moved
   (seed 11: the same dice, step and board; the turn then finishes), saves
   that can't be read (not JSON, the wrong shape, a real save's game cut in
