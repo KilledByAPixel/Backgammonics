@@ -307,6 +307,9 @@ test('the status line says a checker must come in, then that bearing off is open
     // On the bar: the line says so; once the checker is in, it no longer does.
     await p.eval(at(hit, open));
     await p.settle();
+    // A checker clicked before the roll: the line points at the button on the board, not at dice.
+    await p.eval('gammon.step(12)');
+    assert.equal(await p.text('#message'), 'Click to roll first.', 'a click before the roll');
     assert.equal(await p.eval('gammon.roll(4, 3)'), true);
     await p.settle();
     assert.equal(await p.text('#message'), 'Your turn. One of your checkers was hit. Bring it back in first: move 4 and 3.');

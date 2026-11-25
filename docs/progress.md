@@ -1256,3 +1256,8 @@ The owner read the faded dice where the player clicks to roll as the last turn's
 
 On the player's live turn the line under the board says the rule that changes the turn, before the dice: with a checker of theirs on the bar, "Your turn. One of your checkers was hit. Bring it back in first: move 4 and 3."; with every checker home and none off yet, "Your turn. All your checkers are home. You can bear them off now: move 4 and 3." `moveLine(pos, c, dice)` in `src/app.js` reads the position as it stands (`applySteps` over the steps made so far), so the bar line goes as soon as the checker is in; the no-move, one-move and "Done." lines keep priority, and the AI's turn never gets either line. Test: browser `play.test.mjs` "the status line says a checker must come in, then that bearing off is open" (the bar line, then after the entering step the plain line; a closed board's no-move line; all home; one off; the AI on the bar).
  **Runs.** `npm test` 443 of 443. `npm run test:browser` 78 of 78. `npm run build` passes.
+
+## Roll button: the whole-branch review's finding (2026-11-25)
+
+A checker clicked before the roll said "Roll first: click the dice.", pointing at dice the board no longer draws; it says "Click to roll first." The "Roll for me" help (`index.html`) and its comment in `src/app.js` say "Click to roll" too. Test: browser `play.test.mjs` (the unusual-turns test clicks a checker before the roll). Deferred minors: the pill's comment in `style.css` says focus lights it (only the blue ring shows); the longest new status lines (about 80 characters) are not measured at 320 px wide; study mode reads "Dark's turn. One of your checkers was hit."
+ **Runs.** `npm test` 443 of 443. `npm run test:browser` 78 of 78.

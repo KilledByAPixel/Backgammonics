@@ -64,7 +64,7 @@ const DEFAULTS = {
   human: 1,                  // 1 or 2 against the AI; 0 = study mode (you play both sides)
   level: 2,
   cube: true,                // the doubling cube, for the next new game (a game keeps the setting it started with)
-  autoRoll: false,           // "Roll for me": your dice roll by themselves when you can't double (off: you click the dice)
+  autoRoll: false,           // "Roll for me": your dice roll by themselves when you can't double (off: you click "Click to roll")
   ladder: true,              // after each game against the AI, move its level up for a win, down for a loss
   coachDepth: 'normal',
   coachFor: 'auto',
@@ -432,7 +432,7 @@ function onPoint(slot) {
   if (page.aiNode || page.rolling) return;   // the AI's turn, from its roll to its last checker, or dice in the air: clicks do nothing
   const node = game.current;
   if (!turn || turnNode !== node) {
-    if (canRoll(node)) flash('Roll first: click the dice.');
+    if (canRoll(node)) flash('Click to roll first.');
     else if (node.phase === 'play') flash('It\'s the AI\'s turn in this position. Press "AI move" to let it play, or step forward.');
     return;
   }
