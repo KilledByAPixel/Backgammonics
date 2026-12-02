@@ -9,7 +9,7 @@ detail; the design is `docs/superpowers/specs/2026-09-30-backgammon-coach-design
 ## Commands
 
     node serve.js 8135                 dev server (launch name "gammon"): http://localhost:8135/
-    npm test                           = node --test test/*.test.js  (443 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
+    npm test                           = node --test test/*.test.js  (447 tests, about 2 minutes, longer on a busy machine; a bare directory is rejected by Node 22)
     node --test test/game.test.js      one file while iterating
     SEARCH_FULL=1 node --test test/search.test.js    every fixture at 2-ply (about 5 minutes)
     npm run test:browser               the browser tests in a headless Chrome, against a fresh build (83 tests, about 4 to 5 minutes; see Browser tests)
@@ -41,6 +41,7 @@ push to `main`, which this repo does not have, so it never runs.
 |---|---|
 | `name.js` | `APP_NAME`, the one place the name lives in code |
 | `dice.js` | the 21 rolls with weights, seeded `rng`, `rollDice`, `openingRoll` |
+| `cube3d.js` | a die as a cube, no DOM: each value's face frame (`FACE`), the tilted rest (`restPose`, `TILT`), a spin played backwards from the rest (`spinPose`, `randomSpin`, `easeOut`), the faces seen with their SVG matrix and light (`cubeFaces`), `frontValue`, `outline` |
 | `board.js` | rules, no DOM: `Position`, `legalPlays`, `applySteps`, `stepsFrom`, `destinations`, `outcome`, position ids, `formatPlay` / `parsePlay` |
 | `game.js` | the game record: a tree of decisions (roll, play, double, take, pass, resign), `result`, `decisionBefore`, `toText` / `Game.fromText` |
 | `turn.js` | the turn in progress, one click at a time (`Turn`): a click picks a checker up, a click on a destination moves it; `movablePoints()` |
@@ -64,7 +65,7 @@ push to `main`, which this repo does not have, so it never runs.
 | `page/timers.js` | `makeTimers(hooks)`: the tracked timers (`later`, `drop`, `runTimers`), `settle` and `idleCheck` |
 | `page/persist.js` | `makePersist(hooks)`: the page's `storage`, `save` / `load` (`STORE`, `pathOf`, `readSettings`), the "not being saved" line (`kept`, `notSaved`), `exportGame` / `importGame` |
 | `page/ai-turn.js` | `makeAITurn(hooks)`: the AI's turn (`aiMove`) and `cancelAI`; its state behind getters (`node`, read as `page.aiNode`; `thinking`; `anim`); every `await` followed by its token check |
-| `page/dice-roll.js` | `makeDiceRoll(hooks)`: the dice in the air (`rollEffect`, `cancelRoll`, `ROLL`); `rolling` behind a getter, read as `page.rolling` |
+| `page/dice-roll.js` | `makeDiceRoll(hooks)`: the dice in the air (`rollEffect(side, dice, settled)`, `cancelRoll`, `ROLL`); `rolling` (`{ side, dice, spins, t, … }`) behind a getter, read as `page.rolling` |
 | `page/coach-card.js` | `makeCoachCard(hooks)`: the coach's card (`renderCoach`, its height and the resize listener that resets it, `setupCoachCard`), which decisions it is about (`cardEntries`, `feedbackNode`, `cubeFeedbackNode`), the coach badge beside the logo for the one-column layout (`badge`, its tap from `setupCoachCard`), the coach's words (`reasonsFor`, `praiseFor`: what a Best or Good play did, kept on the grade as `g.did`; `gradeSpeech`, `cubeSpeech`, `CUBE_DID`), and its chips: every play the card names is `<button type="button" class="chip" data-chip="<node id>:<played|best|hintN>">` in `playWords`, and `chipSpec(key)` gives what it shows on the board (`{ node, steps, text, color, best }`, null when the node is gone or Find better moves yourself keeps the play back) |
 | `page/coach-actions.js` | `makeCoachActions(hooks)`: the coach on request: Hint, Their idea (its play a chip, its rolls in words below Strong), a play shown on the board (`showPlay(spec)`: a chip's, from `chipSpec`, or the Try preview's, `peekAt`; null puts the board back), Try it instead, Back to my move, Try again / Show answer; its state (`hintOn`, `threat`, `peek`: the play shown, `pinned`: the key of a chip a tap keeps shown, `armed`, `ending`) read as `page.hintOn` and so on; `clearCoachViews()` ends them all |
 | `page/review.js` | `makeReview(hooks)`: `gameOver` (the score counted once, never on a tried line), the result, the ladder and the score panel; no state of its own |
@@ -302,7 +303,7 @@ three CPU burners (2026-10-03, `docs/progress.md`).
 - `mind.test.mjs` (pacing on, no `?fast`, except Take back after the turn):
   Backspace in the pause before the turn ends, Take back (also while the
   AI's dice are in the air and while it plays), a new game in the middle of
-  things, the dice in the air (faces from each die's `data-value`),
+  things, the dice in the air (the face in front from each die's `data-value`: it changes as they spin),
   inputs that arrive twice, and 35: the AI's arrows stay while the player
   is to roll (still up 1.5 s later), end at once on a click on the button to
   roll (before the dice settle), and never two pairs of dice (sampled in the page). A probe on the window (capture phase) records the
@@ -442,7 +443,7 @@ after touching imports.
 - `setPosition({ pts1, pts2, turn, cube, human, level, seed })`: a game from a
   set position (not saved)
 - `roll(d1, d2)` (true: the roll is on its way; without `?fast` the dice are in
-  the air for 0.5 s, so `await gammon.settle()` before reading the roll or
+  the air for 0.7 s, so `await gammon.settle()` before reading the roll or
   playing it), `play('24/18 13/10')`, `step(slot)` (a board click) or
   `step()` (run pending timers), `undoStep()`, `done()` (the complete turn on
   the board is made now; the page itself makes it after a pause, there is no
@@ -472,8 +473,8 @@ The preview pane pauses animation and times out screenshots while hidden. So:
 - `await gammon.settle()` after anything that starts the AI;
   `await gammon.settle({ coach: true })` before reading grades or hints.
 - Nothing in the page waits on a transition or an animation frame; keep it so.
-  The roll effect (`rollEffect` in `src/page/dice-roll.js`: 0.5 s, a new pair of faces every
-  60 ms, for the player's roll and the AI's) runs on the tracked timers
+  The roll effect (`rollEffect` in `src/page/dice-roll.js`: 0.7 s, two 3D dice spinning in
+  place onto the roll, drawn every 16 ms, for the player's roll and the AI's) runs on the tracked timers
   (`later`): `settle()` waits for it, `step()` ends it, `?fast` and reduced
   motion skip it. The real dice are decided before it and recorded when it
   ends; anything that calls `cancelAI()` cancels it.
@@ -527,7 +528,8 @@ listed in the comment above `render` in `src/view.js`. Added in feel pass 1:
   roll", with no dice in it (2026-11-25: faded dice read as the last turn's), a real button (`role="button"`, "Roll the dice", focusable after
   the board, Enter and Space) that calls the `onDice` callback. The page sets
   it whenever `canRoll()` holds.
-- `rolling`: `dice` are passing faces, drawn as two dice whatever they show.
+- Dice are cubes (`die()`, `src/cube3d.js`), at rest slightly tilted (a sliver of the top and the right side shows); each face is the flat face mapped on by an SVG `matrix()`, shaded, over the cube's outline. `data-value` is the face in front.
+- `rolling`: `dice` are the roll they land on, drawn as two dice whatever they show; `{ t, spins }` draws each die `t` of the way through its spin (a random axis, 1.5 to 3 turns, eased out, played backwards from the rest so it lands exactly), `true` at rest.
 - `movable: [slot]`: a plain yellow ring (one circle, class `movable`; no dark
   edge, no pulse) on the top checker of each point (or the
   bar) that can move with the dice left (`Turn.movablePoints()`). Always on;

@@ -10,6 +10,7 @@
 // without a browser; everything that draws lives in BoardView.
 import { BAR, OFF } from './board.js';
 import { slotOf, pointOf } from './slots.js';
+import { restPose, spinPose, cubeFaces, frontValue, outline } from './cube3d.js';
 export { slotOf, pointOf };
 
 const W = 1300, H = 1000;
@@ -81,6 +82,7 @@ function cellOf(slot, bottom) {
 
 const ALL_SLOTS = [...Array(24).keys(), 'bar1', 'bar2', 'off1', 'off2'];
 const DIE_GAP = 86;
+const DIE_HALF = 30;   // half a die's side: tilted, a die is about 72 across, as the flat ones were
 const PIPS = [[], [[0, 0]], [[-1, -1], [1, 1]], [[-1, -1], [0, 0], [1, 1]], [[-1, -1], [1, -1], [-1, 1], [1, 1]],
   [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]]];
 
@@ -278,8 +280,9 @@ export class BoardView {
   //   pos,                       a Position (board.js); pos.turn is the side to move
   //   bottom,                    the side whose home board is bottom right (1 or 2)
   //   dice,                      [a, b] or null; doubles show four dice; shown on the mover's half
-  //   rolling,                   true while the dice are in the air: `dice` are passing faces, drawn as two dice (a double
-  //                              too), none dimmed, without the note
+  //   rolling,                   while the dice are in the air: `dice` are the roll they will land on, drawn as two dice
+  //                              (a double too), none dimmed, without the note; { t, spins: [spin, spin] } draws each die
+  //                              t (0 to 1) of the way through its spin (cube3d.js spinPose), true draws them at rest
   //   rollable,                  true when the dice wait to be rolled: a pill reading "Click to roll" (no dice in it),
   //                              a button (focusable, named "Roll the dice") that calls onDice; not while rolling
   //   rollSide,                  optional 1 or 2: the half those dice are on instead of pos.turn's (the opening roll)
@@ -485,11 +488,20 @@ export class BoardView {
     }));
   }
 
-  // One die: its face, at (x, y).
-  die(v, x, y, cls) {
-    const g = mk('g', { class: cls, 'data-value': v, transform: `translate(${x} ${y})` },
-      mk('rect', { x: -36, y: -36, width: 72, height: 72, rx: 12 }));
-    for (const [px, py] of PIPS[v]) g.appendChild(mk('circle', { class: 'pip', cx: px * 20, cy: py * 20, r: 7 }));
+  // One die, a cube in `pose` (cube3d.js; at rest by default: v to the front, slightly tilted), at (x, y):
+  // its outline, then each face it shows, mapped from a flat face, shaded by the light. data-value is the
+  // face most turned to the viewer.
+  die(v, x, y, cls, pose = restPose(v)) {
+    const g = mk('g', { class: cls, 'data-value': frontValue(pose), transform: `translate(${x} ${y})` },
+      mk('polygon', { class: 'die-body', points: outline(pose, DIE_HALF).map(p => p.map(c => c.toFixed(1)).join(',')).join(' ') }));
+    for (const f of cubeFaces(pose, DIE_HALF)) {
+      const face = mk('g', { class: 'die-face', transform: `matrix(${f.matrix.map(c => +c.toFixed(4)).join(' ')})` },
+        mk('rect', { class: 'face', x: -36, y: -36, width: 72, height: 72, rx: 9 }));
+      for (const [px, py] of PIPS[f.value]) face.appendChild(mk('circle', { class: 'pip', cx: px * 20, cy: py * 20, r: 7 }));
+      const dark = Math.max(0, 0.85 - f.light) * 0.5;   // the front at rest barely, its side the most
+      if (dark > 0.01) face.appendChild(mk('rect', { class: 'shade', x: -36, y: -36, width: 72, height: 72, rx: 9, 'fill-opacity': +dark.toFixed(3) }));
+      g.appendChild(face);
+    }
     return g;
   }
 
@@ -498,8 +510,9 @@ export class BoardView {
     if (!s.dice) { l.replaceChildren(); return; }
     const [a, b] = s.dice, shown = a === b && !s.rolling ? [a, a, a, a] : [a, b];
     const cx = HALF_X[(s.diceSide || s.pos.turn) === bottom ? 1 : 0];
+    const spin = s.rolling && s.rolling.spins;
     const kids = shown.map((v, i) => this.die(v, cx + (i - (shown.length - 1) / 2) * DIE_GAP, MID,
-      s.rolling ? 'die rolling' : s.used && s.used[i] ? 'die used' : 'die'));
+      s.rolling ? 'die rolling' : s.used && s.used[i] ? 'die used' : 'die', spin ? spinPose(v, spin[i], s.rolling.t) : undefined));
     if (s.diceNote && !s.rolling) kids.push(mk('text', { class: 'dice-note', x: cx, y: MID + 66 }, s.diceNote));
     l.replaceChildren(...kids);
   }

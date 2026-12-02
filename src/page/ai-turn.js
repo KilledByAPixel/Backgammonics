@@ -18,7 +18,7 @@
 //                  (the whole queue, though only schedule() is used: the moved line calls it unchanged)
 //   PACE           how long the AI's pauses are (aiRoll, aiStep, pass)
 //   later(fn, ms), drop(t), idleCheck()   the tracked timers (page.timers)
-//   cancelRoll(), rollEffect(side, settled)   the dice in the air
+//   cancelRoll(), rollEffect(side, dice, settled)   the dice in the air
 //   isAITurn(node), level(), actor(node), aiSide(), who(side), diceText(dice)
 //   freshDice(node), sayRoll(node), syncTurn(), save(), coachFailed()
 //   answered(take, mine), offer(mine), commitPlay(steps)   the decision made, on the
@@ -107,7 +107,7 @@ export function makeAITurn({
       // Its dice are decided, shown in the air, and only then made: nothing of its turn starts before they settle.
       const dice = freshDice(node);
       playSound('dice');
-      await new Promise(go => { if (!rollEffect(side, go)) go(); });
+      await new Promise(go => { if (!rollEffect(side, dice, go)) go(); });
       if (token !== aiToken) return;
       node = aiNode = vars.game.roll(dice);
       vars.live = true;

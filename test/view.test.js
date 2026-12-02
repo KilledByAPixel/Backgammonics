@@ -146,7 +146,10 @@ test('a mid-turn state: dice with the used one dimmed, a selection, targets, mar
   const dice = find(root, 'die');
   assert.deepEqual(dice.map(d => d.attrs['data-value']), ['3', '1']);
   assert.deepEqual(dice.map(d => d.cls.includes('used')), [true, false]);
-  assert.equal(dice[0].all(e => e.cls.includes('pip')).length, 3);
+  const faces = dice[0].all(e => e.cls.includes('die-face'));
+  assert.equal(faces.length, 3, 'a cube, slightly tilted: its front, a sliver of its top and of its side');
+  assert.equal(faces.at(-1).all(e => e.cls.includes('pip')).length, 3, 'the front face, drawn last, shows the roll');
+  assert.match(faces.at(-1).attrs.transform, /^matrix\(/);
   assert.equal(find(root, 'selected').length, 1);
   assert.equal(find(root, 'target').length, 3);
   assert.equal(find(root, 'target').filter(e => e.cls.includes('tray')).length, 1, 'bearing off lights the tray');
@@ -526,6 +529,16 @@ test('rolling: two dice in the air whatever their faces, on the roller\'s half, 
   assert.equal(shownBtn(root), false);
   view.render({ ...base(p), dice: [4, 4], rolling: true, rollable: true });
   assert.equal(shownBtn(root), false, 'nothing to click while they roll');
+  // A spin: part of the way through, the dice are turned; at its end they are exactly the dice at rest.
+  const spins = [{ axis: [0.6, 0.8, 0], turns: 2.3 }, { axis: [0, 0.6, -0.8], turns: 1.7 }];
+  const faces = () => find(root, 'die-face').map(f => f.attrs.transform);
+  view.render({ ...base(p), dice: [5, 2], rolling: true });
+  const atRest = faces();
+  view.render({ ...base(p), dice: [5, 2], rolling: { t: 0.3, spins } });
+  assert.notDeepEqual(faces(), atRest, 'turned, part of the way through');
+  view.render({ ...base(p), dice: [5, 2], rolling: { t: 1, spins } });
+  assert.deepEqual(faces(), atRest, 'landed exactly at rest');
+  assert.deepEqual(find(root, 'die').map(d => d.attrs['data-value']), ['5', '2']);
   view.render({ ...base(p), dice: [4, 4] });
   assert.equal(layer(root, 'dice').kids.filter(d => d.cls.includes('die')).length, 4, 'settled, a double is four dice as before');
   assert.equal(find(root, 'rolling').length, 0);

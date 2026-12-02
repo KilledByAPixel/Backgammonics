@@ -365,7 +365,7 @@ function roll(d1, d2, auto = false) {
   holdTurn(); counting = 0;   // a countdown the click overtook ends here
   picked = [0, 0];
   playSound('dice');
-  if (!rollEffect(rollSide(node), () => rolled(node, dice, auto))) return rolled(node, dice, auto);
+  if (!rollEffect(rollSide(node), dice, () => rolled(node, dice, auto))) return rolled(node, dice, auto);
   return true;
 }
 
@@ -881,8 +881,8 @@ function renderBoard() {
   }
   // A cube being offered shows what it would be turned to.
   if (game.cubeOn) s.cube = cubeShownAt(node, node.phase === 'answer');
-  // Dice in the air: passing faces on the roller's half, in place of the last roll. Else, dice waiting to be clicked.
-  if (page.rolling) { s.dice = page.rolling.faces; s.used = []; s.diceSide = page.rolling.side; s.rolling = true; delete s.diceNote; }
+  // Dice in the air: spinning on the roller's half, in place of the last roll, to land on the roll. Else, dice waiting to be clicked.
+  if (page.rolling) { const r = page.rolling; s.dice = r.dice; s.used = []; s.diceSide = r.side; s.rolling = { t: r.t, spins: r.spins }; delete s.diceNote; }
   else if (canRoll(node)) { s.rollable = true; s.rollSide = rollSide(node); s.rollLabel = rollWords(node); }
   if (page.ai.anim && page.ai.anim.node === node) s.animate = page.ai.anim.animate;
   else if (turn && turnNode === node && !page.aiNode) {

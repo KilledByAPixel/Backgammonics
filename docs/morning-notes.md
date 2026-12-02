@@ -856,7 +856,11 @@ Written 2026-11-25 (spec `docs/superpowers/specs/2026-11-25-roll-button-design.m
 
 **What changes for the player.** The faded dice where you clicked to roll are gone: an ivory pill reads "Click to roll" ("Tap to roll" on a touch screen), and lights blue under the mouse or the keyboard's focus. The AI's arrows now stay on the board until you roll (this replaces call 2 of "Clear board, plain coach": no more 1.2 s linger, `PACE.linger` is gone); its dice still do not. The status line says when a checker of yours is on the bar ("One of your checkers was hit. Bring it back in first: …") and when bearing off opens. "Roll for me" now rolls even when you could double, after a countdown ("Rolling in 3", 2, 1; the status line "Rolling for you in 3, or double first."), in which you may double or click to roll at once.
 
-## Next: 3D dice (decided, not built)
+## 3D dice (2026-12-02, on branch `dice-3d`, not merged)
+
+The owner simplified the plan below: the dice stay exactly where the flat ones were, but are cubes, at rest slightly tilted (about 18° and 14°, so a sliver of the top and the right side shows). On a roll, the player's or the AI's, the two cubes spin in place, each about a random axis, 1.5 to 3 turns, slowing to a stop on the roll, in 0.7 s (from 0.5 s). The spin is played backwards from the resting pose, so it always lands exactly. Doubles show four dice once landed, as before. Drawn by hand in SVG (`src/cube3d.js`, `die()` in `src/view.js`): each face is the old flat face mapped on by a matrix, shaded by a light from the upper left. On trial: the owner will judge the feel. Spec `docs/superpowers/specs/2026-12-02-3d-dice-design.md`.
+
+### The earlier plan (superseded)
 
 The owner's choices, 2026-11-25, held for a later round:
 

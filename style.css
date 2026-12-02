@@ -343,7 +343,11 @@ menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 1
 .board-svg .hit, .board-svg .cube-tip { fill: transparent; }
 .board-svg .checker.ghost, .board-svg .borne.ghost { opacity: .5; }
 .board-svg .count { text-anchor: middle; dominant-baseline: central; font-size: 40px; font-weight: 700; pointer-events: none; }
-.board-svg .die rect { fill: #fffaf0; stroke: #c9bfa6; stroke-width: 3; filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, .45)); }
+/* A die is a cube (view.js die()): its outline under the faces fills the rounded corners; each face is shaded by the light. */
+.board-svg .die { filter: drop-shadow(2px 5px 4px rgba(0, 0, 0, .45)); }
+.board-svg .die .die-body { fill: #d8ccb0; stroke: #b9ad92; stroke-width: 2; stroke-linejoin: round; }
+.board-svg .die .face { fill: #fffaf0; stroke: #c9bfa6; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.board-svg .die .shade { fill: #3a3020; }
 .board-svg .die .pip { fill: #1c1a17; }
 .board-svg .die.used { opacity: .3; }
 /* The button to roll: an ivory pill reading "Click to roll" ("Tap to roll" on touch; src/view.js rollBtn). Pointing at it or focusing it whitens it and rings it blue. */
