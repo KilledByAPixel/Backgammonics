@@ -147,7 +147,7 @@ test('a mid-turn state: dice with the used one dimmed, a selection, targets, mar
   assert.deepEqual(dice.map(d => d.attrs['data-value']), ['3', '1']);
   assert.deepEqual(dice.map(d => d.cls.includes('used')), [true, false]);
   const faces = dice[0].all(e => e.cls.includes('die-face'));
-  assert.equal(faces.length, 3, 'a cube, slightly tilted: its front, a sliver of its top and of its side');
+  assert.equal(faces.length, 1, 'a cube at rest, straight on: only its face');
   assert.equal(faces.at(-1).all(e => e.cls.includes('pip')).length, 3, 'the front face, drawn last, shows the roll');
   assert.match(faces.at(-1).attrs.transform, /^matrix\(/);
   assert.equal(find(root, 'selected').length, 1);

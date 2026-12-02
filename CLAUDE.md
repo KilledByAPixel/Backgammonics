@@ -41,7 +41,7 @@ push to `main`, which this repo does not have, so it never runs.
 |---|---|
 | `name.js` | `APP_NAME`, the one place the name lives in code |
 | `dice.js` | the 21 rolls with weights, seeded `rng`, `rollDice`, `openingRoll` |
-| `cube3d.js` | a die as a cube, no DOM: each value's face frame (`FACE`), the tilted rest (`restPose`, `TILT`), a spin played backwards from the rest (`spinPose`, `randomSpin`, `easeOut`), the faces seen with their SVG matrix and light (`cubeFaces`), `frontValue`, `outline` |
+| `cube3d.js` | a die as a cube, no DOM: each value's face frame (`FACE`), the rest, straight on (`restPose`; `TILT` is 0), a spin played backwards from the rest (`spinPose`, `randomSpin`, `easeOut`), the faces seen with their SVG matrix and light (`cubeFaces`), `frontValue`, `outline` |
 | `board.js` | rules, no DOM: `Position`, `legalPlays`, `applySteps`, `stepsFrom`, `destinations`, `outcome`, position ids, `formatPlay` / `parsePlay` |
 | `game.js` | the game record: a tree of decisions (roll, play, double, take, pass, resign), `result`, `decisionBefore`, `toText` / `Game.fromText` |
 | `turn.js` | the turn in progress, one click at a time (`Turn`): a click picks a checker up, a click on a destination moves it; `movablePoints()` |
@@ -528,7 +528,7 @@ listed in the comment above `render` in `src/view.js`. Added in feel pass 1:
   roll", with no dice in it (2026-11-25: faded dice read as the last turn's), a real button (`role="button"`, "Roll the dice", focusable after
   the board, Enter and Space) that calls the `onDice` callback. The page sets
   it whenever `canRoll()` holds.
-- Dice are cubes (`die()`, `src/cube3d.js`), at rest slightly tilted (a sliver of the top and the right side shows); each face is the flat face mapped on by an SVG `matrix()`, shaded, over the cube's outline. `data-value` is the face in front.
+- Dice are cubes (`die()`, `src/cube3d.js`), at rest straight on, looking like the flat dice (72 across); each face is the flat face mapped on by an SVG `matrix()`, shaded, over the cube's outline. `data-value` is the face in front.
 - `rolling`: `dice` are the roll they land on, drawn as two dice whatever they show; `{ t, spins }` draws each die `t` of the way through its spin (a random axis, 1.5 to 3 turns, eased out, played backwards from the rest so it lands exactly), `true` at rest.
 - `movable: [slot]`: a plain yellow ring (one circle, class `movable`; no dark
   edge, no pulse) on the top checker of each point (or the

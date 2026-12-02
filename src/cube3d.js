@@ -17,8 +17,9 @@ export const FACE = {
   3: [neg(Z), Y, X], 4: [Z, Y, neg(X)],
 };
 
-// The tilt at rest, in degrees: about x (a sliver of the top shows), then about y (of the right side).
-export const TILT = { x: -18, y: -14 };
+// The tilt at rest, in degrees, about x then y. None: the owner tried 18° and 14° (a sliver of the top and
+// the right side) and chose the dice straight on (2026-12-02); the spin is still 3D.
+export const TILT = { x: 0, y: 0 };
 // Where the light comes from (shading: a face turned away is darker).
 const LIGHT = norm([-0.2, -0.45, 1]);
 
@@ -39,7 +40,7 @@ export function rotation(k, rad) {
 const deg = d => d * Math.PI / 180;
 const TILTED = mul(rotation(Y, deg(TILT.y)), rotation(X, deg(TILT.x)));
 
-// The die at rest showing `v`: v's face turned to the viewer (its pips upright), then tilted.
+// The die at rest showing `v`: v's face turned to the viewer (its pips upright), then tilted (TILT).
 export function restPose(v) {
   const [u, w, n] = FACE[v];
   return mul(TILTED, [u, w, n]);   // rows u, w, n: takes v's face to the front, upright

@@ -82,7 +82,7 @@ function cellOf(slot, bottom) {
 
 const ALL_SLOTS = [...Array(24).keys(), 'bar1', 'bar2', 'off1', 'off2'];
 const DIE_GAP = 86;
-const DIE_HALF = 30;   // half a die's side: tilted, a die is about 72 across, as the flat ones were
+const DIE_HALF = 36;   // half a die's side: facing straight up, a die is 72 across, as the flat ones were
 const PIPS = [[], [[0, 0]], [[-1, -1], [1, 1]], [[-1, -1], [0, 0], [1, 1]], [[-1, -1], [1, -1], [-1, 1], [1, 1]],
   [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]]];
 
@@ -488,7 +488,7 @@ export class BoardView {
     }));
   }
 
-  // One die, a cube in `pose` (cube3d.js; at rest by default: v to the front, slightly tilted), at (x, y):
+  // One die, a cube in `pose` (cube3d.js; at rest by default: v to the front, straight on), at (x, y):
   // its outline, then each face it shows, mapped from a flat face, shaded by the light. data-value is the
   // face most turned to the viewer.
   die(v, x, y, cls, pose = restPose(v)) {

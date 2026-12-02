@@ -7,8 +7,9 @@ Approved in conversation, 2026-12-02. Supersedes the roll-in plan in
 On trial: the owner will judge the feel and may keep it or not.
 
 **What the player sees.**
-- The dice sit exactly where the flat ones were, but are cubes, at rest
-  slightly tilted (a sliver of the top and the right side shows).
+- The dice sit exactly where the flat ones were, but are cubes. At rest
+  they face straight up, as the flat dice did (a slight tilt was tried and
+  dropped by the owner).
 - On a roll (the player's or the AI's) the two cubes spin in place at
   random and come to rest on the roll, lined up, in about 0.7 s (was 0.5 s).
 - A double is two dice in the air and four once landed, as now. Used dice

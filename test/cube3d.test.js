@@ -15,20 +15,16 @@ test('cube: each face frame is right-handed, and opposite faces add up to seven'
   }
 });
 
-test('cube: at rest each value faces the viewer, upright but for the tilt, and a sliver of the top and the right side shows', () => {
+test('cube: at rest each value faces the viewer straight on, upright, as the flat dice did', () => {
+  assert.deepEqual(TILT, { x: 0, y: 0 }, 'no tilt');
   for (let v = 1; v <= 6; v++) {
-    const pose = restPose(v), faces = cubeFaces(pose, 30);
+    const pose = restPose(v), faces = cubeFaces(pose, 36);
     assert.equal(frontValue(pose), v);
-    assert.equal(faces.length, 3, `${v}: three faces seen`);
-    const front = faces[faces.length - 1];
-    assert.equal(front.value, v, `${v}: drawn last, in front`);
-    assert.ok(front.matrix[0] > 0.75 && front.matrix[3] > 0.75, `${v}: its pips the right way up: ${front.matrix}`);
-    for (const f of faces.slice(0, 2)) assert.ok(f.z < 0.35, `${v}: the others only a sliver: ${f.z}`);
-    const others = faces.slice(0, 2).map(f => apply(pose, FACE[f.value][2]));
-    assert.ok(others.some(n => n[1] < -0.2), `${v}: the top shows`);
-    assert.ok(others.some(n => n[0] > 0.2), `${v}: the right side shows`);
+    assert.equal(faces.length, 1, `${v}: only its face seen`);
+    assert.equal(faces[0].value, v);
+    assert.deepEqual(faces[0].matrix.map(c => Math.round(c * 1e9) / 1e9 + 0), [1, 0, 0, 1, 0, 0], `${v}: the flat face, unmoved`);
+    assert.ok(Math.abs(apply(pose, FACE[v][2])[2] - 1) < 1e-9);
   }
-  assert.ok(Math.abs(TILT.x) < 25 && Math.abs(TILT.y) < 25, 'a slight tilt');
 });
 
 test('cube: a spin ends exactly at rest, starts away from it, and turns the front face as it goes', () => {

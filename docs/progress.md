@@ -1292,3 +1292,4 @@ The owner's simplified design (`docs/superpowers/specs/2026-12-02-3d-dice-design
 - Tests: `test/diceroll.test.js` (frames, the spins, t rising, the same seed the same spins), `test/view.test.js` (three faces at rest, the front drawn last with the roll's pips; a spin part way is turned, at t = 1 exactly the rest). Browser test 11 of `mind.test.mjs` unchanged: the face in front changes while the dice spin.
 - Checked by eye: `local/shot-spin.mjs` takes frames of the AI's spin with the page's clock paused (CDP virtual time), `local/shot-dice.mjs` the dice at rest.
 - **Runs.** `npm test` 447 of 447. `npm run test:browser` 83 of 83. `npm run build` passes.
+- **Straight on (same day).** The owner tried the tilt and chose the dice facing straight up: `TILT` is 0 and `DIE_HALF` 36, so at rest a die is the flat face, 72 across, as before; only the spin is 3D. Mid-spin the two dice can overlap for a moment (a spinning die is up to 125 across, 86 apart); left as it is.
